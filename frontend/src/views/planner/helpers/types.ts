@@ -98,3 +98,14 @@ export interface PlannerRelations {
 }
 
 export const PLANNER_RELATIONS: InjectionKey<PlannerRelations> = Symbol('plannerRelations')
+
+// The days with a column of their own, for the blocks' day moves. Provided by CalendarGrid.
+export const PLANNER_OPEN_DAYS: InjectionKey<Readonly<Ref<readonly Date[]>>> = Symbol('plannerOpenDays')
+
+// Changes made with the keys on a focused block. Provided by the planner.
+export interface PlannerKeyboard {
+	reschedule: (change: {task: TaskResponse, start: Date, end: Date}) => void
+	unschedule: (task: TaskResponse) => void
+}
+
+export const PLANNER_KEYBOARD: InjectionKey<PlannerKeyboard> = Symbol('plannerKeyboard')

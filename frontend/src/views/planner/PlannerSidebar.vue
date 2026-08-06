@@ -1,7 +1,7 @@
 <template>
 	<aside
 		class="planner-sidebar"
-		:class="{'is-drop-target': isDropTarget, 'is-sheet': sheet}"
+		:class="{'is-drop-target': isDropTarget || insertMode, 'is-sheet': sheet}"
 		@dragover="onDragOver"
 		@dragleave="onDragLeave"
 		@drop="onDrop"
@@ -36,6 +36,7 @@
 					class="sidebar-task"
 					:class="{'is-completing': quickDone?.isLeaving(task, 'sidebar'), 'is-readonly': !access.canEdit(task), 'is-linked-task': relations?.isLinked(task)}"
 					:style="{'--task-color': taskColor(task)}"
+					:data-task-id="task.id"
 					:draggable="access.canEdit(task)"
 					role="button"
 					tabindex="0"
@@ -44,10 +45,13 @@
 					@focusin="relations?.hover(task)"
 					@focusout="relations?.hover(null)"
 					@dragstart="onDragStart($event, task)"
-					@click="emit('openTask', task.id)"
-					@keydown.enter.prevent="emit('openTask', task.id)"
-					@keydown.space.prevent="emit('openTask', task.id)"
+					@click="activate(task)"
+					@keydown.enter.prevent="activate(task)"
+					@keydown.space.prevent="activate(task)"
 					@keydown.t.exact.prevent="quickDone?.toggle(task)"
+					@keydown.esc.prevent="onRowEsc"
+					@keydown.up.exact.prevent="focusSibling($event, -1)"
+					@keydown.down.exact.prevent="focusSibling($event, 1)"
 				>
 					<span class="task-title">{{ task.title }}</span>
 					<PlannerDoneCheck
@@ -148,6 +152,7 @@
 				class="sidebar-task"
 				:class="{'is-completing': quickDone?.isLeaving(task, 'sidebar'), 'is-readonly': !access.canEdit(task), 'is-linked-task': relations?.isLinked(task)}"
 				:style="{'--task-color': taskColor(task), '--subtask-depth': depthOf(task)}"
+				:data-task-id="task.id"
 				:draggable="access.canEdit(task)"
 				role="button"
 				tabindex="0"
@@ -156,10 +161,13 @@
 				@focusin="relations?.hover(task)"
 				@focusout="relations?.hover(null)"
 				@dragstart="onDragStart($event, task)"
-				@click="emit('openTask', task.id)"
-				@keydown.enter.prevent="emit('openTask', task.id)"
-				@keydown.space.prevent="emit('openTask', task.id)"
+				@click="activate(task)"
+				@keydown.enter.prevent="activate(task)"
+				@keydown.space.prevent="activate(task)"
 				@keydown.t.exact.prevent="quickDone?.toggle(task)"
+				@keydown.esc.prevent="onRowEsc"
+				@keydown.up.exact.prevent="focusSibling($event, -1)"
+				@keydown.down.exact.prevent="focusSibling($event, 1)"
 			>
 				<span class="task-title">{{ task.title }}</span>
 				<PlannerDoneCheck
@@ -242,6 +250,7 @@ import FilterPopup from '@/components/project/partials/FilterPopup.vue'
 import PriorityLabel from '@/components/tasks/partials/PriorityLabel.vue'
 import {useCollapsedSubtasks} from '@/composables/useCollapsedSubtasks'
 import {useProjects} from '@/composables/useProjects'
+import {blurFocused} from './helpers/blurFocused'
 import {plannerTaskColor} from './helpers/taskColor'
 import {getDraggedTaskId, setDraggedTask} from './helpers/dragData'
 import {groupSubtasks} from '@/helpers/kanbanSubtasks'
@@ -260,11 +269,14 @@ const props = defineProps<{
 	view?: ProjectView | DeepReadonly<ProjectView>
 	// Saved filters are offered on the planner page only, which spans every project.
 	showSavedFilters?: boolean
+	// The grid's cursor waits for a task: a row schedules it there instead of opening.
+	insertMode?: boolean
 }>()
 
 const emit = defineEmits<{
 	openTask: [taskId: number]
 	unschedule: [taskId: number]
+	schedule: [task: TaskResponse]
 	close: []
 }>()
 
@@ -322,6 +334,28 @@ const sortOptions = computed<{value: PlannerSidebarSort, label: string}[]>(
 const unscheduledSeconds = computed(() => props.tasks.reduce((sum, task) => sum + task.duration, 0))
 
 const isDropTarget = ref(false)
+
+function activate(task: TaskResponse) {
+	if (props.insertMode && access.canEdit(task)) {
+		emit('schedule', task)
+	} else {
+		emit('openTask', task.id)
+	}
+}
+
+function onRowEsc() {
+	// The planner takes it from here: it ends the insert mode.
+	if (!props.insertMode) {
+		blurFocused()
+	}
+}
+
+// Up and down go from row to row through all lists; Tab also stops at every button in between.
+function focusSibling(event: KeyboardEvent, delta: 1 | -1) {
+	const row = (event.target as HTMLElement).closest('.sidebar-task')
+	const rows = [...row?.closest('.planner-sidebar')?.querySelectorAll<HTMLElement>('.sidebar-task') ?? []]
+	rows[rows.findIndex(el => el === row) + delta]?.focus()
+}
 
 // dragleave also fires when the pointer moves onto a child (a task row), so
 // only clear the highlight when actually leaving the sidebar.
@@ -547,6 +581,11 @@ function onDragStart(event: DragEvent, task: TaskResponse) {
 
 	&:hover {
 		background: var(--grey-100);
+	}
+
+	&:focus-visible {
+		outline: 2px solid var(--primary);
+		outline-offset: 1px;
 	}
 }
 

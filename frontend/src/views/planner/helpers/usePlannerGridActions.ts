@@ -23,6 +23,8 @@ export interface TaskDrop {
 	taskId: number
 	minutes: number
 	day: Date
+	// How long a task without a duration of its own gets, if not the planner's default.
+	defaultMinutes?: number
 }
 
 export interface PlannerGridActionsOptions {
@@ -121,7 +123,7 @@ export function usePlannerGridActions({
 		}
 	})
 
-	function planTask({taskId, minutes, day}: TaskDrop) {
+	function planTask({taskId, minutes, day, defaultMinutes = defaultDurationMinutes.value}: TaskDrop) {
 		const task = findTask(taskId)
 		picked.value = null
 		if (!task || !canEdit(task)) {
@@ -129,7 +131,7 @@ export function usePlannerGridActions({
 		}
 		const start = atMinutesOfDay(day, minutes)
 		// A task takes up as much time as it lasts; the default is for tasks that don't say.
-		const seconds = slotSecondsFor(task, defaultDurationMinutes.value)
+		const seconds = slotSecondsFor(task, defaultMinutes)
 		return updateTask({
 			id: taskId,
 			start_date: start.toDate(),
@@ -155,7 +157,7 @@ export function usePlannerGridActions({
 			steps: planSequence(
 				subtasks,
 				atMinutesOfDay(drop.day, drop.minutes),
-				task => slotSecondsFor(task, defaultDurationMinutes.value),
+				task => slotSecondsFor(task, drop.defaultMinutes ?? defaultDurationMinutes.value),
 				hours(),
 			),
 		}
@@ -210,7 +212,7 @@ export function usePlannerGridActions({
 		}
 		// A moved or resized slot is how long the task takes now. Without a slot (the all-day row)
 		// the task keeps the length it had.
-		updateTask({
+		return updateTask({
 			id: taskId,
 			start_date: start,
 			end_date: end,

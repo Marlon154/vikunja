@@ -1299,6 +1299,18 @@
 		"readOnly": "Du kannst diese Aufgabe nur ansehen",
 		"readOnlyTask": "{task}, {time}, nur zum Ansehen",
 		"busyTask": "Belegte Zeit aus {project}: {task}, {time}",
+		"a11y": {
+			"blockLabel": "{task}, {date}, {time}",
+			"recurringPreview": "Vorschau einer wiederkehrenden Aufgabe",
+			"taskScheduled": "{task} eingeplant am {date} von {from} bis {to}",
+			"taskScheduledAllDay": "{task} ganztägig eingeplant am {date}",
+			"taskUnscheduled": "{task} ist nicht mehr eingeplant",
+			"gridLabel": "Kalender. Die Pfeiltasten bewegen die Markierung, Umschalt mit hoch oder runter ändert ihre Länge, Enter öffnet die Aufgabe darunter oder erstellt eine neue, A erstellt eine Aufgabe und I plant eine vorhandene ein.",
+			"cursorAt": "{slot}, {minutes} Minuten",
+			"insertPick": "Wähle eine Aufgabe für {slot}. Enter plant sie ein, Escape bricht ab.",
+			"insertCancelled": "Einplanen abgebrochen",
+			"insertEmpty": "Keine Aufgaben zum Einplanen vorhanden"
+		},
 		"settings": {
 			"title": "Ansichtseinstellungen",
 			"dayStart": "Tag beginnt um",
@@ -2128,6 +2140,30 @@
 			"expandTaskRight": "Das Enddatum der Aufgabe später verschieben",
 			"shrinkTaskLeft": "Das Startdatum verringern",
 			"shrinkTaskRight": "Das Enddatum verringern"
+		},
+		"planner": {
+			"title": "Planer",
+			"prevPeriod": "Vorherigen Zeitraum anzeigen",
+			"nextPeriod": "Nächsten Zeitraum anzeigen",
+			"open": "Hervorgehobene Aufgabe öffnen",
+			"unfocus": "Hervorhebung der Aufgabe aufheben",
+			"sidebarPrev": "Vorherige Aufgabe in der Seitenleiste hervorheben",
+			"sidebarNext": "Nächste Aufgabe in der Seitenleiste hervorheben",
+			"cursorMove": "Markierung im Kalender bewegen",
+			"cursorGrow": "Markierung um einen Schritt verlängern",
+			"cursorShrink": "Markierung um einen Schritt verkürzen",
+			"openAtCursor": "Aufgabe an der Markierung öffnen oder eine neue erstellen",
+			"createAtCursor": "Aufgabe an der Markierung erstellen",
+			"insertAtCursor": "Nicht eingeplante Aufgabe an der Markierung einplanen",
+			"moveEarlier": "Aufgabe auf eine frühere Uhrzeit verschieben",
+			"moveLater": "Aufgabe auf eine spätere Uhrzeit verschieben",
+			"movePrevDay": "Aufgabe auf den vorherigen Tag verschieben",
+			"moveNextDay": "Aufgabe auf den nächsten Tag verschieben",
+			"growStart": "Aufgabe verlängern: früher beginnen",
+			"growEnd": "Aufgabe verlängern: später enden",
+			"shrinkStart": "Aufgabe verkürzen: später beginnen",
+			"shrinkEnd": "Aufgabe verkürzen: früher enden",
+			"unschedule": "Hervorgehobene Aufgabe nicht mehr einplanen"
 		}
 	},
 	"update": {

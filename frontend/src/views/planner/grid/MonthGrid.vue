@@ -125,10 +125,12 @@
 							}"
 							:title="chipTitle(item.task)"
 							:aria-label="chipLabel(item.task)"
+							:data-task-id="item.task.id"
 							:draggable="chipEditable(item)"
 							@dragstart="onChipDragStart($event, item.task, day)"
 							@click="emit('openTask', item.task.id)"
 							@keydown.t.exact.prevent="chipEditable(item) && quickDone?.toggle(item.task)"
+							@keydown.esc.prevent="blurFocused"
 						>
 							<Icon
 								v-if="chipReadOnly(item)"
@@ -172,6 +174,7 @@ import BaseButton from '@/components/base/BaseButton.vue'
 import {getTextColor} from '@/helpers/color/getTextColor'
 import {formatDate, useWeekDayFromDate} from '@/helpers/time/formatDate'
 import {useProjects} from '@/composables/useProjects'
+import {blurFocused} from '../helpers/blurFocused'
 import {dayKey, monthItemsByDay, type AllDayItem} from '../helpers/dayLayout'
 import {plannerTaskColor} from '../helpers/taskColor'
 import {getDraggedTaskId, setDraggedTask} from '../helpers/dragData'
