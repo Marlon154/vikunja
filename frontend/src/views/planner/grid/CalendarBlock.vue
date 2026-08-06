@@ -10,11 +10,12 @@
 		}"
 		:style="blockStyle"
 		:title="tooltip"
+		:aria-label="ariaLabel"
+		:data-task-id="occurrence.task.id"
 		role="button"
 		tabindex="0"
 		@pointerdown="onMovePointerDown"
-		@keydown.enter.prevent="emit('open', occurrence.task.id)"
-		@keydown.space.prevent="emit('open', occurrence.task.id)"
+		@keydown="onKeyDown"
 	>
 		<span class="block-time">{{ timeLabel }}</span>
 		<span class="block-title">{{ occurrence.task.title }}</span>
@@ -58,13 +59,16 @@
 
 <script setup lang="ts">
 import {computed, inject, onBeforeUnmount, ref} from 'vue'
+import {useI18n} from 'vue-i18n'
 import dayjs from 'dayjs'
 
 import {useProjectStore} from '@/stores/projects'
 import {getTextColor} from '@/helpers/color/getTextColor'
 import {isEditorContentEmpty} from '@/helpers/editorContentEmpty'
+import {formatDate} from '@/helpers/time/formatDate'
 import PriorityLabel from '@/components/tasks/partials/PriorityLabel.vue'
-import {ALL_DAY_DROP_TARGET, type PlannedOccurrence} from '../helpers/types'
+import {ALL_DAY_DROP_TARGET, PLANNER_VISIBLE_DAYS, type PlannedOccurrence} from '../helpers/types'
+import {blockKeyAction} from '../helpers/blockKeyActions'
 import {plannerTaskColor} from '../helpers/taskColor'
 import {usePlannerTimeFormatter} from '../helpers/usePlannerTimeFormatter'
 
@@ -84,9 +88,11 @@ const emit = defineEmits<{
 	update: [payload: {taskId: number, start: Date | null, end: Date | null}]
 }>()
 
+const {t} = useI18n({useScope: 'global'})
 const projectStore = useProjectStore()
 const blockEl = ref<HTMLElement | null>(null)
 const allDayDropTarget = inject(ALL_DAY_DROP_TARGET, ref(null))
+const visibleDays = inject(PLANNER_VISIBLE_DAYS, ref<Date[]>([]))
 
 const resizeDeltaMinutes = ref(0)
 const isInteracting = ref(false)
@@ -150,6 +156,20 @@ const previewStyle = computed(() => ({
 const formatTime = usePlannerTimeFormatter()
 const timeLabel = computed(() => formatTime.value(props.occurrence.start))
 
+// The visible text starts with the bare start time, which screen readers would
+// read without any date context — give them the full placement instead.
+const ariaLabel = computed(() => {
+	const label = t('planner.a11y.blockLabel', {
+		task: props.occurrence.task.title,
+		date: formatDate(props.occurrence.start, 'll'),
+		from: formatTime.value(props.occurrence.start),
+		to: formatTime.value(props.occurrence.end),
+	})
+	return props.occurrence.isGhost
+		? `${label}, ${t('planner.a11y.recurringPreview')}`
+		: label
+})
+
 // The rendered geometry may be clipped to this day's bounds, so date math for
 // updates must work from the occurrence's real start/end, not the display size.
 const realDurationMs = computed(() => dayjs(props.occurrence.end).diff(props.occurrence.start))
@@ -187,6 +207,46 @@ function attachInteraction(onMove: (e: PointerEvent) => void, onUp: (e: PointerE
 	document.addEventListener('pointermove', onMove)
 	document.addEventListener('pointerup', onUp)
 	document.addEventListener('pointercancel', onCancel)
+}
+
+// Keyboard counterpart of the pointer move/resize gestures (documented in the
+// keyboard shortcuts overlay): arrows move, shift+arrows grow, ctrl/cmd+arrows
+// shrink, delete/backspace unschedules.
+function onKeyDown(event: KeyboardEvent) {
+	if (event.key === 'Escape') {
+		// Release the focus ring, so arrows page the view again instead of
+		// moving this task.
+		event.preventDefault()
+		blockEl.value?.blur()
+		return
+	}
+	if (event.key === 'Enter' || event.key === ' ') {
+		event.preventDefault()
+		emit('open', props.occurrence.task.id)
+		return
+	}
+	if (props.occurrence.isGhost) {
+		// Ghosts are read-only projections; only opening them is allowed.
+		return
+	}
+	const action = blockKeyAction(event, {
+		start: props.occurrence.start,
+		end: props.occurrence.end,
+		slotMinutes: props.slotMinutes,
+		day: props.day,
+		firstDay: visibleDays.value[0],
+		lastDay: visibleDays.value[visibleDays.value.length - 1],
+	})
+	if (action === null) {
+		return
+	}
+	event.preventDefault()
+	if (action.type === 'unschedule') {
+		// Null dates take the same path as a pointer drop on the sidebar.
+		emit('update', {taskId: props.occurrence.task.id, start: null, end: null})
+	} else if (action.type === 'update') {
+		emit('update', {taskId: props.occurrence.task.id, start: action.start, end: action.end})
+	}
 }
 
 function onMovePointerDown(event: PointerEvent) {
@@ -353,6 +413,16 @@ function onResizePointerDown(event: PointerEvent) {
 	font-size: .85rem;
 	line-height: 1.15;
 	box-shadow: 0 1px 2px hsla(0, 0%, 0%, .15);
+
+	// The global reset drops focus outlines and only restyles a/button, so this
+	// role=button div needs its own ring; lift it above column siblings so the
+	// ring isn't clipped by an adjacent block.
+	&:focus-visible {
+		box-shadow:
+			0 1px 2px hsla(0, 0%, 0%, .15),
+			0 0 0 2px hsla(var(--primary-hsl), .5);
+		z-index: 1;
+	}
 
 	&.is-dragging {
 		cursor: grabbing;

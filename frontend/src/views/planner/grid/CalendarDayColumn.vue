@@ -27,6 +27,15 @@
 		/>
 
 		<div
+			v-if="cursorMinutes !== null && cursorMinutes !== undefined"
+			class="slot-cursor"
+			:style="{
+				top: `${cursorMinutes * pxPerMinute}px`,
+				height: `${(cursorSpan ?? slotMinutes) * pxPerMinute}px`,
+			}"
+		/>
+
+		<div
 			v-if="isToday"
 			class="now-line"
 			:style="{top: `${nowMinutes * pxPerMinute}px`}"
@@ -66,6 +75,9 @@ const props = defineProps<{
 	blocks: TimedBlock[]
 	pxPerMinute: number
 	slotMinutes: number
+	// Minute-of-day of the keyboard slot cursor when it sits in this column.
+	cursorMinutes?: number | null
+	cursorSpan?: number
 }>()
 
 const emit = defineEmits<{
@@ -225,6 +237,18 @@ function onCreatePointerDown(event: PointerEvent) {
 	border-radius: 4px;
 	background-color: var(--primary);
 	opacity: .25;
+	pointer-events: none;
+}
+
+// The keyboard slot cursor (APG grid pattern): sits above the now-line so it
+// stays visible on today.
+.slot-cursor {
+	position: absolute;
+	inset-inline: 2px;
+	z-index: 16;
+	border: 2px dashed var(--primary);
+	border-radius: 4px;
+	background-color: hsla(var(--primary-hsl), .08);
 	pointer-events: none;
 }
 

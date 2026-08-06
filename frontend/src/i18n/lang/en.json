@@ -770,6 +770,18 @@
     "createAllDay": "All day · {date}",
     "sortDefault": "Default order",
     "sortRandom": "Random",
+    "a11y": {
+      "blockLabel": "{task}, {date} from {from} to {to}",
+      "recurringPreview": "preview of a recurring task",
+      "taskScheduled": "{task} scheduled on {date} from {from} to {to}",
+      "taskScheduledAllDay": "{task} scheduled all day on {date}",
+      "taskUnscheduled": "{task} is now unscheduled",
+      "gridLabel": "Calendar grid. Arrow keys move the slot cursor, Shift with up or down resizes it, Enter opens the task under it or creates one, A creates a task and I schedules an existing one.",
+      "cursorAt": "{slot}, {minutes} minutes",
+      "insertPick": "Pick a task to schedule for {slot}. Enter schedules it, Escape cancels.",
+      "insertCancelled": "Scheduling cancelled",
+      "insertEmpty": "No unscheduled tasks to schedule"
+    },
     "settings": {
       "title": "View settings",
       "dayStart": "Day starts at",
@@ -1335,6 +1347,30 @@
       "expandTaskRight": "Expand task end date later",
       "shrinkTaskLeft": "Shrink task from start date",
       "shrinkTaskRight": "Shrink task from end date"
+    },
+    "planner": {
+      "title": "Planner",
+      "prevPeriod": "Show the previous period",
+      "nextPeriod": "Show the next period",
+      "open": "Open the focused task",
+      "unfocus": "Unfocus the task",
+      "sidebarPrev": "Focus the previous sidebar task",
+      "sidebarNext": "Focus the next sidebar task",
+      "cursorMove": "Move the slot cursor on the grid",
+      "cursorGrow": "Grow the cursor by one slot",
+      "cursorShrink": "Shrink the cursor by one slot",
+      "openAtCursor": "Open the task under the cursor",
+      "createAtCursor": "Create a task at the cursor",
+      "insertAtCursor": "Schedule an unscheduled task at the cursor",
+      "moveEarlier": "Move task to an earlier time",
+      "moveLater": "Move task to a later time",
+      "movePrevDay": "Move task to the previous day",
+      "moveNextDay": "Move task to the next day",
+      "growStart": "Expand task to start earlier",
+      "growEnd": "Expand task to end later",
+      "shrinkStart": "Shrink task from its start",
+      "shrinkEnd": "Shrink task from its end",
+      "unschedule": "Unschedule the focused task"
     }
   },
   "update": {

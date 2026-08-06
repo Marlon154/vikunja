@@ -17,3 +17,7 @@ export interface PlannedOccurrence {
 // drag. Provided by CalendarGrid; blocks update it during pointer drags so
 // those get the same drop-target highlight as native HTML5 drags.
 export const ALL_DAY_DROP_TARGET: InjectionKey<Ref<string | null>> = Symbol('plannerAllDayDropTarget')
+
+// The visible day range, provided by CalendarGrid so deeply nested blocks can
+// clamp keyboard day-moves to days the user can see (keeping focus reachable).
+export const PLANNER_VISIBLE_DAYS: InjectionKey<Ref<Date[]>> = Symbol('plannerVisibleDays')

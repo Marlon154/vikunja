@@ -53,9 +53,11 @@
 					:class="{'is-done': item.task.done, 'is-ghost': item.isGhost}"
 					:style="{'--chip-color': taskColor(item.task), '--chip-text': getTextColor(taskColor(item.task))}"
 					:title="chipTitle(item.task)"
+					:data-task-id="item.task.id"
 					:draggable="!item.isGhost"
 					@dragstart="onChipDragStart($event, item.task)"
 					@click="emit('openTask', item.task.id)"
+					@keydown.esc.prevent="blurTarget"
 				>
 					{{ item.task.title }}
 				</button>
@@ -65,6 +67,11 @@
 		<div
 			ref="bodyEl"
 			class="grid-body"
+			tabindex="0"
+			:aria-label="$t('planner.a11y.gridLabel')"
+			@focus="onGridFocus"
+			@blur="onGridBlur"
+			@keydown="onGridKeyDown"
 		>
 			<div
 				class="grid-content"
@@ -88,6 +95,8 @@
 						:blocks="timedBlocks.get(formatDayKey(day)) ?? []"
 						:px-per-minute="pxPerMinute"
 						:slot-minutes="slotMinutes"
+						:cursor-minutes="cursorShown && cursor && cursor.date === formatDayKey(day) ? cursor.minutes : null"
+						:cursor-span="cursor?.span"
 						@openTask="taskId => emit('openTask', taskId)"
 						@updateBlock="payload => emit('updateBlock', payload)"
 						@dropTask="payload => emit('dropTask', {...payload, day})"
@@ -100,7 +109,7 @@
 </template>
 
 <script setup lang="ts">
-import {computed, nextTick, onMounted, provide, ref, watch} from 'vue'
+import {computed, nextTick, onMounted, provide, ref, toRef, watch} from 'vue'
 import {useEventListener} from '@vueuse/core'
 import dayjs from 'dayjs'
 
@@ -112,7 +121,7 @@ import {getTextColor} from '@/helpers/color/getTextColor'
 import {formatDate, useWeekDayFromDate} from '@/helpers/time/formatDate'
 import CalendarDayColumn from './CalendarDayColumn.vue'
 import {allDayItemsByDay as buildAllDayItemsByDay, timedBlocksByDay, dayKey} from '../helpers/dayLayout'
-import {ALL_DAY_DROP_TARGET} from '../helpers/types'
+import {ALL_DAY_DROP_TARGET, PLANNER_VISIBLE_DAYS} from '../helpers/types'
 import {plannerTaskColor} from '../helpers/taskColor'
 import {useLongPress} from '../helpers/useLongPress'
 
@@ -124,6 +133,10 @@ const props = defineProps<{
 	dayEndHour: number
 	pxPerHour: number
 	autoFit: boolean
+	// Initial size of the slot cursor — the duration a created task will get.
+	defaultDurationMinutes: number
+	// Keeps the cursor drawn while the sidebar owns focus during an 'i' insert.
+	insertActive?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -133,6 +146,8 @@ const emit = defineEmits<{
 	dropAllDay: [payload: {taskId: number, day: Date}]
 	createTask: [payload: {day: Date, startMinutes: number, endMinutes: number | null}]
 	createAllDay: [payload: {day: Date}]
+	insertAt: [payload: {day: Date, minutes: number, span: number}]
+	cursorMove: [payload: {day: Date, minutes: number, span: number}]
 	navigate: [delta: number]
 	'update:pxPerHour': [value: number]
 }>()
@@ -145,6 +160,7 @@ const allDayDropDay = ref<string | null>(null)
 // Blocks drive the same highlight during pointer drags (HTML5 dragover events
 // only fire for native drags from the sidebar/chips).
 provide(ALL_DAY_DROP_TARGET, allDayDropDay)
+provide(PLANNER_VISIBLE_DAYS, toRef(props, 'days'))
 
 function onAllDayDrop(event: DragEvent, day: Date) {
 	allDayDropDay.value = null
@@ -166,6 +182,183 @@ function onAllDayDragLeave(event: DragEvent, day: Date) {
 	if (allDayDropDay.value === formatDayKey(day)) {
 		allDayDropDay.value = null
 	}
+}
+
+// Esc releases the focus ring from a chip.
+function blurTarget(event: KeyboardEvent) {
+	;(event.target as HTMLElement | null)?.blur()
+}
+
+// The keyboard slot cursor (APG grid pattern): the grid body is one tab stop,
+// arrows move a day × slot cursor sized like the task it would create,
+// shift+↑/↓ resize it, Enter opens the task under it (or creates one in an
+// empty slot), 'a' always creates and 'i' hands off to the sidebar to
+// schedule an existing task into the slot.
+const cursor = ref<{date: string, minutes: number, span: number} | null>(null)
+const gridFocused = ref(false)
+
+// The cursor keeps its position while a block or the create modal has focus,
+// but only draws while the grid itself is active — a dashed rectangle under a
+// focused task would just be clutter.
+const cursorShown = computed(() => cursor.value !== null && (gridFocused.value || props.insertActive))
+
+function snapToSlot(minutes: number, max: number): number {
+	return Math.min(Math.max(Math.round(minutes / props.slotMinutes) * props.slotMinutes, 0), max)
+}
+
+function initCursor() {
+	const todayKey = dayKey(new Date())
+	const span = Math.max(snapToSlot(props.defaultDurationMinutes, 24 * 60), props.slotMinutes)
+	cursor.value = {
+		date: props.days.some(day => formatDayKey(day) === todayKey) ? todayKey : formatDayKey(props.days[0]),
+		minutes: snapToSlot(props.dayStartHour * 60, 24 * 60 - span),
+		span,
+	}
+}
+
+function cursorDate(): Date {
+	return dayjs(cursor.value?.date).startOf('day').toDate()
+}
+
+function announceCursor() {
+	if (cursor.value) {
+		emit('cursorMove', {day: cursorDate(), minutes: cursor.value.minutes, span: cursor.value.span})
+	}
+	nextTick(() => {
+		bodyEl.value?.querySelector('.slot-cursor')?.scrollIntoView({block: 'nearest', inline: 'nearest'})
+	})
+}
+
+// Mouse clicks focus the body too; only a keyboard focus (tab) should conjure
+// the cursor — pointer users have double-click and drag for the same actions.
+function onGridFocus(event: FocusEvent) {
+	if (event.target !== bodyEl.value || !bodyEl.value?.matches(':focus-visible')) {
+		return
+	}
+	if (cursor.value === null) {
+		initCursor()
+	}
+	gridFocused.value = true
+	announceCursor()
+}
+
+function onGridBlur(event: FocusEvent) {
+	if (event.target === bodyEl.value) {
+		gridFocused.value = false
+	}
+}
+
+// Entry points for the view-level 'a'/'i' shortcuts, so acting on the cursor
+// doesn't require tabbing all the way to the grid first.
+function focusCursor() {
+	if (cursor.value === null) {
+		initCursor()
+	}
+	gridFocused.value = true
+	bodyEl.value?.focus()
+	announceCursor()
+}
+
+function triggerCreate() {
+	focusCursor()
+	if (cursor.value) {
+		emit('createTask', {day: cursorDate(), startMinutes: cursor.value.minutes, endMinutes: cursor.value.minutes + cursor.value.span})
+	}
+}
+
+function triggerInsert() {
+	focusCursor()
+	if (cursor.value) {
+		emit('insertAt', {day: cursorDate(), minutes: cursor.value.minutes, span: cursor.value.span})
+	}
+}
+
+defineExpose({focusCursor, triggerCreate, triggerInsert})
+
+function moveCursorDays(delta: 1 | -1) {
+	if (!cursor.value) {
+		return
+	}
+	const nextDate = dayjs(cursor.value.date).add(delta, 'day').format('YYYY-MM-DD')
+	cursor.value = {...cursor.value, date: nextDate}
+	// Walking past the visible edge pages the window along with the cursor.
+	if (!props.days.some(day => formatDayKey(day) === nextDate)) {
+		emit('navigate', delta)
+	}
+	announceCursor()
+}
+
+function onGridKeyDown(event: KeyboardEvent) {
+	// Keys from focused blocks bubble up here; those already have their own
+	// handler on the block itself.
+	if (event.target !== bodyEl.value || event.ctrlKey || event.metaKey || event.altKey) {
+		return
+	}
+	const key = event.key.toLowerCase()
+	if (key === 'escape') {
+		event.preventDefault()
+		cursor.value = null
+		bodyEl.value?.blur()
+		return
+	}
+	if (cursor.value === null && ['arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'enter', 'a', 'i'].includes(key)) {
+		initCursor()
+		gridFocused.value = true
+	}
+	const cur = cursor.value
+	if (!cur) {
+		return
+	}
+	if (event.shiftKey) {
+		// Shift+↑/↓ resize the cursor — the duration a created task will get.
+		if (key === 'arrowdown') {
+			cursor.value = {...cur, span: Math.min(cur.span + props.slotMinutes, 24 * 60 - cur.minutes)}
+		} else if (key === 'arrowup') {
+			cursor.value = {...cur, span: Math.max(cur.span - props.slotMinutes, props.slotMinutes)}
+		} else {
+			return
+		}
+		announceCursor()
+		event.preventDefault()
+		return
+	}
+	switch (key) {
+		case 'arrowup':
+			cursor.value = {...cur, minutes: snapToSlot(cur.minutes - props.slotMinutes, 24 * 60 - cur.span)}
+			announceCursor()
+			break
+		case 'arrowdown':
+			cursor.value = {...cur, minutes: snapToSlot(cur.minutes + props.slotMinutes, 24 * 60 - cur.span)}
+			announceCursor()
+			break
+		case 'arrowleft':
+			moveCursorDays(-1)
+			break
+		case 'arrowright':
+			moveCursorDays(1)
+			break
+		case 'enter': {
+			// Enter over an occupied slot opens that task (any cell it covers);
+			// over an empty one it creates, same as 'a'.
+			const hit = (timedBlocks.value.get(cur.date) ?? []).find(block =>
+				block.topMinutes <= cur.minutes && cur.minutes < block.topMinutes + block.durationMinutes)
+			if (hit) {
+				emit('openTask', hit.occurrence.task.id)
+				break
+			}
+			emit('createTask', {day: cursorDate(), startMinutes: cur.minutes, endMinutes: cur.minutes + cur.span})
+			break
+		}
+		case 'a':
+			emit('createTask', {day: cursorDate(), startMinutes: cur.minutes, endMinutes: cur.minutes + cur.span})
+			break
+		case 'i':
+			emit('insertAt', {day: cursorDate(), minutes: cur.minutes, span: cur.span})
+			break
+		default:
+			return
+	}
+	event.preventDefault()
 }
 
 function onChipDragStart(event: DragEvent, task: ITask) {
@@ -436,6 +629,12 @@ $gutter-width: 3.5rem;
 	flex: 1 1 auto;
 	min-block-size: 0;
 	overflow-y: auto;
+
+	// The global reset drops focus outlines and only restyles a/button, so the
+	// grid tab stop needs its own (inset, so it survives overflow clipping).
+	&:focus-visible {
+		box-shadow: inset 0 0 0 2px hsla(var(--primary-hsl), .5);
+	}
 }
 
 .grid-content {

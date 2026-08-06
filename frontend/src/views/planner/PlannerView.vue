@@ -78,16 +78,33 @@
 			{{ $t('planner.loadError') }}
 		</Message>
 
-		<div class="planner-body">
+		<!-- Non-visual confirmation for keyboard moves/resizes: the focused block
+		may be re-created elsewhere (or become a sidebar row), so a screen reader
+		needs to hear where the task went. -->
+		<p
+			class="is-sr-only"
+			role="status"
+		>
+			{{ announcement }}
+		</p>
+
+		<div
+			ref="plannerBodyEl"
+			class="planner-body"
+		>
 			<PlannerSidebar
 				v-model:filter="sidebarFilter"
 				v-model:sort="sidebarSort"
 				:tasks="sidebarTasks"
 				:overdue-tasks="overdueTasks"
+				:insert-mode="insertTarget !== null"
 				@openTask="openTask"
 				@unschedule="unscheduleTask"
+				@schedule="onInsertSchedule"
+				@cancelInsert="onInsertCancel"
 			/>
 			<CalendarGrid
+				ref="gridRef"
 				:days="days"
 				:tasks="visibleGridTasks"
 				:slot-minutes="slotMinutes"
@@ -95,6 +112,8 @@
 				:day-end-hour="dayEndHour"
 				:px-per-hour="pxPerHour"
 				:auto-fit="!userZoomed"
+				:default-duration-minutes="defaultDurationMinutes"
+				:insert-active="insertTarget !== null"
 				@openTask="openTask"
 				@updateBlock="onUpdateBlock"
 				@dropTask="onDropTask"
@@ -102,6 +121,8 @@
 				@navigate="slideDays"
 				@createTask="onCreateTask"
 				@createAllDay="onCreateAllDay"
+				@insertAt="onInsertAt"
+				@cursorMove="onCursorMove"
 				@update:pxPerHour="value => pxPerHour = value"
 			/>
 		</div>
@@ -119,7 +140,7 @@
 import {computed, nextTick, onMounted, ref, watch, watchEffect} from 'vue'
 import {useRouter} from 'vue-router'
 import {useI18n} from 'vue-i18n'
-import {useStorage} from '@vueuse/core'
+import {useEventListener, useStorage} from '@vueuse/core'
 import dayjs from 'dayjs'
 
 import type {ITask} from '@/modelTypes/ITask'
@@ -260,9 +281,54 @@ function hasPastDue(task: ITask | undefined): boolean {
 	return !!task?.dueDate && dayjs(task.dueDate).isBefore(dayjs().startOf('day'))
 }
 
-function onDropTask({taskId, minutes, day}: {taskId: number, minutes: number, day: Date}) {
+const plannerBodyEl = ref<HTMLElement | null>(null)
+const announcement = ref('')
+
+function isMidnight(date: Date): boolean {
+	return dayjs(date).hour() === 0 && dayjs(date).minute() === 0
+}
+
+function announceScheduled(taskId: number, start: Date, end: Date) {
+	const task = findTask(taskId)
+	if (!task) {
+		return
+	}
+	announcement.value = start.getTime() === end.getTime() && isMidnight(start)
+		? t('planner.a11y.taskScheduledAllDay', {task: task.title, date: formatDate(start, 'll')})
+		: t('planner.a11y.taskScheduled', {
+			task: task.title,
+			date: formatDate(start, 'll'),
+			from: formatTime.value(start),
+			to: formatTime.value(end),
+		})
+}
+
+// A schedule change re-creates the focused element (day moves re-parent the
+// block into another column, unscheduling turns it into a sidebar row), which
+// would silently drop keyboard focus to <body>. If the mutated task's element
+// was focused, put focus back on its new element after the optimistic
+// re-render — preferring the same kind of element, since an overdue task can
+// have both a sidebar row and a grid block at once.
+function restoreFocus(taskId: number) {
+	const active = document.activeElement
+	if (!(active instanceof HTMLElement) || active.dataset.taskId !== String(taskId)) {
+		return
+	}
+	nextTick(() => {
+		const root = plannerBodyEl.value
+		if (!root) {
+			return
+		}
+		const kind = ['calendar-block', 'sidebar-task', 'all-day-chip'].find(c => active.classList.contains(c))
+		const el = (kind ? root.querySelector<HTMLElement>(`.${kind}[data-task-id="${taskId}"]`) : null)
+			?? root.querySelector<HTMLElement>(`[data-task-id="${taskId}"]`)
+		el?.focus()
+	})
+}
+
+function onDropTask({taskId, minutes, day, durationMinutes}: {taskId: number, minutes: number, day: Date, durationMinutes?: number}) {
 	const start = dayjs(day).startOf('day').add(minutes, 'minute')
-	const end = start.add(defaultDurationMinutes.value, 'minute')
+	const end = start.add(durationMinutes ?? defaultDurationMinutes.value, 'minute')
 	const partial: Parameters<typeof updateTask>[0] = {id: taskId, startDate: start.toDate(), endDate: end.toDate()}
 	// Rescheduling an overdue task also defers its missed deadline — otherwise
 	// it would stay "overdue" despite now being planned. Future deadlines are
@@ -270,7 +336,9 @@ function onDropTask({taskId, minutes, day}: {taskId: number, minutes: number, da
 	if (hasPastDue(findTask(taskId))) {
 		partial.dueDate = end.toDate()
 	}
+	announceScheduled(taskId, start.toDate(), end.toDate())
 	updateTask(partial)
+	restoreFocus(taskId)
 }
 
 // Unscheduling must clear the due date too: any remaining date re-files the
@@ -281,25 +349,34 @@ function unscheduleTask(taskId: number) {
 	if (task && !task.startDate && !task.endDate && !task.dueDate) {
 		return
 	}
+	if (task) {
+		announcement.value = t('planner.a11y.taskUnscheduled', {task: task.title})
+	}
 	updateTask({id: taskId, startDate: null, endDate: null, dueDate: null})
+	restoreFocus(taskId)
 }
 
 function onUpdateBlock({taskId, start, end}: {taskId: number, start: Date | null, end: Date | null}) {
-	// Blocks only emit null dates when dropped on the sidebar → unschedule.
-	if (start === null && end === null) {
+	// Blocks only emit null dates (always both) when unscheduling — a pointer
+	// drop on the sidebar or the delete key.
+	if (start === null || end === null) {
 		unscheduleTask(taskId)
 		return
 	}
+	announceScheduled(taskId, start, end)
 	updateTask({id: taskId, startDate: start, endDate: end})
+	restoreFocus(taskId)
 }
 
 function onDropAllDay({taskId, day}: {taskId: number, day: Date}) {
 	const midnight = dayjs(day).startOf('day').toDate()
 	const task = findTask(taskId)
+	announceScheduled(taskId, midnight, midnight)
 	// A due-only task dropped on a day keeps its due-only nature: the drag
 	// moves the deadline instead of converting it to an all-day span.
 	if (task && !task.startDate && !task.endDate && task.dueDate) {
 		updateTask({id: taskId, dueDate: midnight})
+		restoreFocus(taskId)
 		return
 	}
 	// All-day = start and end pinned to midnight of that day.
@@ -308,6 +385,7 @@ function onDropAllDay({taskId, day}: {taskId: number, day: Date}) {
 		partial.dueDate = midnight
 	}
 	updateTask(partial)
+	restoreFocus(taskId)
 }
 
 const formatTime = usePlannerTimeFormatter()
@@ -357,6 +435,81 @@ function openTask(taskId: number) {
 		state: {backdropView: router.currentRoute.value.fullPath},
 	})
 }
+
+const gridRef = ref<InstanceType<typeof CalendarGrid> | null>(null)
+
+function slotLabel(day: Date, minutes: number): string {
+	const at = dayjs(day).startOf('day').add(minutes, 'minute').toDate()
+	return `${formatDate(at, 'll')}, ${formatTime.value(at)}`
+}
+
+// Read out the slot cursor's position and size as it moves — the dashed
+// rectangle is invisible to a screen reader.
+function onCursorMove({day, minutes, span}: {day: Date, minutes: number, span: number}) {
+	announcement.value = t('planner.a11y.cursorAt', {slot: slotLabel(day, minutes), minutes: span})
+}
+
+// 'i' on the grid: remember the cursor slot and hand focus to the sidebar,
+// where Enter on a row schedules that task into the slot (Esc backs out).
+const insertTarget = ref<{day: Date, minutes: number, span: number} | null>(null)
+
+function onInsertAt({day, minutes, span}: {day: Date, minutes: number, span: number}) {
+	if (sidebarTasks.value.length === 0) {
+		announcement.value = t('planner.a11y.insertEmpty')
+		return
+	}
+	insertTarget.value = {day, minutes, span}
+	announcement.value = t('planner.a11y.insertPick', {slot: slotLabel(day, minutes)})
+	nextTick(() => plannerBodyEl.value?.querySelector<HTMLElement>('.task-list:not(.overdue-list) .sidebar-task')?.focus())
+}
+
+function onInsertSchedule(taskId: number) {
+	const target = insertTarget.value
+	insertTarget.value = null
+	if (target) {
+		onDropTask({taskId, minutes: target.minutes, day: target.day, durationMinutes: target.span})
+	}
+}
+
+function onInsertCancel() {
+	insertTarget.value = null
+	announcement.value = t('planner.a11y.insertCancelled')
+	gridRef.value?.focusCursor()
+}
+
+// View-level keys: ←/→ page the visible window like the toolbar arrows, and
+// 'a'/'i' jump straight to the grid cursor to create or insert — the fast way
+// in without tabbing through the sidebar. Skip when the key belongs to
+// something else: a focused block/row handles its own keys (and prevents
+// default), inputs keep their characters and caret movement, and neither the
+// task-detail overlay (the planner stays mounted underneath) nor the create
+// modal nor a pending insert may act on the background.
+useEventListener(document, 'keydown', (event: KeyboardEvent) => {
+	const key = event.key.toLowerCase()
+	if (!['arrowleft', 'arrowright', 'a', 'i'].includes(key)) {
+		return
+	}
+	if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) {
+		return
+	}
+	if (createCtx.value || insertTarget.value || router.currentRoute.value.name !== 'planner.index') {
+		return
+	}
+	const target = event.target as HTMLElement | null
+	if (target?.closest('input, textarea, select, [contenteditable="true"], .calendar-block, .sidebar-task, .all-day-chip')) {
+		return
+	}
+	event.preventDefault()
+	if (key === 'arrowleft') {
+		goPrev()
+	} else if (key === 'arrowright') {
+		goNext()
+	} else if (key === 'a') {
+		gridRef.value?.triggerCreate()
+	} else {
+		gridRef.value?.triggerInsert()
+	}
+})
 
 // Standalone page: drop any stale project so the app header shows the planner
 // title instead of the last visited project.

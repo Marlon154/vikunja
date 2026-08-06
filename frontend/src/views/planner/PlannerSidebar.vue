@@ -1,7 +1,7 @@
 <template>
 	<aside
 		class="planner-sidebar"
-		:class="{'is-drop-target': isDropTarget}"
+		:class="{'is-drop-target': isDropTarget || insertMode}"
 		@dragover.prevent="isDropTarget = true"
 		@dragleave="onDragLeave"
 		@drop="onDrop"
@@ -17,6 +17,7 @@
 					:key="task.id"
 					class="sidebar-task"
 					:style="{'--task-color': taskColor(task)}"
+					:data-task-id="task.id"
 					draggable="true"
 					role="button"
 					tabindex="0"
@@ -24,6 +25,9 @@
 					@click="emit('openTask', task.id)"
 					@keydown.enter.prevent="emit('openTask', task.id)"
 					@keydown.space.prevent="emit('openTask', task.id)"
+					@keydown.esc.prevent="blurTarget"
+					@keydown.up.prevent="focusSibling($event, -1)"
+					@keydown.down.prevent="focusSibling($event, 1)"
 				>
 					<span class="task-title">{{ task.title }}</span>
 					<span class="task-meta">
@@ -81,13 +85,17 @@
 				:key="task.id"
 				class="sidebar-task"
 				:style="{'--task-color': taskColor(task)}"
+				:data-task-id="task.id"
 				draggable="true"
 				role="button"
 				tabindex="0"
 				@dragstart="onDragStart($event, task)"
-				@click="emit('openTask', task.id)"
-				@keydown.enter.prevent="emit('openTask', task.id)"
-				@keydown.space.prevent="emit('openTask', task.id)"
+				@click="activate(task.id)"
+				@keydown.enter.prevent="activate(task.id)"
+				@keydown.space.prevent="activate(task.id)"
+				@keydown.esc.prevent="onRowEsc"
+				@keydown.up.prevent="focusSibling($event, -1)"
+				@keydown.down.prevent="focusSibling($event, 1)"
 			>
 				<span class="task-title">{{ task.title }}</span>
 				<span class="task-meta">
@@ -126,14 +134,19 @@ import {useProjectStore} from '@/stores/projects'
 import {plannerTaskColor} from './helpers/taskColor'
 import {overdueAnchor} from './helpers/overdue'
 
-defineProps<{
+const props = defineProps<{
 	tasks: ITask[]
 	overdueTasks: ITask[]
+	// 'i' on the grid cursor: rows schedule into the pending slot instead of
+	// opening the task, until Esc backs out.
+	insertMode?: boolean
 }>()
 
 const emit = defineEmits<{
 	openTask: [taskId: number]
 	unschedule: [taskId: number]
+	schedule: [taskId: number]
+	cancelInsert: []
 }>()
 
 const filter = defineModel<TaskFilterParams>('filter', {required: true})
@@ -161,6 +174,38 @@ const sortOptions = computed<{value: PlannerSidebarSort, label: string}[]>(
 )
 
 const isDropTarget = ref(false)
+
+// Esc releases the focus ring from a task row.
+function blurTarget(event: KeyboardEvent) {
+	;(event.target as HTMLElement | null)?.blur()
+}
+
+function activate(taskId: number) {
+	if (props.insertMode) {
+		emit('schedule', taskId)
+		return
+	}
+	emit('openTask', taskId)
+}
+
+function onRowEsc(event: KeyboardEvent) {
+	if (props.insertMode) {
+		emit('cancelInsert')
+		return
+	}
+	blurTarget(event)
+}
+
+// ↑/↓ move focus through the rows of a list — the standard keyboard pattern
+// for lists; without it the only way through the sidebar is tabbing every row.
+function focusSibling(event: KeyboardEvent, delta: 1 | -1) {
+	if (!(event.target instanceof HTMLElement)) {
+		return
+	}
+	const rows = [...(event.target.closest('.task-list')?.querySelectorAll<HTMLElement>('.sidebar-task') ?? [])]
+	const next = rows[rows.indexOf(event.target) + delta]
+	next?.focus()
+}
 
 // dragleave also fires when the pointer moves onto a child (a task row), so
 // only clear the highlight when actually leaving the sidebar.
@@ -299,6 +344,12 @@ function onDragStart(event: DragEvent, task: ITask) {
 
 	&:hover {
 		background: var(--grey-100);
+	}
+
+	// The global reset drops focus outlines and only restyles a/button, so this
+	// role=button list item needs its own ring.
+	&:focus-visible {
+		box-shadow: 0 0 0 2px hsla(var(--primary-hsl), .5);
 	}
 }
 
