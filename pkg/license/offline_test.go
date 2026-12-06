@@ -226,3 +226,17 @@ func TestInstanceID(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, created, again)
 }
+
+func TestInitWithoutKeyEnablesAllFeatures(t *testing.T) {
+	db.LoadAndAssertFixtures(t)
+	config.LicenseKey.Set("")
+	t.Cleanup(ResetForTests)
+
+	Init()
+
+	assert.True(t, CurrentInfo().Licensed)
+	for f := range featureToString {
+		assert.True(t, IsFeatureEnabled(f), f.String())
+	}
+	assert.Len(t, EnabledProFeatures(), len(featureToString))
+}

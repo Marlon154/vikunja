@@ -161,8 +161,8 @@ func Init() {
 	// previous run (e.g. via Redis) so a removed key can't leave stale
 	// Licensed=true entitlements behind.
 	if key == "" {
-		log.Debugf("No license key configured.")
-		degradeToFree("No license key configured.")
+		log.Infof("No license key configured. Enabling all pro features locally (no license check).")
+		enableAllFeatures()
 		return
 	}
 
@@ -425,6 +425,16 @@ func applyFromCache(cached *Status) error {
 	}
 	applyResponse(resp)
 	return nil
+}
+
+// enableAllFeatures turns on every known pro feature without contacting a
+// license server, for this private deployment.
+func enableAllFeatures() {
+	features := make([]Feature, 0, len(featureToString))
+	for f := range featureToString {
+		features = append(features, f)
+	}
+	applyResponse(&Response{Valid: true, Features: features})
 }
 
 func degradeToFree(reason string) {
