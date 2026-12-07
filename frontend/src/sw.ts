@@ -20,7 +20,7 @@ workbox.setConfig({
 	modulePathPrefix: `${fullBaseUrl}workbox-${workboxVersion}`,
 })
 
-import { precacheAndRoute } from 'workbox-precaching'
+import { matchPrecache, precacheAndRoute } from 'workbox-precaching'
 precacheAndRoute(self.__WB_MANIFEST)
 
 // Cache assets
@@ -30,8 +30,11 @@ workbox.routing.registerRoute(
 	new workbox.strategies.StaleWhileRevalidate(),
 )
 
-// Construct pattern with full base URL
-const apiRoutePattern = new RegExp(`${fullBaseUrl.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}api\\/v1\\/.*$`)
+function escapeRegExp(value: string) {
+	return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+}
+
+const apiRoutePattern = new RegExp(`${escapeRegExp(fullBaseUrl)}api\\/v[12]\\/.*$`)
 // Always send api requests through the network and bypass the browser's HTTP cache
 workbox.routing.registerRoute(
 	apiRoutePattern,
@@ -41,6 +44,31 @@ workbox.routing.registerRoute(
 		},
 	}),
 )
+
+// Every app url serves the same index.html, so all navigations share one cache entry.
+// The server injects API_URL and other config into it, which the precached build copy lacks:
+// that copy is only the fallback for a first offline start after an update.
+const APP_SHELL_CACHE = 'app-shell'
+const appShellCacheKey = `${fullBaseUrl}index.html`
+workbox.routing.registerRoute(
+	new workbox.routing.NavigationRoute(
+		new workbox.strategies.NetworkFirst({
+			cacheName: APP_SHELL_CACHE,
+			networkTimeoutSeconds: 5,
+			plugins: [{
+				cacheKeyWillBeUsed: async () => appShellCacheKey,
+				handlerDidError: async () => await matchPrecache('index.html') ?? Response.error(),
+			}],
+		}),
+		// The denylist sees only path and query.
+		{denylist: [new RegExp(`^${escapeRegExp(new URL(fullBaseUrl, self.location.href).pathname)}(api|dav)\\/`)]},
+	),
+)
+
+// A shell kept from the previous version points at assets the new precache no longer holds.
+self.addEventListener('activate', (event) => {
+	event.waitUntil(caches.delete(APP_SHELL_CACHE))
+})
 
 // This code listens for the user's confirmation to update the app.
 self.addEventListener('message', (e) => {
