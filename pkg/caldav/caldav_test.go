@@ -914,3 +914,64 @@ func TestTodoDatesOverlaps(t *testing.T) {
 		})
 	}
 }
+
+func TestRepeatRule(t *testing.T) {
+	jan31 := time.Date(2027, time.January, 31, 9, 0, 0, 0, time.UTC)
+	feb29 := time.Date(2028, time.February, 29, 9, 0, 0, 0, time.UTC)
+	jan15 := time.Date(2027, time.January, 15, 9, 0, 0, 0, time.UTC)
+
+	tests := []struct {
+		name string
+		todo *Todo
+		want string
+	}{
+		{"no repeat", &Todo{}, ""},
+		{"legacy interval", &Todo{RepeatAfter: 2 * 86400}, "FREQ=DAILY;INTERVAL=2"},
+		{"legacy monthly", &Todo{RepeatMode: models.TaskRepeatModeMonth, DueDate: jan15}, "FREQ=MONTHLY;BYMONTHDAY=15"},
+		{"every 3 hours", &Todo{RepeatUnit: models.RepeatUnitHour, RepeatInterval: 3}, "FREQ=HOURLY;INTERVAL=3"},
+		{"daily", &Todo{RepeatUnit: models.RepeatUnitDay, RepeatInterval: 1}, "FREQ=DAILY;INTERVAL=1"},
+		{"every 2 weeks", &Todo{RepeatUnit: models.RepeatUnitWeek, RepeatInterval: 2}, "FREQ=WEEKLY;INTERVAL=2"},
+		{
+			"workdays",
+			&Todo{RepeatUnit: models.RepeatUnitWeekday, RepeatInterval: 1, RepeatWeekdays: models.DefaultWorkDays},
+			"FREQ=WEEKLY;INTERVAL=1;BYDAY=MO,TU,WE,TH,FR;WKST=MO",
+		},
+		{
+			"Sunday to Thursday",
+			&Todo{RepeatUnit: models.RepeatUnitWeekday, RepeatInterval: 1, RepeatWeekdays: 0b0011111},
+			"FREQ=WEEKLY;INTERVAL=1;BYDAY=MO,TU,WE,TH,SU;WKST=MO",
+		},
+		{
+			"monthly on the 15th",
+			&Todo{RepeatUnit: models.RepeatUnitMonth, RepeatInterval: 1, RepeatAnchorDay: 15, DueDate: jan15},
+			"FREQ=MONTHLY;INTERVAL=1;BYMONTHDAY=15",
+		},
+		{
+			"monthly on the 31st falls back to the last day",
+			&Todo{RepeatUnit: models.RepeatUnitMonth, RepeatInterval: 1, RepeatAnchorDay: 31, DueDate: jan31},
+			"FREQ=MONTHLY;INTERVAL=1;BYMONTHDAY=28,29,30,31;BYSETPOS=-1",
+		},
+		{
+			"a clamped due date keeps the anchor",
+			&Todo{RepeatUnit: models.RepeatUnitMonth, RepeatInterval: 1, RepeatAnchorDay: 30, DueDate: time.Date(2027, time.February, 28, 9, 0, 0, 0, time.UTC)},
+			"FREQ=MONTHLY;INTERVAL=1;BYMONTHDAY=28,29,30;BYSETPOS=-1",
+		},
+		{
+			"monthly without an anchor uses the due date",
+			&Todo{RepeatUnit: models.RepeatUnitMonth, RepeatInterval: 3, Start: jan31},
+			"FREQ=MONTHLY;INTERVAL=3;BYMONTHDAY=28,29,30,31;BYSETPOS=-1",
+		},
+		{"yearly", &Todo{RepeatUnit: models.RepeatUnitYear, RepeatInterval: 1, RepeatAnchorDay: 15, DueDate: jan15}, "FREQ=YEARLY;INTERVAL=1"},
+		{
+			"yearly on February 29 falls back to February 28",
+			&Todo{RepeatUnit: models.RepeatUnitYear, RepeatInterval: 1, RepeatAnchorDay: 29, DueDate: feb29},
+			"FREQ=YEARLY;INTERVAL=1;BYMONTH=2;BYMONTHDAY=28,29;BYSETPOS=-1",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.want, repeatRule(tt.todo))
+			assert.Equal(t, tt.want != "", todoDates(tt.todo).Repeats)
+		})
+	}
+}

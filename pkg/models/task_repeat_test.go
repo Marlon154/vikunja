@@ -22,6 +22,8 @@ import (
 	"testing"
 	"time"
 
+	"code.vikunja.io/api/pkg/user"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -215,4 +217,11 @@ func TestRepeatRuleNext_AncientReference(t *testing.T) {
 		assert.Less(t, time.Since(start), 100*time.Millisecond, string(unit))
 		assert.True(t, got.After(now), "%s: %s is not after now", unit, got)
 	}
+}
+
+func TestTask_RepeatWeekdayMask(t *testing.T) {
+	assert.Equal(t, 0b0000010, (&Task{RepeatWeekdays: 0b0000010}).RepeatWeekdayMask())
+	assert.Equal(t, 0b0011111, (&Task{CreatedBy: &user.User{WorkDays: 0b0011111}}).RepeatWeekdayMask(), "the creator's work week")
+	assert.Equal(t, DefaultWorkDays, (&Task{CreatedBy: &user.User{}}).RepeatWeekdayMask())
+	assert.Equal(t, DefaultWorkDays, (&Task{}).RepeatWeekdayMask())
 }

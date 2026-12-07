@@ -68,7 +68,13 @@ type Todo struct {
 	Duration    time.Duration
 	RepeatAfter int64
 	RepeatMode  models.TaskRepeatMode
-	Alarms      []Alarm
+	// The calendar repeat; when RepeatUnit is empty RepeatAfter and RepeatMode are used.
+	RepeatUnit     models.RepeatUnit
+	RepeatInterval int64
+	// RepeatWeekdays is the resolved weekday mask of a weekday repeat.
+	RepeatWeekdays  int
+	RepeatAnchorDay int
+	Alarms          []Alarm
 
 	Created time.Time
 	Updated time.Time // last-mod
@@ -100,7 +106,7 @@ func todoDates(t *Todo) TodoDates {
 		End:     rendered(t.End),
 		Due:     rendered(t.DueDate),
 		Created: rendered(t.Created),
-		Repeats: t.RepeatAfter > 0 || t.RepeatMode == models.TaskRepeatModeMonth,
+		Repeats: repeatRule(t) != "",
 	}
 	// A reopened repeating task keeps done_at; a COMPLETED would have clients complete it again.
 	if t.Done {
@@ -233,6 +239,98 @@ func getRruleFromInterval(interval int64) (freq string, newInterval int64) {
 	}
 }
 
+// repeatRule is the RRULE value for the todo's repeat, or empty if it does not repeat.
+func repeatRule(t *Todo) string {
+	if t.RepeatUnit == models.RepeatUnitNone {
+		switch {
+		case t.RepeatMode == models.TaskRepeatModeMonth:
+			return "FREQ=MONTHLY;BYMONTHDAY=" + t.DueDate.Format("02")
+		case t.RepeatAfter > 0:
+			freq, interval := getRruleFromInterval(t.RepeatAfter)
+			return "FREQ=" + freq + ";INTERVAL=" + strconv.FormatInt(interval, 10)
+		}
+		return ""
+	}
+
+	interval := ";INTERVAL=" + strconv.FormatInt(max(t.RepeatInterval, 1), 10)
+	switch t.RepeatUnit {
+	case models.RepeatUnitSecond:
+		return "FREQ=SECONDLY" + interval
+	case models.RepeatUnitMinute:
+		return "FREQ=MINUTELY" + interval
+	case models.RepeatUnitHour:
+		return "FREQ=HOURLY" + interval
+	case models.RepeatUnitDay:
+		return "FREQ=DAILY" + interval
+	case models.RepeatUnitWeek:
+		return "FREQ=WEEKLY" + interval
+	case models.RepeatUnitWeekday:
+		return "FREQ=WEEKLY" + interval + ";BYDAY=" + byDay(t.RepeatWeekdays) + ";WKST=MO"
+	case models.RepeatUnitMonth:
+		return "FREQ=MONTHLY" + interval + byMonthDay(t.RepeatAnchorDay, todoReference(t))
+	case models.RepeatUnitYear:
+		ref := todoReference(t)
+		day := t.RepeatAnchorDay
+		if day == 0 && !ref.IsZero() {
+			day = ref.Day()
+		}
+		if day <= 28 || ref.IsZero() {
+			// The date's own month and day, which RFC 5545 takes from DTSTART.
+			return "FREQ=YEARLY" + interval
+		}
+		// February 29 falls back to February 28 in other years.
+		return "FREQ=YEARLY" + interval + ";BYMONTH=" + strconv.Itoa(int(ref.Month())) + byMonthDay(day, ref)
+	}
+	return ""
+}
+
+// todoReference is the date a todo's repeat follows, as in models.repeatReferenceDate.
+func todoReference(t *Todo) time.Time {
+	for _, d := range []time.Time{t.DueDate, t.Start, t.End} {
+		if !d.IsZero() {
+			return d
+		}
+	}
+	return time.Time{}
+}
+
+// byMonthDay names the day of month a repeat lands on. Days after the 28th fall
+// back to the month's last day when it is shorter: the last of 28 to day that
+// the month has.
+func byMonthDay(day int, ref time.Time) string {
+	if day < 1 || day > 31 {
+		if ref.IsZero() {
+			return ""
+		}
+		day = ref.Day()
+	}
+	if day <= 28 {
+		return ";BYMONTHDAY=" + strconv.Itoa(day)
+	}
+	days := make([]string, 0, day-27)
+	for d := 28; d <= day; d++ {
+		days = append(days, strconv.Itoa(d))
+	}
+	return ";BYMONTHDAY=" + strings.Join(days, ",") + ";BYSETPOS=-1"
+}
+
+var icalWeekdays = [...]string{"SU", "MO", "TU", "WE", "TH", "FR", "SA"}
+
+// byDay lists the days of a weekday mask, starting on Monday.
+func byDay(mask int) string {
+	if mask&models.WeekdayMaskAll == 0 {
+		mask = models.DefaultWorkDays
+	}
+	days := make([]string, 0, 7)
+	for i := 1; i <= 7; i++ {
+		day := i % 7
+		if mask&(1<<day) != 0 {
+			days = append(days, icalWeekdays[day])
+		}
+	}
+	return strings.Join(days, ",")
+}
+
 // ParseTodos returns a caldav vcalendar string with todos.
 func ParseTodos(config *Config, todos []*Todo) string {
 	var b strings.Builder
@@ -311,15 +409,9 @@ CREATED:` + makeCalDavTimeFromTimeStamp(dates.Created))
 PRIORITY:` + strconv.Itoa(mapPriorityToCaldav(t.Priority)))
 		}
 
-		if dates.Repeats {
-			if t.RepeatMode == models.TaskRepeatModeMonth {
-				b.WriteString(`
-RRULE:FREQ=MONTHLY;BYMONTHDAY=` + t.DueDate.Format("02")) // Day of the month
-			} else {
-				freq, interval := getRruleFromInterval(t.RepeatAfter)
-				b.WriteString(`
-RRULE:FREQ=` + freq + `;INTERVAL=` + strconv.FormatInt(interval, 10))
-			}
+		if rule := repeatRule(t); rule != "" {
+			b.WriteString(`
+RRULE:` + rule)
 		}
 
 		if len(t.Categories) > 0 {

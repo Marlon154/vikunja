@@ -248,6 +248,11 @@ func taskTodo(t *models.Task) *Todo {
 		RepeatMode:  t.RepeatMode,
 		Alarms:      alarms,
 		Relations:   relations,
+
+		RepeatUnit:      t.RepeatUnit,
+		RepeatInterval:  t.RepeatInterval,
+		RepeatWeekdays:  t.RepeatWeekdayMask(),
+		RepeatAnchorDay: t.RepeatAnchorDay,
 	}
 }
 

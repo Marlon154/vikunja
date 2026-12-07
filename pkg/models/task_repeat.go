@@ -549,3 +549,16 @@ func appendMissingColumns(cols []string, add ...string) []string {
 	}
 	return cols
 }
+
+// RepeatWeekdayMask is the days a weekday repeat lands on: the task's own
+// weekdays, or else its creator's work week. The work week is only known when
+// CreatedBy is loaded; otherwise it is Monday to Friday.
+func (t *Task) RepeatWeekdayMask() int {
+	if mask := t.RepeatWeekdays & WeekdayMaskAll; mask != 0 {
+		return mask
+	}
+	if t.CreatedBy != nil {
+		return userWorkDays(t.CreatedBy)
+	}
+	return DefaultWorkDays
+}
