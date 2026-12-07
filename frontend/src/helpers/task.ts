@@ -64,6 +64,11 @@ export function repeatAfterToSeconds(repeat?: number | IRepeatAfter | null): num
 	return repeat?.amount ? periodToSeconds(repeat.amount, repeat.type) : 0
 }
 
+// Mirrors Task.isRepeating in pkg/models/tasks.go: monthly tasks repeat without an interval.
+export function isRepeatingTask(task: Pick<Task, 'repeat_after' | 'repeat_mode'>): boolean {
+	return (task.repeat_after ?? 0) > 0 || task.repeat_mode === TASK_REPEAT_MODES.REPEAT_MODE_MONTH
+}
+
 export function mergeTask(task: Task, updated: Task): Task {
 	return {
 		...task,
