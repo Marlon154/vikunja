@@ -12,7 +12,7 @@ import {isoToKebabDate} from '@/helpers/time/isoToKebabDate'
 import {success} from '@/message'
 import {i18n} from '@/i18n'
 import {playPopSound} from '@/helpers/playPop'
-import {TASK_REPEAT_MODES} from '@/types/IRepeatMode'
+import {isRepeatingTask} from '@/helpers/task'
 import {isOverdue, overdueAnchor, overdueCutoff} from './overdue'
 
 export interface PlannerRange {
@@ -72,10 +72,6 @@ const SIDEBAR_COMPARATORS: Record<SortableSidebarSort, (a: TaskResponse, b: Task
 	'created:asc': (a, b) => createdAt(a) - createdAt(b),
 	'percent_done:desc': (a, b) => b.percent_done - a.percent_done,
 	'percent_done:asc': (a, b) => a.percent_done - b.percent_done,
-}
-
-function isRepeating(task: TaskResponse): boolean {
-	return task.repeat_after > 0 || task.repeat_mode === TASK_REPEAT_MODES.REPEAT_MODE_MONTH
 }
 
 function hasAnyDate(task: TaskResponse): boolean {
@@ -327,7 +323,7 @@ export function usePlannerTasks(
 			title: i18n.global.t('task.undo'),
 			// Completing a repeating task moves its dates on instead of setting
 			// done, so undo has to put the old dates back as well.
-			callback: () => updateMutation.mutate(isRepeating(before)
+			callback: () => updateMutation.mutate(isRepeatingTask(before)
 				? before
 				: {id: task.id, done: before.done}),
 		}])
