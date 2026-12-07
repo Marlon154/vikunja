@@ -1,0 +1,211 @@
+import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
+import {createPinia, setActivePinia} from 'pinia'
+
+import {queryClient} from '@/client/queryClient'
+import {useAuthStore} from '@/stores/auth'
+
+import {
+	formatTokenValue,
+	getActiveToken,
+	getPrefixesError,
+	getQuickAddTokens,
+	parseTaskText,
+	PrefixMode,
+	resolvePrefixes,
+} from '.'
+import type {QuickAddToken} from '.'
+
+const NOW = new Date(2026, 11, 7, 9, 0)
+
+function spans(text: string, tokens: QuickAddToken[]) {
+	return tokens.map(token => [token.kind, text.slice(token.from, token.to)])
+}
+
+function tokensOf(text: string, mode: Parameters<typeof getQuickAddTokens>[1] = PrefixMode.Default) {
+	return spans(text, getQuickAddTokens(text, mode, NOW))
+}
+
+beforeEach(() => {
+	vi.useFakeTimers()
+	vi.setSystemTime(NOW)
+	queryClient.clear()
+	setActivePinia(createPinia())
+	useAuthStore()
+})
+
+afterEach(() => {
+	vi.useRealTimers()
+})
+
+describe('getQuickAddTokens', () => {
+	it('finds every kind of token', () => {
+		expect(tokensOf('Ship it *design +Work !4 @anna tomorrow at 10 every week')).toEqual([
+			['label', '*design'],
+			['project', '+Work'],
+			['priority', '!4'],
+			['assignee', '@anna'],
+			['date', 'tomorrow at 10'],
+			['repeat', 'every week'],
+		])
+	})
+
+	it('keeps quoted names with spaces in one token', () => {
+		expect(tokensOf('Send invoice +"Client Alpha" *\'quick win\'')).toEqual([
+			['project', '+"Client Alpha"'],
+			['label', '*\'quick win\''],
+		])
+	})
+
+	it('only marks the project and priority that are applied', () => {
+		expect(tokensOf('Task +one +two !9 !2 !3')).toEqual([
+			['project', '+one'],
+			['priority', '!2'],
+		])
+	})
+
+	it('ignores prefixes inside words and bare prefixes', () => {
+		expect(tokensOf('mail me@example.com about 5 * 3')).toEqual([])
+	})
+
+	it('follows the Todoist prefixes', () => {
+		expect(tokensOf('Call +ben @calls #Work', PrefixMode.Todoist)).toEqual([
+			['assignee', '+ben'],
+			['label', '@calls'],
+			['project', '#Work'],
+		])
+	})
+
+	it('uses custom prefixes', () => {
+		const custom = resolvePrefixes(PrefixMode.Custom, {label: '#', project: '/', priority: '!', assignee: '@'})
+		expect(tokensOf('Fix /Website #bug', custom)).toEqual([
+			['project', '/Website'],
+			['label', '#bug'],
+		])
+	})
+
+	it('finds a date at the end once the label after it is gone', () => {
+		expect(tokensOf('Pay rent 01.01.2027 *home')).toEqual([
+			['date', '01.01.2027'],
+			['label', '*home'],
+		])
+	})
+
+	it('reports offsets per line of multi-line input', () => {
+		const text = 'Parent *one\n  - Child tomorrow\nOther !3'
+		expect(tokensOf(text)).toEqual([
+			['label', '*one'],
+			['date', 'tomorrow'],
+			['priority', '!3'],
+		])
+	})
+
+	it('marks nothing in a quoted title or a title that is only magic', () => {
+		expect(tokensOf('"Buy *this book tomorrow"')).toEqual([])
+		expect(tokensOf('*label')).toEqual([])
+	})
+
+	it('marks nothing when quick add magic is disabled', () => {
+		expect(tokensOf('Task *label tomorrow', PrefixMode.Disabled)).toEqual([])
+	})
+})
+
+describe('getActiveToken', () => {
+	const at = (text: string, caret = text.length, mode: Parameters<typeof getActiveToken>[2] = PrefixMode.Default) =>
+		getActiveToken(text, caret, mode)
+
+	it('opens on a bare prefix', () => {
+		expect(at('Write notes +')).toMatchObject({kind: 'project', query: '', from: 12, to: 13, prefix: '+'})
+	})
+
+	it('reads the query typed after the prefix', () => {
+		expect(at('Fix login *ba')).toMatchObject({kind: 'label', query: 'ba', from: 10, to: 13})
+	})
+
+	it('replaces the whole word when the caret is inside it', () => {
+		expect(at('Fix *bakend now', 7)).toMatchObject({kind: 'label', query: 'ba', from: 4, to: 11})
+	})
+
+	it('handles an opened quote and its closing quote', () => {
+		expect(at('Send +"Client Al')).toMatchObject({kind: 'project', query: 'Client Al', quote: '"', from: 5})
+		expect(at('Send +"Client Al" now', 16)).toMatchObject({query: 'Client Al', from: 5, to: 17})
+	})
+
+	it('closes after a space or inside a word', () => {
+		expect(at('Write notes + ')).toBeNull()
+		expect(at('me@exa')).toBeNull()
+		expect(at('* ')).toBeNull()
+	})
+
+	it('only looks at the caret line', () => {
+		expect(at('First *a\nSecond')).toBeNull()
+		expect(at('First\nSecond @an')).toMatchObject({kind: 'assignee', query: 'an', from: 13})
+	})
+
+	it('completes date and repeat phrases', () => {
+		expect(at('Plan review tom')).toMatchObject({
+			kind: 'date',
+			query: 'tom',
+			from: 12,
+			to: 15,
+			phrases: [{kind: 'date', phrase: 'tomorrow'}],
+		})
+		expect(at('Plan next w')?.phrases.map(p => p.phrase)).toEqual(['next week', 'next wednesday'])
+		expect(at('Water plants every 2 w')?.phrases).toEqual([{kind: 'repeat', phrase: 'every 2 weeks'}])
+		expect(at('Call back in 3')?.phrases.map(p => p.phrase)).toEqual([
+			'in 3 hours',
+			'in 3 days',
+			'in 3 weeks',
+			'in 3 months',
+			'in 3 years',
+		])
+	})
+
+	it('keeps each phrase its own kind', () => {
+		expect(at('Report mon')?.phrases).toEqual([
+			{kind: 'date', phrase: 'monday'},
+			{kind: 'repeat', phrase: 'monthly'},
+		])
+	})
+
+	it('needs three letters at a word start for phrases', () => {
+		expect(at('Plan to')).toBeNull()
+		expect(at('Plan atom')).toBeNull()
+		expect(at('tom|orrow'.replace('|', ''), 3)).toBeNull()
+	})
+
+	it('does nothing when quick add magic is disabled', () => {
+		expect(at('Task *la', undefined, PrefixMode.Disabled)).toBeNull()
+	})
+})
+
+describe('formatTokenValue', () => {
+	it('quotes values with spaces', () => {
+		expect(formatTokenValue({prefix: '+', quote: ''}, 'Client Alpha')).toBe('+"Client Alpha"')
+		expect(formatTokenValue({prefix: '+', quote: ''}, 'Say "hi" now')).toBe('+\'Say "hi" now\'')
+		expect(formatTokenValue({prefix: '*', quote: ''}, 'bug')).toBe('*bug')
+		expect(formatTokenValue({prefix: '*', quote: '\''}, 'bug')).toBe('*\'bug\'')
+		expect(formatTokenValue({prefix: '', quote: ''}, 'next week')).toBe('next week')
+	})
+})
+
+describe('custom prefixes', () => {
+	it('validates the mapping', () => {
+		expect(getPrefixesError({label: '#', project: '/', priority: '!', assignee: '@'})).toBeNull()
+		expect(getPrefixesError({label: '#', project: '#', priority: '!', assignee: '@'})).toBe('duplicate')
+		expect(getPrefixesError({label: '-', project: '/', priority: '!', assignee: '@'})).toBe('invalid')
+		expect(getPrefixesError({label: '#', project: '/', priority: '!'})).toBe('invalid')
+		expect(getPrefixesError(undefined)).toBe('invalid')
+	})
+
+	it('falls back to the Vikunja prefixes when the mapping is invalid', () => {
+		expect(resolvePrefixes(PrefixMode.Custom, {label: '#'})).toEqual(resolvePrefixes(PrefixMode.Default))
+		expect(resolvePrefixes(PrefixMode.Disabled)).toBeNull()
+	})
+
+	it('keeps quick add magic off when the resolved prefixes say so', () => {
+		const parsed = parseTaskText('Task *label +project !3', resolvePrefixes(PrefixMode.Disabled))
+		expect(parsed.text).toBe('Task *label +project !3')
+		expect(parsed.labels).toEqual([])
+		expect(parsed.project).toBeNull()
+	})
+})

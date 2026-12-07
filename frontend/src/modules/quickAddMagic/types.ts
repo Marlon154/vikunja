@@ -28,3 +28,11 @@ export interface Prefixes {
 	priority: string,
 	assignee: string,
 }
+
+export type QuickAddTokenKind = keyof Prefixes | 'date' | 'repeat'
+
+export interface QuickAddToken {
+	kind: QuickAddTokenKind,
+	from: number,
+	to: number,
+}

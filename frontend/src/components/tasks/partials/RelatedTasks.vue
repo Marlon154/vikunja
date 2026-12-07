@@ -40,6 +40,7 @@
 					class="field task-relation-search-field"
 				>
 					<Multiselect
+						ref="relationSearch"
 						v-model="newTaskRelation.task"
 						v-focus
 						:placeholder="$t('task.relation.searchPlaceholder')"
@@ -74,6 +75,13 @@
 							</span>
 						</template>
 					</Multiselect>
+					<QuickAddAssist
+						:field="relationSearch?.searchInput"
+						:model-value="relationSearch?.query ?? ''"
+						:project-id="projectId"
+						:combobox="false"
+						@update:modelValue="relationSearch?.setQuery($event)"
+					/>
 					<QuickAddMagic />
 				</div>
 				<div
@@ -203,6 +211,7 @@ import CustomTransition from '@/components/misc/CustomTransition.vue'
 import BaseButton from '@/components/base/BaseButton.vue'
 import Multiselect from '@/components/input/Multiselect.vue'
 import FancyCheckbox from '@/components/input/FancyCheckbox.vue'
+import QuickAddAssist from '@/components/tasks/partials/QuickAddAssist.vue'
 import QuickAddMagic from '@/components/tasks/partials/QuickAddMagic.vue'
 
 import {error, success} from '@/message'
@@ -245,6 +254,12 @@ const newTaskRelation: TaskRelation = reactive({
 
 const showNewRelationForm = ref(false)
 const showCreate = computed(() => Object.keys(relatedTasks.value).length === 0 || showNewRelationForm.value)
+
+const relationSearch = ref<{
+	searchInput: HTMLInputElement | null,
+	query: string,
+	setQuery: (value: string) => void,
+		} | null>(null)
 
 const query = ref('')
 const taskQuery = useTasks(() => ({params: {q: query.value, sort_by: ['done']}}), {enabled: () => query.value !== ''})

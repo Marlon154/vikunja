@@ -1,5 +1,5 @@
 <template>
-	<template v-if="mode !== 'disabled' && prefixes !== undefined">
+	<template v-if="prefixes">
 		<span
 			v-if="isQuickAddMode"
 			v-tooltip="$t('task.quickAddMagic.quickEntryHint')"
@@ -7,124 +7,69 @@
 		>
 			<Icon :icon="['far', 'circle-question']" />
 		</span>
-		<template v-else>
-			<BaseButton
-				v-tooltip="$t('task.quickAddMagic.hint')"
-				class="icon is-small show-helper-text quick-add-magic-trigger-btn"
-				:aria-label="$t('task.quickAddMagic.hint')"
-				:class="{'is-highlighted': highlightHintIcon}"
-				@click="open"
-			>
-				<Icon :icon="['far', 'circle-question']" />
-			</BaseButton>
-			<Modal
-				:enabled="visible"
-				:overflow="true"
-				variant="hint-modal"
-				@close="close"
-			>
-				<Card
-					class="has-no-shadow"
-					:title="$t('task.quickAddMagic.title')"
-					:show-close="true"
-					@close="close"
+		<Popup
+			v-else
+			placement="bottom-end"
+			:anchor="triggerEl"
+			sheet-on-mobile
+			:sheet-title="$t('task.quickAddMagic.title')"
+			@update:open="onOpenChange"
+		>
+			<template #trigger="{toggle}">
+				<BaseButton
+					ref="trigger"
+					v-tooltip="$t('task.quickAddMagic.hint')"
+					class="icon is-small show-helper-text quick-add-magic-trigger-btn"
+					:aria-label="$t('task.quickAddMagic.hint')"
+					:class="{'is-highlighted': highlightHintIcon}"
+					@mousedown.prevent
+					@click.prevent.stop="toggle()"
 				>
-					<p>{{ $t('task.quickAddMagic.intro') }}</p>
-
-					<h3>{{ $t('task.attributes.labels') }}</h3>
-					<p>
-						{{ $t('task.quickAddMagic.label1', {prefix: prefixes.label}) }}
-						{{ $t('task.quickAddMagic.label2') }}
-						{{ $t('task.quickAddMagic.multiple') }}
+					<Icon :icon="['far', 'circle-question']" />
+				</BaseButton>
+			</template>
+			<template #content>
+				<div class="quick-add-cheat-sheet">
+					<p class="quick-add-cheat-sheet__title">
+						{{ $t('task.quickAddMagic.title') }}
 					</p>
-					<p>
-						{{ $t('task.quickAddMagic.label3') }}
-						{{ $t('task.quickAddMagic.label4', {prefix: prefixes.label}) }}
-					</p>
-
-					<h3>{{ $t('task.attributes.priority') }}</h3>
-					<p>
-						{{ $t('task.quickAddMagic.priority1', {prefix: prefixes.priority}) }}
-						{{ $t('task.quickAddMagic.priority2') }}
-					</p>
-
-					<h3>{{ $t('task.attributes.assignees') }}</h3>
-					<p>
-						{{ $t('task.quickAddMagic.assignees', {prefix: prefixes.assignee}) }}
-						{{ $t('task.quickAddMagic.multiple') }}
-					</p>
-
-					<h3>{{ $t('quickActions.projects') }}</h3>
-					<p>
-						{{ $t('task.quickAddMagic.project1', {prefix: prefixes.project}) }}
-						{{ $t('task.quickAddMagic.project2') }}
-					</p>
-					<p>
-						{{ $t('task.quickAddMagic.project3') }}
-						{{ $t('task.quickAddMagic.project4', {prefix: prefixes.project}) }}
-					</p>
-
-					<h3>{{ $t('task.quickAddMagic.dateAndTime') }}</h3>
-					<p>
-						{{ $t('task.quickAddMagic.date') }}
-					</p>
-					<ul>
-						<!-- Not localized because these only work in english -->
-						<li>Today</li>
-						<li>Tonight</li>
-						<li>Tomorrow</li>
-						<li>Next monday</li>
-						<li>This weekend</li>
-						<li>Later this week</li>
-						<li>Later next week</li>
-						<li>Next week</li>
-						<li>Next month</li>
-						<li>End of month</li>
-						<li>In 5 days [minutes/hours/weeks/months/years]</li>
-						<li>In two weeks, in a month</li>
-						<li>Tuesday ({{ $t('task.quickAddMagic.dateWeekday') }})</li>
-						<li>02/17/2021</li>
-						<li>2021-02-17</li>
-						<li>17.02.2021</li>
-						<li>Feb 17 ({{ $t('task.quickAddMagic.dateCurrentYear') }})</li>
-						<li>17th ({{ $t('task.quickAddMagic.dateNth', {day: '17'}) }})</li>
-					</ul>
-					<p>{{ $t('task.quickAddMagic.dateTime', {time: 'at 17:00', timePM: '5pm'}) }}</p>
-
-					<h3>{{ $t('task.quickAddMagic.repeats') }}</h3>
-					<p>{{ $t('task.quickAddMagic.repeatsDescription', {suffix: 'every {amount} {type}'}) }}</p>
-					<p>{{ $t('misc.forExample') }}</p>
-					<ul>
-						<!-- Not localized because these only work in english -->
-						<li>Every day</li>
-						<li>Every 3 days</li>
-						<li>Every week</li>
-						<li>Every 2 weeks</li>
-						<li>Every month</li>
-						<li>Every year</li>
-					</ul>
-					<p>{{ $t('task.quickAddMagic.repeatsWeekdays') }}</p>
-					<ul>
-						<!-- Not localized because these only work in english -->
-						<li>Every workday</li>
-						<li>Every monday</li>
-						<li>Every mon, wed and fri</li>
-						<li>Every 2 weeks on friday</li>
-					</ul>
-				</Card>
-			</Modal>
-		</template>
+					<dl class="quick-add-cheat-sheet__rows">
+						<template
+							v-for="row in rows"
+							:key="row.key"
+						>
+							<dt>{{ row.name }}</dt>
+							<dd>
+								<code
+									v-for="example in row.examples"
+									:key="example"
+								>{{ example }}</code>
+								<span class="quick-add-cheat-sheet__note">{{ row.note }}</span>
+							</dd>
+						</template>
+					</dl>
+					<div class="quick-add-cheat-sheet__footer">
+						<span>{{ $t('task.quickAddMagic.cheatSheet.prefixStyle', {mode: modeName}) }}</span>
+						<RouterLink :to="{name: 'user.settings.general'}">
+							{{ $t('task.quickAddMagic.cheatSheet.changeInSettings') }}
+						</RouterLink>
+					</div>
+				</div>
+			</template>
+		</Popup>
 	</template>
 </template>
 
 <script setup lang="ts">
-import {ref, computed} from 'vue'
+import {computed, ref} from 'vue'
+import {useI18n} from 'vue-i18n'
 
 import BaseButton from '@/components/base/BaseButton.vue'
+import Popup from '@/components/misc/Popup.vue'
 
-import {PREFIXES} from '@/modules/quickAddMagic'
 import {useAuthStore} from '@/stores/auth'
 import {useQuickAddMode} from '@/composables/useQuickAddMode'
+import {useQuickAddPrefixes} from '@/composables/useQuickAddPrefixes'
 
 defineProps<{
 	highlightHintIcon?: boolean,
@@ -135,22 +80,80 @@ const emit = defineEmits<{
 	closed: []
 }>()
 
+const {t} = useI18n({useScope: 'global'})
 const authStore = useAuthStore()
 const {isQuickAddMode} = useQuickAddMode()
+const prefixes = useQuickAddPrefixes()
 
-const visible = ref(false)
-const mode = computed(() => authStore.settings.frontend_settings.quick_add_magic_mode)
+const trigger = ref<InstanceType<typeof BaseButton> | null>(null)
+const triggerEl = computed<HTMLElement | null>(() => trigger.value?.$el ?? null)
 
-const prefixes = computed(() => PREFIXES[mode.value])
+const modeName = computed(() => t(`user.settings.quickAddMagic.${authStore.settings.frontend_settings.quick_add_magic_mode}`))
 
-function open() {
-	visible.value = true
-	emit('opened')
-}
+const rows = computed(() => {
+	const p = prefixes.value!
+	return [
+		{
+			key: 'label',
+			name: t('task.attributes.labels'),
+			examples: [`${p.label}design`, `${p.label}"quick win"`],
+			note: t('task.quickAddMagic.cheatSheet.label'),
+		},
+		{
+			key: 'project',
+			name: t('task.attributes.project'),
+			examples: [`${p.project}Work`, `${p.project}"Client Alpha"`],
+			note: t('task.quickAddMagic.cheatSheet.project'),
+		},
+		{
+			key: 'assignee',
+			name: t('task.attributes.assignees'),
+			examples: [`${p.assignee}anna`],
+			note: t('task.quickAddMagic.cheatSheet.assignee'),
+		},
+		{
+			key: 'priority',
+			name: t('task.attributes.priority'),
+			examples: [`${p.priority}1`, `${p.priority}5`],
+			note: t('task.quickAddMagic.cheatSheet.priority', {
+				low: t('task.priority.low'),
+				high: t('task.priority.doNow'),
+			}),
+		},
+		{
+			key: 'due',
+			name: t('task.attributes.dueDate'),
+			// Not localized: the date parser only understands English.
+			examples: ['tomorrow', 'next monday at 9', 'in 3 days', '17.02.2027'],
+			note: t('task.quickAddMagic.cheatSheet.due'),
+		},
+		{
+			key: 'repeat',
+			name: t('task.attributes.repeat'),
+			examples: ['every day', 'every 2 weeks', 'monthly'],
+			note: t('task.quickAddMagic.cheatSheet.repeat'),
+		},
+		{
+			key: 'subtasks',
+			name: t('task.quickAddMagic.cheatSheet.subtasks'),
+			examples: [],
+			note: t('task.quickAddMagic.cheatSheet.subtasksNote'),
+		},
+		{
+			key: 'literal',
+			name: t('task.quickAddMagic.cheatSheet.literal'),
+			examples: [`"Buy ${p.label}this book"`],
+			note: t('task.quickAddMagic.cheatSheet.literalNote'),
+		},
+	]
+})
 
-function close() {
-	visible.value = false
-	emit('closed')
+function onOpenChange(open: boolean) {
+	if (open) {
+		emit('opened')
+	} else {
+		emit('closed')
+	}
 }
 </script>
 
@@ -162,5 +165,82 @@ function close() {
 
 .is-highlighted {
 	color: inherit !important;
+}
+
+.quick-add-cheat-sheet {
+	inline-size: min(30rem, calc(100vw - 1rem));
+	max-block-size: 70vh;
+	overflow: auto;
+	border: 1px solid var(--grey-200);
+	border-radius: $radius;
+	background: var(--white);
+	color: var(--text);
+	box-shadow: var(--shadow-md);
+	font-size: .875rem;
+
+	.bottom-sheet & {
+		inline-size: 100%;
+		max-block-size: none;
+		border: 0;
+		border-radius: 0;
+		box-shadow: none;
+	}
+}
+
+.quick-add-cheat-sheet__title {
+	margin: 0;
+	padding: .75rem 1rem;
+	border-block-end: 1px solid var(--grey-100);
+	font-weight: 700;
+}
+
+.quick-add-cheat-sheet__rows {
+	display: grid;
+	grid-template-columns: max-content minmax(0, 1fr);
+	gap: 0 1rem;
+	margin: 0;
+	padding: .25rem 1rem;
+
+	dt,
+	dd {
+		margin: 0;
+		padding-block: .5rem;
+		border-block-end: 1px solid var(--grey-100);
+	}
+
+	dt {
+		font-weight: 600;
+	}
+
+	dd {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: baseline;
+		gap: .25rem .5rem;
+	}
+
+	code {
+		padding: .05rem .35rem;
+		border-radius: 4px;
+		background: var(--grey-100);
+		color: var(--grey-900);
+		font-size: .8125rem;
+		white-space: pre;
+	}
+}
+
+.quick-add-cheat-sheet__note {
+	color: var(--grey-600);
+}
+
+.quick-add-cheat-sheet__footer {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: space-between;
+	gap: .5rem;
+	padding: .625rem 1rem;
+	background: var(--grey-50);
+	color: var(--grey-600);
+	font-size: .8125rem;
 }
 </style>

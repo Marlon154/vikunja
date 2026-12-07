@@ -192,6 +192,40 @@ describe('General user settings', () => {
 		expect((nameInput.element as HTMLInputElement).value).toBe('Old')
 		expect(wrapper?.find('.sticky-save button').exists()).toBe(true)
 	})
+	it('maps the quick add magic characters and refuses a duplicate', async () => {
+		seedAccount()
+		sdk.patchUserSettingsRead.mockResolvedValue({data: {}, response: {status: 200}})
+		wrapper = await mountComponent()
+		await flushPromises()
+
+		const modeSelect = wrapper.findAll('select').find(select => select.find('option[value="custom"]').exists())!
+		await modeSelect.setValue('todoist')
+		await modeSelect.setValue('custom')
+		await flushPromises()
+
+		// Starts from the characters of the mode chosen before.
+		const characterSelects = wrapper.findAll('.quick-add-custom-prefixes select')
+		expect(characterSelects.map(select => (select.element as HTMLSelectElement).value)).toEqual(['@', '#', '!', '+'])
+
+		await characterSelects[1].setValue('@')
+		expect(wrapper.find('.quick-add-custom-prefixes .help.is-danger').exists()).toBe(true)
+		expect(wrapper.find('.sticky-save button').attributes('disabled')).toBeDefined()
+		const nameInput = wrapper.find('input[type="text"]')
+		await nameInput.trigger('keyup.enter')
+		await flushPromises()
+		expect(sdk.patchUserSettingsRead).not.toHaveBeenCalled()
+
+		await characterSelects[1].setValue('/')
+		expect(wrapper.find('.quick-add-custom-prefixes .help.is-danger').exists()).toBe(false)
+		await nameInput.trigger('keyup.enter')
+		await flushPromises()
+		expect(sdk.patchUserSettingsRead.mock.calls[0][0].body).toStrictEqual({
+			frontend_settings: {
+				quick_add_magic_mode: 'custom',
+				quick_add_magic_prefixes: {label: '@', project: '/', priority: '!', assignee: '+'},
+			},
+		})
+	})
 })
 
 function seedAccount() {

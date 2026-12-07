@@ -2,7 +2,7 @@ import type {Bucket, ProjectView, Task, TaskReminder, User} from '@/client/gener
 import {REMINDER_PERIOD_RELATIVE_TO_TYPES} from '@/types/IReminderPeriodRelativeTo'
 import {DEFAULT_WORK_DAYS, REPEAT_UNITS, firstWeekdayOnOrAfter, repeatToLegacy} from '@/helpers/repeat'
 import {getDateWithTime} from '@/helpers/time/getDateWithTime'
-import {cleanupItemText, PREFIXES, type ParsedTaskText, type PrefixMode} from '@/modules/quickAddMagic'
+import {cleanupItemText, type ParsedTaskText, type Prefixes} from '@/modules/quickAddMagic'
 
 export function createTaskDraft(data: Partial<Task> = {}) {
 	return {
@@ -144,10 +144,18 @@ export function buildDefaultRemindersForQuickAdd(
 		: []
 }
 
+/** Picks the user an assignee written in the text means: a lone search result may match partly, several must match exactly. */
+export function matchQuickAddAssignee<U extends Pick<User, 'username' | 'name' | 'email'>>(users: U[], match: string) {
+	const query = match.toLowerCase()
+	return users.find(user => [user.username, user.name, user.email].some(value => users.length === 1
+		? value?.toLowerCase().includes(query)
+		: value?.toLowerCase() === query))
+}
+
 export function buildQuickAddTask(
 	parsed: ParsedTaskText,
 	input: Partial<Task>,
-	prefixes: (typeof PREFIXES)[PrefixMode] | undefined,
+	prefixes: Prefixes | null | undefined,
 	assignees: (User & {match: string})[],
 	defaults?: readonly TaskReminder[],
 	// The user's work week, for the first date of "every workday".

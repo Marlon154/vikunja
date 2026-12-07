@@ -1,4 +1,4 @@
-import {PREFIXES, PrefixMode} from './prefixes'
+import {toPrefixes, type PrefixesInput} from './prefixes'
 
 export const getItemsFromPrefix = (text: string, prefix: string): string[] => {
 	const items: string[] = []
@@ -37,8 +37,8 @@ export const getItemsFromPrefix = (text: string, prefix: string): string[] => {
 	return Array.from(new Set(items))
 }
 
-export const getProjectFromPrefix = (text: string, prefixMode: PrefixMode): string | null => {
-	const projectPrefix = PREFIXES[prefixMode]?.project
+export const getProjectFromPrefix = (text: string, prefixMode: PrefixesInput): string | null => {
+	const projectPrefix = toPrefixes(prefixMode)?.project
 	if(typeof projectPrefix === 'undefined') {
 		return null
 	}
@@ -46,8 +46,8 @@ export const getProjectFromPrefix = (text: string, prefixMode: PrefixMode): stri
 	return projects.length > 0 ? projects[0] : null
 }
 
-export const getLabelsFromPrefix = (text: string, prefixMode: PrefixMode): string[] | null => {
-	const labelsPrefix = PREFIXES[prefixMode]?.label
+export const getLabelsFromPrefix = (text: string, prefixMode: PrefixesInput): string[] | null => {
+	const labelsPrefix = toPrefixes(prefixMode)?.label
 	if(typeof labelsPrefix === 'undefined') {
 		return null
 	}

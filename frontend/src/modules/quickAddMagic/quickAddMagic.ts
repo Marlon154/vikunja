@@ -1,5 +1,5 @@
 import {parseDate} from './dateParser'
-import {PREFIXES, PrefixMode} from './prefixes'
+import {PrefixMode, toPrefixes, type PrefixesInput} from './prefixes'
 import {getItemsFromPrefix, getLabelsFromPrefix, getProjectFromPrefix} from './prefixParser'
 import {getPriority} from './priorityParser'
 import {getRepeats} from './repeatParser'
@@ -11,7 +11,11 @@ import type {ParsedTaskText} from './types'
  *
  * @param text
  */
-export const parseTaskText = (text: string, prefixesMode: PrefixMode = PrefixMode.Default, now: Date = new Date()): ParsedTaskText => {
+export const parseTaskText = (
+	text: string,
+	prefixesMode: PrefixesInput = PrefixMode.Default,
+	now: Date = new Date(),
+): ParsedTaskText => {
 	const result: ParsedTaskText = {
 		text: text,
 		date: null,
@@ -32,15 +36,15 @@ export const parseTaskText = (text: string, prefixesMode: PrefixMode = PrefixMod
 		return result
 	}
 
-	const prefixes = PREFIXES[prefixesMode]
+	const prefixes = toPrefixes(prefixesMode)
 	if (prefixes === undefined) {
 		return result
 	}
 
-	result.labels = getLabelsFromPrefix(text, prefixesMode) ?? []
+	result.labels = getLabelsFromPrefix(text, prefixes) ?? []
 	result.text = cleanupItemText(result.text, result.labels, prefixes.label)
 
-	result.project = getProjectFromPrefix(result.text, prefixesMode)
+	result.project = getProjectFromPrefix(result.text, prefixes)
 	result.text = result.project !== null ? cleanupItemText(result.text, [result.project], prefixes.project) : result.text
 
 	result.priority = getPriority(result.text, prefixes.priority)

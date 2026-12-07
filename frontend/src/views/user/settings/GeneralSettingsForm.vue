@@ -228,6 +228,39 @@
 				/>
 			</FormField>
 			<div
+				v-if="settings.frontend_settings.quick_add_magic_mode === PrefixMode.Custom"
+				class="field quick-add-custom-prefixes"
+			>
+				<p class="help">
+					{{ $t('user.settings.quickAddMagic.customHelp') }}
+				</p>
+				<div class="quick-add-custom-prefixes__grid">
+					<FormField
+						v-for="kind in PREFIX_KINDS"
+						:key="kind"
+						:label="$t(PREFIX_KIND_LABELS[kind])"
+					>
+						<FormSelect
+							:model-value="customPrefixes[kind]"
+							:options="prefixCharacterOptions"
+							@update:modelValue="setCustomPrefix(kind, String($event))"
+						/>
+					</FormField>
+				</div>
+				<p
+					v-if="customPrefixesError"
+					class="help is-danger"
+				>
+					{{ $t('user.settings.quickAddMagic.duplicate') }}
+				</p>
+				<p
+					v-else
+					class="help"
+				>
+					{{ $t('user.settings.quickAddMagic.example', {...customPrefixes}) }}
+				</p>
+			</div>
+			<div
 				v-if="settings.frontend_settings.quick_add_magic_mode !== PrefixMode.Disabled"
 				class="field"
 			>
@@ -326,6 +359,7 @@
 				v-if="isDirty"
 				v-cy="'saveGeneralSettings'"
 				:loading="saving"
+				:disabled="customPrefixesError !== null"
 				class="is-fullwidth"
 				@click="updateSettings()"
 			>
@@ -342,11 +376,18 @@ import {
 	diffUserSettings,
 	type UserSettingsEdits,
 } from '@/client/queries/account'
-import {computed, ref, useId, type DeepReadonly, type Ref} from 'vue'
+import {computed, ref, useId, watch, type DeepReadonly, type Ref} from 'vue'
 import {useI18n} from 'vue-i18n'
 import isEqual from 'fast-deep-equal'
 
-import {PrefixMode} from '@/modules/quickAddMagic'
+import {
+	CUSTOM_PREFIX_CHARACTERS,
+	getPrefixesError,
+	PREFIX_KINDS,
+	PREFIXES,
+	PrefixMode,
+	type Prefixes,
+} from '@/modules/quickAddMagic'
 
 import ProjectSearch from '@/components/tasks/partials/ProjectSearch.vue'
 import Multiselect from '@/components/input/Multiselect.vue'
@@ -487,6 +528,37 @@ const quickAddDefaultReminders = computed({
 
 const isDirty = computed(() => !isEqual(settings.value, savedSettings.value))
 
+const PREFIX_KIND_LABELS = {
+	label: 'task.attributes.labels',
+	project: 'task.attributes.project',
+	priority: 'task.attributes.priority',
+	assignee: 'task.attributes.assignees',
+} as const
+
+const prefixCharacterOptions = CUSTOM_PREFIX_CHARACTERS.map(character => ({value: character, label: character}))
+
+const customPrefixes = computed<Prefixes>(() => ({
+	...PREFIXES[PrefixMode.Default],
+	...settings.value.frontend_settings.quick_add_magic_prefixes,
+}))
+
+// Start from the characters the user is used to.
+watch(() => settings.value.frontend_settings.quick_add_magic_mode, (mode, previous) => {
+	const frontend = settings.value.frontend_settings
+	if (mode === PrefixMode.Custom && getPrefixesError(frontend.quick_add_magic_prefixes) !== null) {
+		frontend.quick_add_magic_prefixes = {...(previous && PREFIXES[previous]) || PREFIXES[PrefixMode.Default]}
+	}
+})
+
+function setCustomPrefix(kind: keyof Prefixes, character: string) {
+	// Replaced, not mutated: the saved settings share this object.
+	settings.value.frontend_settings.quick_add_magic_prefixes = {...customPrefixes.value, [kind]: character}
+}
+
+const customPrefixesError = computed(() => settings.value.frontend_settings.quick_add_magic_mode === PrefixMode.Custom
+	? getPrefixesError(customPrefixes.value)
+	: null)
+
 function enforceBackgroundBrightnessBounds() {
 	const value = Number(settings.value.frontend_settings.background_brightness)
     
@@ -558,7 +630,7 @@ const filterUsedInOverview = computed({
 const hasFilters = computed(() => projectList.projectsArray.some(isSavedFilterProject))
 
 function updateSettings() {
-	if (props.saving) return
+	if (props.saving || customPrefixesError.value !== null) return
 	const submitted = createUserSettingsDraft(settings.value)
 	emit('save', diffUserSettings(savedSettings.value, submitted), submitted)
 }
@@ -597,6 +669,13 @@ defineExpose({
 .field-group {
 	display: grid;
 	grid-template-columns: 1fr;
+}
+
+.quick-add-custom-prefixes__grid {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(8rem, 1fr));
+	gap: .5rem 1rem;
+	margin-block: .5rem;
 }
 
 .sticky-save {
