@@ -696,6 +696,31 @@ func TestInsertFromStructure(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, int64(1), relationCount)
 	})
+	t.Run("imports a task with an unsupported repeat without it", func(t *testing.T) {
+		db.LoadAndAssertFixtures(t)
+
+		structure := []*models.ProjectWithTasksAndBuckets{{
+			Project: models.Project{Title: "Long repeats"},
+			Tasks: []*models.TaskWithComments{
+				{Task: models.Task{Title: "every 20 years", RepeatUnit: models.RepeatUnitYear, RepeatInterval: 20}},
+				{Task: models.Task{Title: "every 2 years", RepeatUnit: models.RepeatUnitYear, RepeatInterval: 2}},
+			},
+		}}
+		require.NoError(t, InsertFromStructure(structure, u))
+
+		db.AssertExists(t, "tasks", map[string]interface{}{
+			"project_id":      structure[0].ID,
+			"title":           "every 20 years",
+			"repeat_unit":     "",
+			"repeat_interval": 0,
+		}, false)
+		db.AssertExists(t, "tasks", map[string]interface{}{
+			"project_id":      structure[0].ID,
+			"title":           "every 2 years",
+			"repeat_unit":     "year",
+			"repeat_interval": 2,
+		}, false)
+	})
 	t.Run("assignees from a foreign instance", func(t *testing.T) {
 		db.LoadAndAssertFixtures(t)
 

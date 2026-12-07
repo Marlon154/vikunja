@@ -1698,8 +1698,12 @@ func (t *Task) updateSingleTaskInViews(s *xorm.Session, a web.Auth, fields []str
 		}
 	}
 
+	// updateDone reopens a repeating task for its next occurrence, going by the
+	// repeat as it was stored, so the buckets go by the same.
+	reopens := !ot.Done && t.Done && ot.isRepeating()
+
 	// When a task changed its done status, make sure it is in the correct bucket
-	if t.ProjectID == ot.ProjectID && !t.isRepeating() && t.Done != ot.Done {
+	if t.ProjectID == ot.ProjectID && !reopens && t.Done != ot.Done {
 		err = t.moveTaskToDoneBuckets(s, a, views)
 		if err != nil {
 			return
@@ -1709,7 +1713,7 @@ func (t *Task) updateSingleTaskInViews(s *xorm.Session, a web.Auth, fields []str
 	// Repeating tasks don't stay in the done bucket — route them back
 	// to the default bucket so the next iteration shows up in the
 	// "To-Do" column. See #2573.
-	if t.ProjectID == ot.ProjectID && t.isRepeating() && !ot.Done && t.Done {
+	if t.ProjectID == ot.ProjectID && reopens {
 		err = t.moveTaskToDefaultBuckets(s, a, views)
 		if err != nil {
 			return
@@ -1721,7 +1725,7 @@ func (t *Task) updateSingleTaskInViews(s *xorm.Session, a web.Auth, fields []str
 
 	// When a repeating task is marked as done, we update all deadlines and reminders and set it as undone
 	rc := defaultRepeatContext()
-	if !ot.Done && t.Done && ot.isRepeating() {
+	if reopens {
 		rc, err = creatorContext()
 		if err != nil {
 			return err

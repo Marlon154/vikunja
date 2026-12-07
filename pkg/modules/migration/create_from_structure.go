@@ -555,6 +555,9 @@ func createProjectWithEverything(s *xorm.Session, project *models.ProjectWithTas
 		state.task.ProjectID = project.ID
 		state.task.BucketID = 0
 		state.task.Assignees = remapAssignees(state.task.Assignees, user)
+		if state.task.ClearInvalidRepeat() {
+			log.Debugf("[creating structure] Dropped an unsupported repeat from task with old id %d", state.task.ID)
+		}
 		tasksToCreate = append(tasksToCreate, state.task)
 	}
 	err = models.CreateTasksForImport(s, project.ID, tasksToCreate, user)

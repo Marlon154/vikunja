@@ -133,16 +133,19 @@ func userWorkDays(u *user.User) int {
 
 // repeatContextForCreator loads the context of the user who created a task. Tasks
 // created through a link share, or whose creator was deleted, use the defaults.
+// A disabled or locked creator still counts: their tasks keep repeating for the
+// people they share them with.
 func repeatContextForCreator(s *xorm.Session, creatorID int64) (repeatContext, error) {
 	if creatorID <= 0 {
 		return defaultRepeatContext(), nil
 	}
-	u, err := user.GetUserByID(s, creatorID)
-	if user.IsErrUserDoesNotExist(err) {
-		return defaultRepeatContext(), nil
-	}
+	users, err := user.GetUsersByIDs(s, []int64{creatorID})
 	if err != nil {
 		return repeatContext{}, err
+	}
+	u, exists := users[creatorID]
+	if !exists {
+		return defaultRepeatContext(), nil
 	}
 	return repeatContextForUser(u), nil
 }
@@ -418,6 +421,24 @@ func validateRepeatRule(t *Task) error {
 	return nil
 }
 
+// ClearInvalidRepeat removes a repeat the API would reject, such as one every
+// 20 years, and reports whether it did. Importers use it so that one such task
+// arrives without its repeat instead of failing the whole import.
+func (t *Task) ClearInvalidRepeat() bool {
+	var err error
+	if t.RepeatUnit == RepeatUnitNone {
+		err = validateRepeat(t)
+	} else {
+		err = validateRepeatRule(t)
+	}
+	if err == nil {
+		return false
+	}
+	t.RepeatUnit, t.RepeatInterval, t.RepeatWeekdays, t.RepeatFromCompletion = RepeatUnitNone, 0, 0, false
+	t.RepeatAfter, t.RepeatMode = 0, TaskRepeatModeDefault
+	return true
+}
+
 // syncRepeatFields validates a task's repeat settings and brings the calendar
 // fields and the legacy repeat_after / repeat_mode pair in line. stored is the
 // task as saved, nil on create.
@@ -429,19 +450,23 @@ func validateRepeatRule(t *Task) error {
 // has to survive that.
 func syncRepeatFields(t, stored *Task, legacy bool) error {
 	if legacy {
-		if err := validateRepeat(t); err != nil {
-			return err
+		// Values saved before repeat_mode was checked come back unchanged from
+		// clients that send the whole task; only a change has to be valid.
+		unchanged := stored != nil && t.RepeatAfter == stored.RepeatAfter && t.RepeatMode == stored.RepeatMode
+		if !unchanged {
+			if err := validateRepeat(t); err != nil {
+				return err
+			}
 		}
-		if stored != nil && stored.RepeatUnit != RepeatUnitNone &&
-			t.RepeatAfter == stored.RepeatAfter && t.RepeatMode == stored.RepeatMode {
+		if unchanged && stored.RepeatUnit != RepeatUnitNone {
 			t.RepeatUnit = stored.RepeatUnit
 			t.RepeatInterval = stored.RepeatInterval
 			t.RepeatWeekdays = stored.RepeatWeekdays
 			t.RepeatFromCompletion = stored.RepeatFromCompletion
-			return nil
+		} else {
+			t.RepeatUnit, t.RepeatInterval, t.RepeatFromCompletion = repeatFromLegacy(t.RepeatAfter, t.RepeatMode)
+			t.RepeatWeekdays = 0
 		}
-		t.RepeatUnit, t.RepeatInterval, t.RepeatFromCompletion = repeatFromLegacy(t.RepeatAfter, t.RepeatMode)
-		t.RepeatWeekdays = 0
 	}
 
 	if err := validateRepeatRule(t); err != nil {
@@ -553,6 +578,12 @@ func appendMissingColumns(cols []string, add ...string) []string {
 		}
 	}
 	return cols
+}
+
+// RepeatLocation is the time zone a task's repeat counts days in: its creator's,
+// or the configured default when CreatedBy is not loaded or has none.
+func (t *Task) RepeatLocation() *time.Location {
+	return repeatContextForUser(t.CreatedBy).loc
 }
 
 // RepeatWeekdayMask is the days a weekday repeat lands on: the task's own

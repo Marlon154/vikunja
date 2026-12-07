@@ -40,6 +40,27 @@ func setRepeatSettings(t *testing.T, s *xorm.Session, workDays int) {
 	require.NoError(t, err)
 }
 
+func TestRepeatContextForCreator(t *testing.T) {
+	db.LoadAndAssertFixtures(t)
+	s := db.NewSession()
+	defer s.Close()
+
+	// User 17 is disabled and 18 locked; the tasks they created keep repeating on their settings.
+	for _, id := range []int64{17, 18} {
+		_, err := s.ID(id).Cols("timezone", "work_days").Update(&user.User{Timezone: "Asia/Tokyo", WorkDays: 0b0011111})
+		require.NoError(t, err)
+
+		rc, err := repeatContextForCreator(s, id)
+		require.NoError(t, err, id)
+		assert.Equal(t, "Asia/Tokyo", rc.loc.String(), id)
+		assert.Equal(t, 0b0011111, rc.workDays, id)
+	}
+
+	rc, err := repeatContextForCreator(s, 9999)
+	require.NoError(t, err)
+	assert.Equal(t, defaultRepeatContext(), rc)
+}
+
 func TestTask_RepeatCalendarFields(t *testing.T) {
 	u := &user.User{ID: 1}
 	berlin, err := time.LoadLocation("Europe/Berlin")
@@ -109,6 +130,31 @@ func TestTask_RepeatCalendarFields(t *testing.T) {
 			"title":       "renamed",
 			"repeat_unit": "weekday",
 		}, false)
+	})
+
+	t.Run("an older client saving a repeat_mode from before it was checked", func(t *testing.T) {
+		db.LoadAndAssertFixtures(t)
+		s := db.NewSession()
+		defer s.Close()
+
+		task := &Task{Title: "weekly", ProjectID: 1, DueDate: due, RepeatAfter: 7 * 86400}
+		require.NoError(t, task.Create(s, u))
+		_, err := s.ID(task.ID).Cols("repeat_mode").Update(&Task{RepeatMode: 3})
+		require.NoError(t, err)
+
+		older := &Task{ID: task.ID, Title: "renamed", ProjectID: 1, DueDate: due, RepeatAfter: 7 * 86400, RepeatMode: 3}
+		require.NoError(t, older.Update(s, u))
+		require.NoError(t, s.Commit())
+
+		db.AssertExists(t, "tasks", map[string]interface{}{
+			"id":          task.ID,
+			"title":       "renamed",
+			"repeat_unit": "week",
+			"repeat_mode": 0,
+		}, false)
+
+		changed := &Task{ID: task.ID, Title: "renamed", ProjectID: 1, DueDate: due, RepeatAfter: 7 * 86400, RepeatMode: 4}
+		require.ErrorAs(t, changed.Update(s, u), &ErrInvalidTaskRepeatMode{})
 	})
 
 	t.Run("an older client changing the repeat replaces it", func(t *testing.T) {
@@ -314,6 +360,31 @@ func TestTask_RepeatCalendarFields(t *testing.T) {
 		require.NoError(t, s.Commit())
 		assert.Equal(t, time.Sunday, task.DueDate.In(berlin).Weekday())
 		assert.Equal(t, 9, task.DueDate.In(berlin).Hour())
+	})
+
+	t.Run("marking a task done while turning off its repeat keeps buckets and state together", func(t *testing.T) {
+		db.LoadAndAssertFixtures(t)
+		s := db.NewSession()
+		defer s.Close()
+
+		task := &Task{Title: "weekly", ProjectID: 1, DueDate: due, RepeatUnit: RepeatUnitWeek}
+		require.NoError(t, task.Create(s, u))
+
+		// The stored repeat decides: the task reopens for its next week and leaves the done bucket.
+		update := &Task{ID: task.ID, Title: "weekly", ProjectID: 1, DueDate: due, Done: true}
+		require.NoError(t, update.Update(s, u))
+		require.NoError(t, s.Commit())
+
+		db.AssertExists(t, "tasks", map[string]interface{}{
+			"id":          task.ID,
+			"done":        false,
+			"repeat_unit": "",
+		}, false)
+		db.AssertExists(t, "task_buckets", map[string]interface{}{
+			"task_id":         task.ID,
+			"project_view_id": 4,
+			"bucket_id":       1,
+		}, false)
 	})
 
 	t.Run("a duplicate keeps the calendar repeat", func(t *testing.T) {

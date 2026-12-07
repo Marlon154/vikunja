@@ -225,3 +225,31 @@ func TestTask_RepeatWeekdayMask(t *testing.T) {
 	assert.Equal(t, DefaultWorkDays, (&Task{CreatedBy: &user.User{}}).RepeatWeekdayMask())
 	assert.Equal(t, DefaultWorkDays, (&Task{}).RepeatWeekdayMask())
 }
+
+func TestTask_ClearInvalidRepeat(t *testing.T) {
+	tests := []struct {
+		name    string
+		task    Task
+		cleared bool
+	}{
+		{name: "every year", task: Task{RepeatUnit: RepeatUnitYear, RepeatInterval: 1}},
+		{name: "every 10 years", task: Task{RepeatUnit: RepeatUnitYear, RepeatInterval: 10}},
+		{name: "every 20 years", task: Task{RepeatUnit: RepeatUnitYear, RepeatInterval: 20}, cleared: true},
+		{name: "an unknown unit", task: Task{RepeatUnit: "fortnight", RepeatInterval: 1}, cleared: true},
+		{name: "legacy weekly", task: Task{RepeatAfter: 7 * 86400}},
+		{name: "legacy over the cap", task: Task{RepeatAfter: MaxTaskRepeatAfterSeconds + 1}, cleared: true},
+		{name: "an unknown repeat mode", task: Task{RepeatAfter: 86400, RepeatMode: 7}, cleared: true},
+		{name: "no repeat", task: Task{}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			task := tt.task
+			assert.Equal(t, tt.cleared, task.ClearInvalidRepeat())
+			if tt.cleared {
+				assert.Equal(t, Task{RepeatUnit: RepeatUnitNone}, task)
+			} else {
+				assert.Equal(t, tt.task, task)
+			}
+		})
+	}
+}
