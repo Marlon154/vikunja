@@ -66,13 +66,25 @@ func validateRepeatAfter(repeatAfter int64) error {
 	return nil
 }
 
+// validateRepeat checks the repeat settings. An unknown repeat_mode would count
+// as repeating but never move the task's dates when it is marked done.
+func validateRepeat(t *Task) error {
+	if err := validateRepeatAfter(t.RepeatAfter); err != nil {
+		return err
+	}
+	if t.RepeatMode < TaskRepeatModeDefault || t.RepeatMode > TaskRepeatModeFromCurrentDate {
+		return ErrInvalidTaskRepeatMode{RepeatMode: t.RepeatMode}
+	}
+	return nil
+}
+
 // validateTaskForCreation holds the model-level rules; the `valid:` tags are enforced at the API boundary only, sparing internal callers which just copy data.
 func validateTaskForCreation(t *Task) error {
 	if t.Title == "" {
 		return ErrTaskCannotBeEmpty{}
 	}
 
-	return validateRepeatAfter(t.RepeatAfter)
+	return validateRepeat(t)
 }
 
 const MaxTaskTitleLength = 1000
@@ -110,7 +122,7 @@ type Task struct {
 	Reminders []*TaskReminder `xorm:"-" json:"reminders"`
 	// An amount in seconds this task repeats itself. If this is set, when marking the task as done, it will mark itself as "undone" and then increase all remindes and the due date by its amount.
 	RepeatAfter int64 `xorm:"bigint INDEX null" json:"repeat_after" valid:"range(0|9223372036854775807)" doc:"The interval in seconds this task repeats. When set, marking the task done re-opens it and bumps its reminders and due date by this amount."`
-	// Can have three possible values which will trigger when the task is marked as done: 0 = repeats after the amount specified in repeat_after, 1 = repeats all dates each months (ignoring repeat_after), 3 = repeats from the current date rather than the last set date.
+	// Can have three possible values which will trigger when the task is marked as done: 0 = repeats after the amount specified in repeat_after, 1 = repeats all dates each months (ignoring repeat_after), 2 = repeats from the current date rather than the last set date.
 	RepeatMode TaskRepeatMode `xorm:"not null default 0" json:"repeat_mode" doc:"How the task repeats when marked done: 0 = after repeat_after seconds, 1 = monthly (ignores repeat_after), 2 = from the current date rather than the last set date."`
 	// The task priority. Can be anything you want, it is possible to sort by this later.
 	Priority int64 `xorm:"bigint null" json:"priority"`
@@ -1542,7 +1554,7 @@ func (t *Task) updateSingleTaskInViews(s *xorm.Session, a web.Auth, fields []str
 		}
 	}
 
-	if err := validateRepeatAfter(t.RepeatAfter); err != nil {
+	if err := validateRepeat(t); err != nil {
 		return err
 	}
 
@@ -1979,6 +1991,27 @@ func addRepeatIntervalToTime(now, t time.Time, duration time.Duration) time.Time
 	return t.Add(time.Duration(intervals) * duration)
 }
 
+// repeatReferenceDate is the date a repeating task's series follows: the due date,
+// else the start date, else the end date, else the earliest reminder.
+func repeatReferenceDate(t *Task) time.Time {
+	switch {
+	case !t.DueDate.IsZero():
+		return t.DueDate
+	case !t.StartDate.IsZero():
+		return t.StartDate
+	case !t.EndDate.IsZero():
+		return t.EndDate
+	}
+
+	var earliest time.Time
+	for _, r := range t.Reminders {
+		if !r.Reminder.IsZero() && (earliest.IsZero() || r.Reminder.Before(earliest)) {
+			earliest = r.Reminder
+		}
+	}
+	return earliest
+}
+
 func setTaskDatesDefault(oldTask, newTask *Task) {
 	if oldTask.RepeatAfter == 0 {
 		return
@@ -1989,27 +2022,34 @@ func setTaskDatesDefault(oldTask, newTask *Task) {
 
 	repeatDuration := time.Duration(oldTask.RepeatAfter) * time.Second
 
+	// Only the reference date is caught up past now; every other date moves by the same
+	// amount. Catching each date up on its own could move the start date or a reminder
+	// one interval further than the due date when the task was completed late.
+	ref := repeatReferenceDate(oldTask)
+	newRef := addRepeatIntervalToTime(now, ref, repeatDuration)
+	shift := func(t time.Time) time.Time {
+		if t.IsZero() {
+			return t
+		}
+		return shiftTime(t, ref, newRef)
+	}
+
 	// assuming we'll merge the new task over the old task
 	if !oldTask.DueDate.IsZero() {
-		newTask.DueDate = addRepeatIntervalToTime(now, oldTask.DueDate, repeatDuration)
+		newTask.DueDate = shift(oldTask.DueDate)
 	}
 
 	newTask.Reminders = oldTask.Reminders
-	// When repeating from the current date, all reminders should keep their difference to each other.
-	// To make this easier, we sort them first because we can then rely on the fact the first is the smallest
-	if len(oldTask.Reminders) > 0 {
-		for in, r := range oldTask.Reminders {
-			newTask.Reminders[in].Reminder = addRepeatIntervalToTime(now, r.Reminder, repeatDuration)
-		}
+	for in, r := range oldTask.Reminders {
+		newTask.Reminders[in].Reminder = shift(r.Reminder)
 	}
 
-	// If a task has a start and end date, the end date should keep the difference to the start date when setting them as new
 	if !oldTask.StartDate.IsZero() {
-		newTask.StartDate = addRepeatIntervalToTime(now, oldTask.StartDate, repeatDuration)
+		newTask.StartDate = shift(oldTask.StartDate)
 	}
 
 	if !oldTask.EndDate.IsZero() {
-		newTask.EndDate = addRepeatIntervalToTime(now, oldTask.EndDate, repeatDuration)
+		newTask.EndDate = shift(oldTask.EndDate)
 	}
 
 	newTask.Done = false

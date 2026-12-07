@@ -18,6 +18,7 @@ package models
 
 import (
 	"context"
+	"fmt"
 	"testing"
 	"time"
 
@@ -1132,14 +1133,12 @@ func TestUpdateDone(t *testing.T) {
 			}
 			updateDone(oldTask, newTask)
 
+			// Without dates the earliest reminder anchors the series; the other keeps its distance to it.
 			var expected1 = time.Unix(1550008600, 0)
-			var expected2 = time.Unix(1555008600, 0)
 			for time.Since(expected1) > 0 {
 				expected1 = expected1.Add(time.Duration(oldTask.RepeatAfter) * time.Second)
 			}
-			for time.Since(expected2) > 0 {
-				expected2 = expected2.Add(time.Duration(oldTask.RepeatAfter) * time.Second)
-			}
+			expected2 := expected1.Add(5000000 * time.Second)
 
 			assert.Len(t, newTask.Reminders, 2)
 			assert.Equal(t, expected1, newTask.Reminders[0].Reminder)
@@ -1197,6 +1196,48 @@ func TestUpdateDone(t *testing.T) {
 			expected := oldTask.DueDate.Add(time.Duration(oldTask.RepeatAfter) * time.Second)
 			assert.Equal(t, expected, newTask.DueDate)
 			assert.False(t, newTask.Done)
+		})
+		t.Run("overdue dates keep their distance to the due date", func(t *testing.T) {
+			// Weekly task, start and a reminder four days before due, completed five days late.
+			// Catching every date up on its own moved the start a week further than the due date.
+			day := 24 * time.Hour
+			week := 7 * day
+			dueDate := time.Now().Add(-5 * day).Truncate(time.Second)
+			oldTask := &Task{
+				Done:        false,
+				RepeatAfter: int64(week / time.Second),
+				DueDate:     dueDate,
+				StartDate:   dueDate.Add(-4 * day),
+				EndDate:     dueDate.Add(time.Hour),
+				Reminders: []*TaskReminder{
+					{Reminder: dueDate.Add(-4 * day)},
+				},
+			}
+			newTask := &Task{Done: true}
+			updateDone(oldTask, newTask)
+
+			newDue := dueDate.Add(week)
+			assert.Equal(t, newDue.Unix(), newTask.DueDate.Unix())
+			assert.Equal(t, newDue.Add(-4*day).Unix(), newTask.StartDate.Unix())
+			assert.Equal(t, newDue.Add(time.Hour).Unix(), newTask.EndDate.Unix())
+			assert.Equal(t, newDue.Add(-4*day).Unix(), newTask.Reminders[0].Reminder.Unix())
+			assert.False(t, newTask.Done)
+		})
+		t.Run("start date anchors the series without a due date", func(t *testing.T) {
+			day := 24 * time.Hour
+			startDate := time.Now().Add(-3 * day).Truncate(time.Second)
+			oldTask := &Task{
+				Done:        false,
+				RepeatAfter: int64(2 * day / time.Second),
+				StartDate:   startDate,
+				EndDate:     startDate.Add(3 * day),
+			}
+			newTask := &Task{Done: true}
+			updateDone(oldTask, newTask)
+
+			newStart := startDate.Add(4 * day)
+			assert.Equal(t, newStart.Unix(), newTask.StartDate.Unix())
+			assert.Equal(t, newStart.Add(3*day).Unix(), newTask.EndDate.Unix())
 		})
 		t.Run("repeat from current date", func(t *testing.T) {
 			t.Run("due date", func(t *testing.T) {
@@ -1521,6 +1562,55 @@ func TestErrInvalidTaskRepeatInterval(t *testing.T) {
 	httpErr := err.HTTPError()
 	assert.Equal(t, 400, httpErr.HTTPCode)
 	assert.Equal(t, ErrCodeInvalidTaskRepeatInterval, httpErr.Code)
+}
+
+func TestTask_RepeatModeValidation(t *testing.T) {
+	usr := &user.User{ID: 1, Username: "user1"}
+
+	for _, mode := range []TaskRepeatMode{-1, 3, 7} {
+		t.Run(fmt.Sprintf("create rejects repeat_mode %d", mode), func(t *testing.T) {
+			db.LoadAndAssertFixtures(t)
+			s := db.NewSession()
+			defer s.Close()
+
+			task := &Task{Title: "nope", ProjectID: 1, RepeatAfter: 3600, RepeatMode: mode}
+			err := task.Create(s, usr)
+			require.Error(t, err)
+			assert.True(t, IsErrInvalidTaskRepeatMode(err))
+		})
+	}
+
+	t.Run("update rejects an unknown repeat_mode", func(t *testing.T) {
+		db.LoadAndAssertFixtures(t)
+		s := db.NewSession()
+		defer s.Close()
+
+		task := &Task{ID: 1, RepeatAfter: 3600, RepeatMode: 5}
+		err := task.Update(s, usr)
+		require.Error(t, err)
+		assert.True(t, IsErrInvalidTaskRepeatMode(err))
+	})
+
+	t.Run("create accepts every known repeat_mode", func(t *testing.T) {
+		db.LoadAndAssertFixtures(t)
+		s := db.NewSession()
+		defer s.Close()
+
+		for _, mode := range []TaskRepeatMode{TaskRepeatModeDefault, TaskRepeatModeMonth, TaskRepeatModeFromCurrentDate} {
+			task := &Task{Title: "ok", ProjectID: 1, RepeatAfter: 3600, RepeatMode: mode}
+			require.NoError(t, task.Create(s, usr))
+		}
+		require.NoError(t, s.Commit())
+	})
+}
+
+func TestErrInvalidTaskRepeatMode(t *testing.T) {
+	err := ErrInvalidTaskRepeatMode{RepeatMode: 9}
+	assert.True(t, IsErrInvalidTaskRepeatMode(err))
+	assert.False(t, IsErrInvalidTaskRepeatMode(ErrInvalidTaskRepeatInterval{}))
+	httpErr := err.HTTPError()
+	assert.Equal(t, 400, httpErr.HTTPCode)
+	assert.Equal(t, ErrCodeInvalidTaskRepeatMode, httpErr.Code)
 }
 
 func TestUpdateDone_DoSRegression_AncientDueDate(t *testing.T) {

@@ -829,6 +829,33 @@ func (err ErrInvalidTaskRepeatInterval) HTTPError() web.HTTPError {
 	}
 }
 
+// ErrInvalidTaskRepeatMode represents an error where the provided task repeat mode is unknown.
+type ErrInvalidTaskRepeatMode struct {
+	RepeatMode TaskRepeatMode
+}
+
+// IsErrInvalidTaskRepeatMode checks if an error is ErrInvalidTaskRepeatMode.
+func IsErrInvalidTaskRepeatMode(err error) bool {
+	_, ok := err.(ErrInvalidTaskRepeatMode)
+	return ok
+}
+
+func (err ErrInvalidTaskRepeatMode) Error() string {
+	return fmt.Sprintf("Invalid task repeat mode. [RepeatMode: %d]", err.RepeatMode)
+}
+
+// ErrCodeInvalidTaskRepeatMode holds the unique world-error code of this error.
+const ErrCodeInvalidTaskRepeatMode = 4043
+
+// HTTPError holds the http error description.
+func (err ErrInvalidTaskRepeatMode) HTTPError() web.HTTPError {
+	return web.HTTPError{
+		HTTPCode: http.StatusBadRequest,
+		Code:     ErrCodeInvalidTaskRepeatMode,
+		Message:  "The task repeat mode must be 0 (default), 1 (monthly) or 2 (from current date).",
+	}
+}
+
 // ErrInvalidBulkTaskCreationCount represents an error where a bulk task creation request has no tasks or more than the maximum.
 type ErrInvalidBulkTaskCreationCount struct {
 	Count int

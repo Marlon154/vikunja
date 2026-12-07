@@ -102,7 +102,7 @@
 					<Icon icon="align-left" />
 				</span>
 				<span
-					v-if="task.repeat_after > 0"
+					v-if="isRepeatingTask(task)"
 					class="icon"
 				>
 					<Icon icon="history" />
@@ -151,7 +151,7 @@ import Labels from '@/components/tasks/partials/Labels.vue'
 import ChecklistSummary from './ChecklistSummary.vue'
 import CommentCount from './CommentCount.vue'
 
-import {getHexColor, getTaskIdentifier} from '@/helpers/task'
+import {getHexColor, getTaskIdentifier, isRepeatingTask} from '@/helpers/task'
 import {getDisplayName} from '@/helpers/user'
 import type {Task as ITask} from '@/client/generated'
 import type {TaskResponse} from '@/client/queries/tasks'
@@ -167,7 +167,6 @@ import {playPopSound} from '@/helpers/playPop'
 import {isEditorContentEmpty} from '@/helpers/editorContentEmpty'
 import {useProjects} from '@/composables/useProjects'
 import {useDelayedLoading} from '@/composables/useDelayedLoading'
-import {TASK_REPEAT_MODES} from '@/types/IRepeatMode'
 import {useAuthStore} from '@/stores/auth'
 
 const props = defineProps<{
@@ -226,7 +225,7 @@ const updatedTooltip = computed(() => {
 })
 
 async function toggleTaskDone(task: TaskResponse) {
-	const isRecurringTask = task.repeat_after > 0 || task.repeat_mode === TASK_REPEAT_MODES.REPEAT_MODE_MONTH
+	const isRecurringTask = isRepeatingTask(task)
 	const wasBeingMarkedDone = !task.done
 	
 	loadingInternal.value = true

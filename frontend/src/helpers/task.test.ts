@@ -7,6 +7,7 @@ import {
 	getHexColor,
 	parseRepeatAfter,
 	repeatAfterToSeconds,
+	isRepeatingTask,
 	mergeTask,
 	mapTasksDeep,
 	removeTask,
@@ -61,9 +62,20 @@ describe('task domain helpers', () => {
 		expect(parseRepeatAfter(604800)).toEqual({type: 'weeks', amount: 1})
 		expect(repeatAfterToSeconds({type: 'days', amount: 3})).toBe(259200)
 		expect(repeatAfterToSeconds({type: 'minutes', amount: 30})).toBe(1800)
+		expect(repeatAfterToSeconds({type: 'seconds', amount: 90})).toBe(90)
+		expect(repeatAfterToSeconds({type: 'months', amount: 2})).toBe(60 * 86400)
+		expect(repeatAfterToSeconds({type: 'years', amount: 1})).toBe(365 * 86400)
 		expect(repeatAfterToSeconds(3600)).toBe(3600)
 		expect(repeatAfterToSeconds(undefined)).toBe(0)
 		expect(repeatAfterToSeconds({type: 'days'} as IRepeatAfter)).toBe(0)
+	})
+	it('treats a task as repeating with an interval or the monthly mode, like the backend', () => {
+		expect(isRepeatingTask({repeat_after: 3600, repeat_mode: TASK_REPEAT_MODES.REPEAT_MODE_DEFAULT})).toBe(true)
+		expect(isRepeatingTask({repeat_after: 0, repeat_mode: TASK_REPEAT_MODES.REPEAT_MODE_MONTH})).toBe(true)
+		expect(isRepeatingTask({repeat_after: 3600, repeat_mode: TASK_REPEAT_MODES.REPEAT_MODE_FROM_CURRENT_DATE})).toBe(true)
+		expect(isRepeatingTask({repeat_after: 0, repeat_mode: TASK_REPEAT_MODES.REPEAT_MODE_FROM_CURRENT_DATE})).toBe(false)
+		expect(isRepeatingTask({repeat_after: 0, repeat_mode: TASK_REPEAT_MODES.REPEAT_MODE_DEFAULT})).toBe(false)
+		expect(isRepeatingTask({})).toBe(false)
 	})
 	it('replaces nested tasks without losing view positions or expansions', () => {
 		const tasks: Task[] = [{
@@ -177,6 +189,19 @@ describe('task domain helpers', () => {
 		expect(task.title).toBe('Task')
 		expect(task.repeat_mode).toBe(TASK_REPEAT_MODES.REPEAT_MODE_MONTH)
 		expect(task.repeat_after).toBe(0)
+	})
+	it.each([
+		['Task yearly', 365 * 86400],
+		['Task every 2 years', 2 * 365 * 86400],
+		['Task biennially', 2 * 365 * 86400],
+		['Task every 2 months', 2 * 30 * 86400],
+		['Task semiannually', 6 * 30 * 86400],
+	])('repeats "%s" with an approximate interval instead of not at all', (text, seconds) => {
+		const parsed = parseTaskText(text, PrefixMode.Default)
+		const task = buildQuickAddTask(parsed, {title: text, project_id: 1}, PREFIXES[PrefixMode.Default], [])
+		expect(task.title).toBe('Task')
+		expect(task.repeat_mode).toBe(TASK_REPEAT_MODES.REPEAT_MODE_DEFAULT)
+		expect(task.repeat_after).toBe(seconds)
 	})
 	describe('repeating quick add without a date', () => {
 		afterEach(() => {

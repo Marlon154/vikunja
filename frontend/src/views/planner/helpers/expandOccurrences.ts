@@ -16,15 +16,16 @@ type RepeatStep =
 	| {kind: 'month'}
 
 // Mirrors the backend's addOneMonthToDate (pkg/models/tasks.go): same day next
-// month, overflowing like Go's time.Date instead of clamping — Jan 31 becomes
-// Mar 2/3, not Feb 28 — so ghosts land on the days the backend will schedule.
-function addOneMonthWithOverflow(date: dayjs.Dayjs): dayjs.Dayjs {
-	return date.date(1).add(1, 'month').add(date.date() - 1, 'day')
+// month, clamped to the month's last day — Jan 31 becomes Feb 28, and the next
+// step continues from Feb 28 — so ghosts land on the days the backend will
+// schedule. dayjs' month addition clamps the same way.
+function addOneMonth(date: dayjs.Dayjs): dayjs.Dayjs {
+	return date.add(1, 'month')
 }
 
 function advance(date: dayjs.Dayjs, step: RepeatStep): dayjs.Dayjs {
 	return step.kind === 'month'
-		? addOneMonthWithOverflow(date)
+		? addOneMonth(date)
 		// The backend adds a fixed number of seconds (not calendar units), so
 		// wall times shift across DST exactly like they will on the server.
 		: date.add(step.seconds, 'second')
@@ -62,7 +63,7 @@ function coarseJump(
 	towards: dayjs.Dayjs,
 	minBackoffMs: number,
 ): {cursor: dayjs.Dayjs, index: number} {
-	// Month steps depend on the previous occurrence (overflow can change the
+	// Month steps depend on the previous occurrence (clamping can change the
 	// day-of-month), so they can't be jumped multiplicatively. The iteration
 	// cap still covers ~30 years of monthly steps.
 	if (step.kind === 'month') {
