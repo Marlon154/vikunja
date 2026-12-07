@@ -33,9 +33,10 @@ func nextWeekdayIn(from time.Time, day time.Weekday) time.Time {
 	return from.AddDate(0, 0, (int(day)-int(from.Weekday())+7)%7)
 }
 
-func setRepeatSettings(t *testing.T, s *xorm.Session, userID int64, timezone string, workDays int) {
+// setRepeatSettings puts user 1 in Berlin with the given work week.
+func setRepeatSettings(t *testing.T, s *xorm.Session, workDays int) {
 	t.Helper()
-	_, err := s.ID(userID).Cols("timezone", "work_days").Update(&user.User{Timezone: timezone, WorkDays: workDays})
+	_, err := s.ID(1).Cols("timezone", "work_days").Update(&user.User{Timezone: "Europe/Berlin", WorkDays: workDays})
 	require.NoError(t, err)
 }
 
@@ -224,7 +225,7 @@ func TestTask_RepeatCalendarFields(t *testing.T) {
 		db.LoadAndAssertFixtures(t)
 		s := db.NewSession()
 		defer s.Close()
-		setRepeatSettings(t, s, 1, "Europe/Berlin", 0)
+		setRepeatSettings(t, s, 0)
 
 		task := &Task{
 			Title:      "rent",
@@ -251,7 +252,7 @@ func TestTask_RepeatCalendarFields(t *testing.T) {
 		db.LoadAndAssertFixtures(t)
 		s := db.NewSession()
 		defer s.Close()
-		setRepeatSettings(t, s, 1, "Europe/Berlin", 0)
+		setRepeatSettings(t, s, 0)
 
 		task := &Task{
 			Title:      "rent",
@@ -274,7 +275,7 @@ func TestTask_RepeatCalendarFields(t *testing.T) {
 		db.LoadAndAssertFixtures(t)
 		s := db.NewSession()
 		defer s.Close()
-		setRepeatSettings(t, s, 1, "Europe/Berlin", 0)
+		setRepeatSettings(t, s, 0)
 
 		task := &Task{
 			Title:      "rent",
@@ -302,7 +303,7 @@ func TestTask_RepeatCalendarFields(t *testing.T) {
 		s := db.NewSession()
 		defer s.Close()
 		// Sunday to Thursday
-		setRepeatSettings(t, s, 1, "Europe/Berlin", 0b0011111)
+		setRepeatSettings(t, s, 0b0011111)
 
 		thursday := nextWeekdayIn(due, time.Thursday)
 		task := &Task{Title: "standup", ProjectID: 1, DueDate: thursday, RepeatUnit: RepeatUnitWeekday}

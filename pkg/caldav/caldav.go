@@ -280,6 +280,7 @@ func repeatRule(t *Todo) string {
 		}
 		// February 29 falls back to February 28 in other years.
 		return "FREQ=YEARLY" + interval + ";BYMONTH=" + strconv.Itoa(int(ref.Month())) + byMonthDay(day, ref)
+	case models.RepeatUnitNone:
 	}
 	return ""
 }

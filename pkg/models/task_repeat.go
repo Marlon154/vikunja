@@ -62,6 +62,7 @@ func (u RepeatUnit) fixedDuration() (time.Duration, bool) {
 		return time.Minute, true
 	case RepeatUnitHour:
 		return time.Hour, true
+	case RepeatUnitNone, RepeatUnitDay, RepeatUnitWeek, RepeatUnitMonth, RepeatUnitYear, RepeatUnitWeekday:
 	}
 	return 0, false
 }
@@ -83,6 +84,7 @@ func (u RepeatUnit) approxSeconds() int64 {
 		return 30 * 86400
 	case RepeatUnitYear:
 		return 365 * 86400
+	case RepeatUnitNone:
 	}
 	return 0
 }
@@ -220,6 +222,8 @@ func (r repeatRule) next(ref, now time.Time) time.Time {
 		return r.nextByMonths(ref, base)
 	case RepeatUnitWeekday:
 		return r.nextWeekday(ref, base)
+	case RepeatUnitNone, RepeatUnitSecond, RepeatUnitMinute, RepeatUnitHour:
+		// Handled above or not repeating.
 	}
 	return ref
 }
@@ -397,6 +401,7 @@ func repeatToLegacy(unit RepeatUnit, interval int64, weekdays int, fromCompletio
 			return interval * RepeatUnitWeek.approxSeconds(), mode
 		}
 		return RepeatUnitDay.approxSeconds(), mode
+	case RepeatUnitSecond, RepeatUnitMinute, RepeatUnitHour, RepeatUnitDay, RepeatUnitWeek, RepeatUnitYear:
 	}
 	return interval * unit.approxSeconds(), mode
 }
