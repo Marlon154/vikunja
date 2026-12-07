@@ -455,7 +455,7 @@
 								:aria-expanded="canWrite ? repeatEditorOpen : undefined"
 								@click="repeatEditorOpen = !repeatEditorOpen"
 							>
-								{{ repeatSummary }}
+								{{ repeatSummaryText }}
 								<Icon
 									v-if="canWrite"
 									icon="chevron-down"
@@ -526,8 +526,9 @@ import {klona} from 'klona/lite'
 
 import {useTask} from '@/composables/useTask'
 import {getHexColor} from '@/helpers/task'
-import {createTaskDraft, mergeTask, parseRepeatAfter} from '@/helpers/task'
-import {REPEAT_UNITS} from '@/helpers/repeat'
+import {createTaskDraft, mergeTask} from '@/helpers/task'
+import {REPEAT_UNITS, isRepeatingTask} from '@/helpers/repeat'
+import {repeatSummary} from '@/helpers/repeatSummary'
 
 import type {Task as ITask} from '@/client/generated'
 import type {ProjectResponse} from '@/client/queries/projects'
@@ -915,8 +916,7 @@ const isSet = computed(() => ({
 	startDate: Boolean(parseDateOrNull(task.value.start_date)),
 	endDate: Boolean(parseDateOrNull(task.value.end_date)),
 	reminders: (task.value.reminders?.length ?? 0) > 0,
-	repeatAfter: (task.value.repeat_after ?? 0) > 0
-		|| task.value.repeat_mode !== TASK_REPEAT_MODES.REPEAT_MODE_DEFAULT,
+	repeatAfter: isRepeatingTask(task.value),
 	color: Boolean(color.value),
 }))
 const hasAnyProperty = computed(() => Object.values(isSet.value).some(Boolean))
@@ -926,23 +926,7 @@ const favoriteLabel = computed(() => task.value.is_favorite
 	: t('task.detail.actions.favorite'))
 
 const repeatEditorOpen = ref(false)
-const repeatSummary = computed(() => {
-	if (!isSet.value.repeatAfter) {
-		return t('misc.notSet')
-	}
-	if (task.value.repeat_mode === TASK_REPEAT_MODES.REPEAT_MODE_MONTH) {
-		return t('task.repeat.monthly')
-	}
-	const fromCurrentDate = task.value.repeat_mode === TASK_REPEAT_MODES.REPEAT_MODE_FROM_CURRENT_DATE
-	const {amount, type} = parseRepeatAfter(task.value.repeat_after ?? 0)
-	if (amount === 0) {
-		return t('task.repeat.fromCurrentDate')
-	}
-	const interval = t(`task.repeat.summary.${type}`, {count: amount}, amount)
-	return fromCurrentDate
-		? t('task.repeat.summary.fromCurrentDate', {interval})
-		: interval
-})
+const repeatSummaryText = computed(() => repeatSummary(task.value, t, authStore.settings.week_start ?? 0) || t('misc.notSet'))
 
 watch(taskQuery.task, async (loaded, previous) => {
 	if (!loaded) return

@@ -329,9 +329,13 @@ describe('TaskDetailView property sidebar', () => {
 	it.each([
 		[{repeat_after: 0, repeat_mode: 0}, 'misc.notSet'],
 		[{repeat_after: 172800, repeat_mode: 0}, 'task.repeat.summary.days:{"count":2}'],
-		[{repeat_after: 0, repeat_mode: 1}, 'task.repeat.monthly'],
+		[{repeat_after: 0, repeat_mode: 1}, 'task.repeat.summary.months:{"count":1}'],
 		[{repeat_after: 604800, repeat_mode: 2}, 'task.repeat.summary.fromCurrentDate:{"interval":"task.repeat.summary.weeks:{\\"count\\":1}"}'],
-		[{repeat_after: 0, repeat_mode: 2}, 'task.repeat.fromCurrentDate'],
+		// From completion without an interval does not repeat, on the server either.
+		[{repeat_after: 0, repeat_mode: 2}, 'misc.notSet'],
+		[{repeat_unit: 'weekday', repeat_interval: 1, repeat_after: 86400}, 'task.repeat.summary.workdays:{"count":1}'],
+		[{repeat_unit: 'weekday', repeat_interval: 2, repeat_weekdays: 0b0010010, repeat_after: 86400}, 'task.repeat.summary.weekdays:{"count":2,"days":"Mon, Thu"}'],
+		[{repeat_unit: 'year', repeat_interval: 1, repeat_after: 31536000}, 'task.repeat.summary.years:{"count":1}'],
 	])('summarizes repeat settings %o as %s', async (repeat, summary) => {
 		serve(repeat)
 		const wrapper = await mountDetail(1, {stubs: renderButtons})

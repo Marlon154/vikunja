@@ -378,3 +378,34 @@ function parseApiDate(value: string | null | undefined): Date | null {
 	if (Number.isNaN(date.getTime()) || date.getUTCFullYear() <= 1) return null
 	return date
 }
+
+/**
+ * The closest legacy repeat_after / repeat_mode pair, like repeatToLegacy in Go. The
+ * server derives it as well; setting it here keeps a task consistent until it answers.
+ */
+export function repeatToLegacy(unit: RepeatUnit, interval: number, weekdays: number, fromCompletion: boolean): {repeat_after: number, repeat_mode: number} {
+	const mode = fromCompletion
+		? TASK_REPEAT_MODES.REPEAT_MODE_FROM_CURRENT_DATE
+		: TASK_REPEAT_MODES.REPEAT_MODE_DEFAULT
+	const n = Math.max(interval, 1)
+	const day = 86400
+	switch (unit) {
+		case REPEAT_UNITS.None:
+			return {repeat_after: 0, repeat_mode: mode}
+		case REPEAT_UNITS.Month:
+			if (n === 1 && !fromCompletion) return {repeat_after: 0, repeat_mode: TASK_REPEAT_MODES.REPEAT_MODE_MONTH}
+			return {repeat_after: n * 30 * day, repeat_mode: mode}
+		case REPEAT_UNITS.Weekday: {
+			const days = weekdaysInOrder(weekdays & WEEKDAY_MASK_ALL).length
+			return {repeat_after: days === 1 ? n * 7 * day : day, repeat_mode: mode}
+		}
+		case REPEAT_UNITS.Year:
+			return {repeat_after: n * 365 * day, repeat_mode: mode}
+		case REPEAT_UNITS.Week:
+			return {repeat_after: n * 7 * day, repeat_mode: mode}
+		case REPEAT_UNITS.Day:
+			return {repeat_after: n * day, repeat_mode: mode}
+		default:
+			return {repeat_after: n * (FIXED_UNIT_MS[unit] ?? 0) / SECOND, repeat_mode: mode}
+	}
+}
