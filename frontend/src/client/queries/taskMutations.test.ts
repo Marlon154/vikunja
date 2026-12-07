@@ -118,6 +118,28 @@ describe('task mutations', () => {
 		expect(client.getQueryData<Task>(taskKeys.detail(1))?.title).toBe('new')
 	})
 
+	it('refetches the shown task when completing it made it repeat', async () => {
+		const client = new QueryClient()
+		client.setQueryData(taskKeys.detail(1), {id: 1, done: false})
+		const invalidate = vi.spyOn(client, 'invalidateQueries')
+		sdk.patchTasksRead.mockResolvedValue({data: {id: 1, done: false, due_date: '2099-01-08T09:00:00Z'}})
+		await client.getMutationCache()
+			.build(client, updateTaskMutationOptions())
+			.execute({id: 1, done: true})
+		expect(invalidate).toHaveBeenCalledWith({queryKey: [...taskKeys.details, 1], refetchType: 'active'})
+	})
+
+	it('doesn\'t refetch a task that stays done', async () => {
+		const client = new QueryClient()
+		client.setQueryData(taskKeys.detail(1), {id: 1, done: false})
+		const invalidate = vi.spyOn(client, 'invalidateQueries')
+		sdk.patchTasksRead.mockResolvedValue({data: {id: 1, done: true}})
+		await client.getMutationCache()
+			.build(client, updateTaskMutationOptions())
+			.execute({id: 1, done: true})
+		expect(invalidate).not.toHaveBeenCalledWith(expect.objectContaining({refetchType: 'active'}))
+	})
+
 	it('addresses the delete endpoint by task id', async () => {
 		const client = new QueryClient()
 		sdk.tasksDelete.mockResolvedValue({})
