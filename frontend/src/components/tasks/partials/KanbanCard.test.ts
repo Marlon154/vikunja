@@ -158,6 +158,21 @@ describe('KanbanCard', () => {
 		expect(wrapper.emitted('taskCompletedRecurring')).toHaveLength(1)
 	})
 
+	it.each([
+		['an interval', {repeat_after: 86400}],
+		['the monthly mode', {repeat_after: 0, repeat_mode: 1}],
+	])('marks a task that repeats with %s as recurring', (_, repeat) => {
+		const wrapper = mountCard(normalizeTask({id: 8, project_id: 1, title: 'Pay rent', ...repeat}))
+
+		expect(wrapper.find('[icon="history"]').exists()).toBe(true)
+	})
+
+	it('does not mark a one-off task as recurring', () => {
+		const wrapper = mountCard(normalizeTask({id: 9, project_id: 1, title: 'Buy milk'}))
+
+		expect(wrapper.find('[icon="history"]').exists()).toBe(false)
+	})
+
 	it('does not load the cover while the card is off screen', async () => {
 		const wrapper = mountCard(taskWithCover)
 		await scrollCard(false)

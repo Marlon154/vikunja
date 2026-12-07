@@ -7,6 +7,7 @@ import {
 	getHexColor,
 	parseRepeatAfter,
 	repeatAfterToSeconds,
+	isRepeatingTask,
 	mergeTask,
 	mapTasksDeep,
 	removeTask,
@@ -67,6 +68,14 @@ describe('task domain helpers', () => {
 		expect(repeatAfterToSeconds(3600)).toBe(3600)
 		expect(repeatAfterToSeconds(undefined)).toBe(0)
 		expect(repeatAfterToSeconds({type: 'days'} as IRepeatAfter)).toBe(0)
+	})
+	it('treats a task as repeating with an interval or the monthly mode, like the backend', () => {
+		expect(isRepeatingTask({repeat_after: 3600, repeat_mode: TASK_REPEAT_MODES.REPEAT_MODE_DEFAULT})).toBe(true)
+		expect(isRepeatingTask({repeat_after: 0, repeat_mode: TASK_REPEAT_MODES.REPEAT_MODE_MONTH})).toBe(true)
+		expect(isRepeatingTask({repeat_after: 3600, repeat_mode: TASK_REPEAT_MODES.REPEAT_MODE_FROM_CURRENT_DATE})).toBe(true)
+		expect(isRepeatingTask({repeat_after: 0, repeat_mode: TASK_REPEAT_MODES.REPEAT_MODE_FROM_CURRENT_DATE})).toBe(false)
+		expect(isRepeatingTask({repeat_after: 0, repeat_mode: TASK_REPEAT_MODES.REPEAT_MODE_DEFAULT})).toBe(false)
+		expect(isRepeatingTask({})).toBe(false)
 	})
 	it('replaces nested tasks without losing view positions or expansions', () => {
 		const tasks: Task[] = [{
