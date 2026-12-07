@@ -1,0 +1,331 @@
+// Vikunja is a to-do list application to facilitate your life.
+// Copyright 2018-present Vikunja and contributors. All rights reserved.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU Affero General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU Affero General Public License for more details.
+//
+// You should have received a copy of the GNU Affero General Public License
+// along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+package models
+
+import (
+	"testing"
+	"time"
+
+	"code.vikunja.io/api/pkg/db"
+	"code.vikunja.io/api/pkg/user"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	"xorm.io/xorm"
+)
+
+// nextWeekdayIn returns the first day on or after from that falls on day.
+func nextWeekdayIn(from time.Time, day time.Weekday) time.Time {
+	return from.AddDate(0, 0, (int(day)-int(from.Weekday())+7)%7)
+}
+
+func setRepeatSettings(t *testing.T, s *xorm.Session, userID int64, timezone string, workDays int) {
+	t.Helper()
+	_, err := s.ID(userID).Cols("timezone", "work_days").Update(&user.User{Timezone: timezone, WorkDays: workDays})
+	require.NoError(t, err)
+}
+
+func TestTask_RepeatCalendarFields(t *testing.T) {
+	u := &user.User{ID: 1}
+	berlin, err := time.LoadLocation("Europe/Berlin")
+	require.NoError(t, err)
+	// Far enough ahead that marking a task done never has to skip missed occurrences.
+	due := nextWeekdayIn(time.Date(2099, 1, 5, 9, 0, 0, 0, berlin), time.Monday)
+
+	createWorkdayTask := func(t *testing.T, s *xorm.Session) *Task {
+		t.Helper()
+		task := &Task{Title: "workdays", ProjectID: 1, DueDate: due, RepeatUnit: RepeatUnitWeekday}
+		require.NoError(t, task.Create(s, u))
+		return task
+	}
+
+	t.Run("create derives the legacy fields", func(t *testing.T) {
+		db.LoadAndAssertFixtures(t)
+		s := db.NewSession()
+		defer s.Close()
+
+		task := createWorkdayTask(t, s)
+		require.NoError(t, s.Commit())
+
+		assert.Equal(t, int64(1), task.RepeatInterval)
+		db.AssertExists(t, "tasks", map[string]interface{}{
+			"id":              task.ID,
+			"repeat_unit":     "weekday",
+			"repeat_interval": 1,
+			"repeat_weekdays": 0,
+			"repeat_after":    86400,
+			"repeat_mode":     TaskRepeatModeDefault,
+		}, false)
+	})
+
+	t.Run("create from the legacy fields fills in the calendar fields", func(t *testing.T) {
+		db.LoadAndAssertFixtures(t)
+		s := db.NewSession()
+		defer s.Close()
+
+		task := &Task{Title: "fortnightly", ProjectID: 1, RepeatAfter: 2 * 7 * 86400, RepeatMode: TaskRepeatModeFromCurrentDate}
+		require.NoError(t, task.Create(s, u))
+		require.NoError(t, s.Commit())
+
+		db.AssertExists(t, "tasks", map[string]interface{}{
+			"id":                     task.ID,
+			"repeat_unit":            "week",
+			"repeat_interval":        2,
+			"repeat_from_completion": true,
+			"repeat_after":           2 * 7 * 86400,
+			"repeat_mode":            TaskRepeatModeFromCurrentDate,
+		}, false)
+	})
+
+	t.Run("an older client saving the task keeps a repeat it can't express", func(t *testing.T) {
+		db.LoadAndAssertFixtures(t)
+		s := db.NewSession()
+		defer s.Close()
+
+		task := createWorkdayTask(t, s)
+		// What a client that only knows repeat_after and repeat_mode sends back.
+		older := &Task{ID: task.ID, Title: "renamed", ProjectID: 1, DueDate: due, RepeatAfter: task.RepeatAfter, RepeatMode: task.RepeatMode}
+		require.NoError(t, older.Update(s, u))
+		require.NoError(t, s.Commit())
+
+		assert.Equal(t, RepeatUnitWeekday, older.RepeatUnit)
+		db.AssertExists(t, "tasks", map[string]interface{}{
+			"id":          task.ID,
+			"title":       "renamed",
+			"repeat_unit": "weekday",
+		}, false)
+	})
+
+	t.Run("an older client changing the repeat replaces it", func(t *testing.T) {
+		db.LoadAndAssertFixtures(t)
+		s := db.NewSession()
+		defer s.Close()
+
+		task := createWorkdayTask(t, s)
+		older := &Task{ID: task.ID, Title: "every 3 days", ProjectID: 1, DueDate: due, RepeatAfter: 3 * 86400}
+		require.NoError(t, older.Update(s, u))
+		require.NoError(t, s.Commit())
+
+		db.AssertExists(t, "tasks", map[string]interface{}{
+			"id":              task.ID,
+			"repeat_unit":     "day",
+			"repeat_interval": 3,
+			"repeat_after":    3 * 86400,
+		}, false)
+	})
+
+	t.Run("a calendar update replaces the legacy fields", func(t *testing.T) {
+		db.LoadAndAssertFixtures(t)
+		s := db.NewSession()
+		defer s.Close()
+
+		task := createWorkdayTask(t, s)
+		task.RepeatUnit = RepeatUnitMonth
+		task.RepeatInterval = 1
+		require.NoError(t, task.Update(s, u))
+		require.NoError(t, s.Commit())
+
+		db.AssertExists(t, "tasks", map[string]interface{}{
+			"id":           task.ID,
+			"repeat_unit":  "month",
+			"repeat_after": 0,
+			"repeat_mode":  TaskRepeatModeMonth,
+		}, false)
+	})
+
+	t.Run("clearing the repeat", func(t *testing.T) {
+		db.LoadAndAssertFixtures(t)
+		s := db.NewSession()
+		defer s.Close()
+
+		task := createWorkdayTask(t, s)
+		task.RepeatUnit = RepeatUnitNone
+		task.RepeatAfter = 0
+		require.NoError(t, task.Update(s, u))
+		require.NoError(t, s.Commit())
+
+		db.AssertExists(t, "tasks", map[string]interface{}{
+			"id":              task.ID,
+			"repeat_unit":     "",
+			"repeat_interval": 0,
+			"repeat_after":    0,
+		}, false)
+	})
+
+	t.Run("a partial update naming repeat_unit clears the repeat", func(t *testing.T) {
+		db.LoadAndAssertFixtures(t)
+		s := db.NewSession()
+		defer s.Close()
+
+		task := createWorkdayTask(t, s)
+		partial := &Task{ID: task.ID}
+		require.NoError(t, partial.updateSingleTask(s, u, []string{"repeat_unit"}))
+		require.NoError(t, s.Commit())
+
+		db.AssertExists(t, "tasks", map[string]interface{}{
+			"id":           task.ID,
+			"title":        "workdays",
+			"repeat_unit":  "",
+			"repeat_after": 0,
+		}, false)
+	})
+
+	t.Run("a partial update of repeat_after converts", func(t *testing.T) {
+		db.LoadAndAssertFixtures(t)
+		s := db.NewSession()
+		defer s.Close()
+
+		task := createWorkdayTask(t, s)
+		partial := &Task{ID: task.ID, RepeatAfter: 3600}
+		require.NoError(t, partial.updateSingleTask(s, u, []string{"repeat_after"}))
+		require.NoError(t, s.Commit())
+
+		db.AssertExists(t, "tasks", map[string]interface{}{
+			"id":           task.ID,
+			"repeat_unit":  "hour",
+			"repeat_after": 3600,
+		}, false)
+	})
+
+	t.Run("invalid calendar fields are rejected", func(t *testing.T) {
+		db.LoadAndAssertFixtures(t)
+		s := db.NewSession()
+		defer s.Close()
+
+		for _, task := range []*Task{
+			{RepeatUnit: "fortnight"},
+			{RepeatUnit: RepeatUnitDay, RepeatInterval: -1},
+			{RepeatUnit: RepeatUnitYear, RepeatInterval: 11},
+			{RepeatUnit: RepeatUnitWeekday, RepeatWeekdays: 128},
+		} {
+			task.Title = "invalid"
+			task.ProjectID = 1
+			err := task.Create(s, u)
+			require.Error(t, err, "%+v", task)
+			assert.True(t, IsErrInvalidTaskRepeatRule(err), "%+v: %v", task, err)
+		}
+	})
+
+	t.Run("monthly repeats return to the 31st after a short month", func(t *testing.T) {
+		db.LoadAndAssertFixtures(t)
+		s := db.NewSession()
+		defer s.Close()
+		setRepeatSettings(t, s, 1, "Europe/Berlin", 0)
+
+		task := &Task{
+			Title:      "rent",
+			ProjectID:  1,
+			DueDate:    time.Date(2099, 1, 31, 9, 0, 0, 0, berlin),
+			RepeatUnit: RepeatUnitMonth,
+		}
+		require.NoError(t, task.Create(s, u))
+		assert.Equal(t, 31, task.RepeatAnchorDay)
+
+		task.Done = true
+		require.NoError(t, task.Update(s, u))
+		assert.False(t, task.Done)
+		assert.True(t, time.Date(2099, 2, 28, 9, 0, 0, 0, berlin).Equal(task.DueDate), task.DueDate.In(berlin).String())
+		assert.Equal(t, 31, task.RepeatAnchorDay)
+
+		task.Done = true
+		require.NoError(t, task.Update(s, u))
+		assert.True(t, time.Date(2099, 3, 31, 9, 0, 0, 0, berlin).Equal(task.DueDate), task.DueDate.In(berlin).String())
+		require.NoError(t, s.Commit())
+	})
+
+	t.Run("moving the due date moves the anchor", func(t *testing.T) {
+		db.LoadAndAssertFixtures(t)
+		s := db.NewSession()
+		defer s.Close()
+		setRepeatSettings(t, s, 1, "Europe/Berlin", 0)
+
+		task := &Task{
+			Title:      "rent",
+			ProjectID:  1,
+			DueDate:    time.Date(2099, 1, 31, 9, 0, 0, 0, berlin),
+			RepeatUnit: RepeatUnitMonth,
+		}
+		require.NoError(t, task.Create(s, u))
+		task.DueDate = time.Date(2099, 1, 15, 9, 0, 0, 0, berlin)
+		require.NoError(t, task.Update(s, u))
+		require.NoError(t, s.Commit())
+
+		db.AssertExists(t, "tasks", map[string]interface{}{
+			"id":                task.ID,
+			"repeat_anchor_day": 15,
+		}, false)
+	})
+
+	t.Run("tasks from before anchors get one when they first repeat", func(t *testing.T) {
+		db.LoadAndAssertFixtures(t)
+		s := db.NewSession()
+		defer s.Close()
+		setRepeatSettings(t, s, 1, "Europe/Berlin", 0)
+
+		task := &Task{
+			Title:      "rent",
+			ProjectID:  1,
+			DueDate:    time.Date(2099, 1, 31, 9, 0, 0, 0, berlin),
+			RepeatUnit: RepeatUnitMonth,
+		}
+		require.NoError(t, task.Create(s, u))
+		_, err := s.ID(task.ID).Cols("repeat_anchor_day").Update(&Task{})
+		require.NoError(t, err)
+
+		bucket := &TaskBucket{TaskID: task.ID, BucketID: 3, ProjectViewID: 4, ProjectID: 1}
+		require.NoError(t, bucket.Update(s, u))
+		require.NoError(t, s.Commit())
+
+		db.AssertExists(t, "tasks", map[string]interface{}{
+			"id":                task.ID,
+			"done":              false,
+			"repeat_anchor_day": 31,
+		}, false)
+	})
+
+	t.Run("weekday repeats follow the creator's work week", func(t *testing.T) {
+		db.LoadAndAssertFixtures(t)
+		s := db.NewSession()
+		defer s.Close()
+		// Sunday to Thursday
+		setRepeatSettings(t, s, 1, "Europe/Berlin", 0b0011111)
+
+		thursday := nextWeekdayIn(due, time.Thursday)
+		task := &Task{Title: "standup", ProjectID: 1, DueDate: thursday, RepeatUnit: RepeatUnitWeekday}
+		require.NoError(t, task.Create(s, u))
+
+		task.Done = true
+		require.NoError(t, task.Update(s, u))
+		require.NoError(t, s.Commit())
+		assert.Equal(t, time.Sunday, task.DueDate.In(berlin).Weekday())
+		assert.Equal(t, 9, task.DueDate.In(berlin).Hour())
+	})
+
+	t.Run("a duplicate keeps the calendar repeat", func(t *testing.T) {
+		db.LoadAndAssertFixtures(t)
+		s := db.NewSession()
+		defer s.Close()
+
+		task := createWorkdayTask(t, s)
+		duplicate := &TaskDuplicate{TaskID: task.ID}
+		require.NoError(t, duplicate.Create(s, u))
+		require.NoError(t, s.Commit())
+
+		assert.Equal(t, RepeatUnitWeekday, duplicate.Task.RepeatUnit)
+		assert.Equal(t, int64(1), duplicate.Task.RepeatInterval)
+	})
+}

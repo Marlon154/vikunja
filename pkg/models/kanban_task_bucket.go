@@ -154,7 +154,11 @@ func updateTaskBucket(s *xorm.Session, a web.Auth, b *TaskBucket) (err error) {
 			if task.isRepeating() {
 				oldTask := *task
 				oldTask.Done = false
-				updateDone(&oldTask, task)
+				rc, err := repeatContextForCreator(s, task.CreatedByID)
+				if err != nil {
+					return err
+				}
+				updateDone(&oldTask, task, rc)
 				// A repeating task doesn't stay in the done bucket; route
 				// it back to the view's default bucket so the user sees
 				// the next iteration waiting in the "To-Do" column.
@@ -190,6 +194,8 @@ func updateTaskBucket(s *xorm.Session, a web.Auth, b *TaskBucket) (err error) {
 				"start_date",
 				"end_date",
 				"done_at",
+				"description",
+				"repeat_anchor_day",
 			).
 			Update(task)
 		if err != nil {

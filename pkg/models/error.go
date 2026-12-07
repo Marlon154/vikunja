@@ -856,6 +856,36 @@ func (err ErrInvalidTaskRepeatMode) HTTPError() web.HTTPError {
 	}
 }
 
+// ErrInvalidTaskRepeatRule represents an error where a task's repeat_unit,
+// repeat_interval or repeat_weekdays is out of range.
+type ErrInvalidTaskRepeatRule struct {
+	RepeatUnit     RepeatUnit
+	RepeatInterval int64
+	RepeatWeekdays int
+}
+
+// IsErrInvalidTaskRepeatRule checks if an error is ErrInvalidTaskRepeatRule.
+func IsErrInvalidTaskRepeatRule(err error) bool {
+	_, ok := err.(ErrInvalidTaskRepeatRule)
+	return ok
+}
+
+func (err ErrInvalidTaskRepeatRule) Error() string {
+	return fmt.Sprintf("Invalid task repeat rule. [RepeatUnit: %q, RepeatInterval: %d, RepeatWeekdays: %d]", err.RepeatUnit, err.RepeatInterval, err.RepeatWeekdays)
+}
+
+// ErrCodeInvalidTaskRepeatRule holds the unique world-error code of this error.
+const ErrCodeInvalidTaskRepeatRule = 4044
+
+// HTTPError holds the http error description.
+func (err ErrInvalidTaskRepeatRule) HTTPError() web.HTTPError {
+	return web.HTTPError{
+		HTTPCode: http.StatusBadRequest,
+		Code:     ErrCodeInvalidTaskRepeatRule,
+		Message:  "The task repeat_unit must be empty or one of second, minute, hour, day, week, month, year or weekday, repeat_interval must be between 0 and 10 years' worth of units, and repeat_weekdays must be between 0 and 127.",
+	}
+}
+
 // ErrInvalidBulkTaskCreationCount represents an error where a bulk task creation request has no tasks or more than the maximum.
 type ErrInvalidBulkTaskCreationCount struct {
 	Count int

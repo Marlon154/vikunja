@@ -113,8 +113,8 @@ func TestRepeatFromLegacy(t *testing.T) {
 		interval       int64
 		fromCompletion bool
 	}{
-		{0, TaskRepeatModeDefault, RepeatUnitNone, 1, false},
-		{0, TaskRepeatModeFromCurrentDate, RepeatUnitNone, 1, true},
+		{0, TaskRepeatModeDefault, RepeatUnitNone, 0, false},
+		{0, TaskRepeatModeFromCurrentDate, RepeatUnitNone, 0, true},
 		{0, TaskRepeatModeMonth, RepeatUnitMonth, 1, false},
 		{86400, TaskRepeatModeMonth, RepeatUnitMonth, 1, false},
 		{2 * 604800, TaskRepeatModeDefault, RepeatUnitWeek, 2, false},

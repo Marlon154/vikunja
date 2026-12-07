@@ -18,6 +18,7 @@ package models
 
 import (
 	"math/bits"
+	"slices"
 	"time"
 
 	"code.vikunja.io/api/pkg/config"
@@ -116,10 +117,16 @@ func repeatContextForUser(u *user.User) repeatContext {
 			rc.loc = loc
 		}
 	}
-	if u.WorkDays&WeekdayMaskAll != 0 {
-		rc.workDays = u.WorkDays & WeekdayMaskAll
-	}
+	rc.workDays = userWorkDays(u)
 	return rc
+}
+
+// userWorkDays is the user's work week as a weekday mask, Monday to Friday unless they changed it.
+func userWorkDays(u *user.User) int {
+	if workDays := u.WorkDays & WeekdayMaskAll; workDays != 0 {
+		return workDays
+	}
+	return DefaultWorkDays
 }
 
 // repeatContextForCreator loads the context of the user who created a task. Tasks
@@ -353,7 +360,7 @@ func repeatFromLegacy(repeatAfter int64, mode TaskRepeatMode) (unit RepeatUnit, 
 	case mode == TaskRepeatModeMonth:
 		return RepeatUnitMonth, 1, false
 	case repeatAfter <= 0:
-		return RepeatUnitNone, 1, fromCompletion
+		return RepeatUnitNone, 0, fromCompletion
 	case repeatAfter%week == 0:
 		return RepeatUnitWeek, repeatAfter / week, fromCompletion
 	case repeatAfter%day == 0:
@@ -392,4 +399,153 @@ func repeatToLegacy(unit RepeatUnit, interval int64, weekdays int, fromCompletio
 		return RepeatUnitDay.approxSeconds(), mode
 	}
 	return interval * unit.approxSeconds(), mode
+}
+
+// validateRepeatRule checks the calendar repeat fields.
+func validateRepeatRule(t *Task) error {
+	invalid := ErrInvalidTaskRepeatRule{RepeatUnit: t.RepeatUnit, RepeatInterval: t.RepeatInterval, RepeatWeekdays: t.RepeatWeekdays}
+	if !t.RepeatUnit.valid() || t.RepeatInterval < 0 || t.RepeatWeekdays < 0 || t.RepeatWeekdays > WeekdayMaskAll {
+		return invalid
+	}
+	if seconds := t.RepeatUnit.approxSeconds(); seconds > 0 && t.RepeatInterval > MaxTaskRepeatAfterSeconds/seconds {
+		return invalid
+	}
+	return nil
+}
+
+// syncRepeatFields validates a task's repeat settings and brings the calendar
+// fields and the legacy repeat_after / repeat_mode pair in line. stored is the
+// task as saved, nil on create.
+//
+// legacy means the request only carried the legacy pair, as API v1, older apps
+// and CalDAV clients do. Its values then replace the calendar fields, unless they
+// are the stored ones: such a client sends them back unchanged when it edits
+// something else, and a weekday or yearly repeat, which the pair can't express,
+// has to survive that.
+func syncRepeatFields(t, stored *Task, legacy bool) error {
+	if legacy {
+		if err := validateRepeat(t); err != nil {
+			return err
+		}
+		if stored != nil && stored.RepeatUnit != RepeatUnitNone &&
+			t.RepeatAfter == stored.RepeatAfter && t.RepeatMode == stored.RepeatMode {
+			t.RepeatUnit = stored.RepeatUnit
+			t.RepeatInterval = stored.RepeatInterval
+			t.RepeatWeekdays = stored.RepeatWeekdays
+			t.RepeatFromCompletion = stored.RepeatFromCompletion
+			return nil
+		}
+		t.RepeatUnit, t.RepeatInterval, t.RepeatFromCompletion = repeatFromLegacy(t.RepeatAfter, t.RepeatMode)
+		t.RepeatWeekdays = 0
+	}
+
+	if err := validateRepeatRule(t); err != nil {
+		return err
+	}
+	switch {
+	case t.RepeatUnit == RepeatUnitNone:
+		t.RepeatInterval = 0
+	case t.RepeatInterval < 1:
+		t.RepeatInterval = 1
+	}
+	if t.RepeatUnit != RepeatUnitWeekday {
+		t.RepeatWeekdays = 0
+	}
+	t.RepeatAfter, t.RepeatMode = repeatToLegacy(t.RepeatUnit, t.RepeatInterval, t.RepeatWeekdays, t.RepeatFromCompletion)
+	return nil
+}
+
+// repeatAnchorDay is the day of month t's month or year repeat returns to after
+// a shorter month, or 0 if it has none. The stored anchor is kept while the
+// reference date and the unit stay as they are, so a date a short month clamped
+// goes back to its original day; otherwise it is the reference date's day in
+// the creator's time zone. stored is nil on create.
+func repeatAnchorDay(t, stored *Task, context func() (repeatContext, error)) (int, error) {
+	ref := repeatReferenceDate(t)
+	if !t.RepeatUnit.usesAnchorDay() || t.RepeatFromCompletion || ref.IsZero() {
+		return 0, nil
+	}
+	if stored != nil && stored.RepeatAnchorDay != 0 &&
+		stored.RepeatUnit == t.RepeatUnit && !stored.RepeatFromCompletion &&
+		repeatReferenceDate(stored).Equal(ref) {
+		return stored.RepeatAnchorDay, nil
+	}
+	rc, err := context()
+	if err != nil {
+		return 0, err
+	}
+	return ref.In(rc.loc).Day(), nil
+}
+
+// lazyCreatorRepeatContext returns a loader for a task creator's repeat context
+// that queries the database at most once, and only if it is needed.
+func lazyCreatorRepeatContext(s *xorm.Session, creatorID int64) func() (repeatContext, error) {
+	var loaded *repeatContext
+	return func() (repeatContext, error) {
+		if loaded != nil {
+			return *loaded, nil
+		}
+		rc, err := repeatContextForCreator(s, creatorID)
+		if err != nil {
+			return repeatContext{}, err
+		}
+		loaded = &rc
+		return rc, nil
+	}
+}
+
+// scheduleNextOccurrence reopens a repeating task that was marked done: its
+// reference date moves to the next occurrence and every other date and reminder
+// moves along with it. The repeat settings are read from oldTask; the new dates
+// are written to newTask.
+func scheduleNextOccurrence(oldTask, newTask *Task, rule repeatRule, now time.Time) {
+	newTask.Done = false
+
+	ref := repeatReferenceDate(oldTask)
+	if ref.IsZero() {
+		return
+	}
+
+	if rule.unit.usesAnchorDay() && !rule.fromCompletion && rule.anchorDay == 0 {
+		// Tasks from before anchors existed get theirs on their first repeat.
+		rule.anchorDay = ref.In(rule.loc).Day()
+		if newTask.RepeatAnchorDay == 0 && newTask.RepeatUnit == rule.unit && !newTask.RepeatFromCompletion {
+			newTask.RepeatAnchorDay = rule.anchorDay
+		}
+	}
+
+	newRef := rule.next(ref, now)
+
+	if !oldTask.DueDate.IsZero() {
+		newTask.DueDate = rule.shift(oldTask.DueDate, ref, newRef)
+	}
+	if !oldTask.StartDate.IsZero() {
+		newTask.StartDate = rule.shift(oldTask.StartDate, ref, newRef)
+	}
+	if !oldTask.EndDate.IsZero() {
+		newTask.EndDate = rule.shift(oldTask.EndDate, ref, newRef)
+	}
+	newTask.Reminders = oldTask.Reminders
+	for _, r := range newTask.Reminders {
+		r.Reminder = rule.shift(r.Reminder, ref, newRef)
+	}
+}
+
+// taskRepeatColumns are the columns a client sets a task's repeat through.
+var taskRepeatColumns = []string{
+	"repeat_after",
+	"repeat_mode",
+	"repeat_unit",
+	"repeat_interval",
+	"repeat_weekdays",
+	"repeat_from_completion",
+}
+
+func appendMissingColumns(cols []string, add ...string) []string {
+	for _, c := range add {
+		if !slices.Contains(cols, c) {
+			cols = append(cols, c)
+		}
+	}
+	return cols
 }

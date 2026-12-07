@@ -720,6 +720,7 @@ var baseUserUpdateColumns = [...]string{
 	"overdue_tasks_reminders_enabled",
 	"default_project_id",
 	"week_start",
+	"work_days",
 	"language",
 	"timezone",
 	"overdue_tasks_reminders_time",

@@ -23,7 +23,7 @@ import (
 
 type tasks20261207095036 struct {
 	RepeatUnit           string `xorm:"varchar(16) not null default ''"`
-	RepeatInterval       int64  `xorm:"bigint not null default 1"`
+	RepeatInterval       int64  `xorm:"bigint not null default 0"`
 	RepeatWeekdays       int    `xorm:"int not null default 0"`
 	RepeatFromCompletion bool   `xorm:"bool not null default false"`
 	RepeatAnchorDay      int    `xorm:"int not null default 0"`

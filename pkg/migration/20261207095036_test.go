@@ -128,7 +128,7 @@ func TestAddCalendarRepeat20261207095036(t *testing.T) {
 		interval       int64
 		fromCompletion bool
 	}{
-		1:  {"", 1, false},
+		1:  {"", 0, false},
 		2:  {"day", 1, false},
 		3:  {"week", 2, false},
 		4:  {"day", 30, false},
@@ -136,7 +136,7 @@ func TestAddCalendarRepeat20261207095036(t *testing.T) {
 		6:  {"second", 8600, false},
 		7:  {"month", 1, false},
 		8:  {"month", 1, false},
-		9:  {"", 1, true},
+		9:  {"", 0, true},
 		10: {"minute", 90, false},
 	}
 	got := []*tasksAfter20261207095036{}

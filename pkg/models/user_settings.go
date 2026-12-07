@@ -42,6 +42,7 @@ type UserGeneralSettings struct {
 	OverdueTasksRemindersTime    string `json:"overdue_tasks_reminders_time" valid:"time,required" doc:"The time the daily overdue-tasks summary is sent, as HH:MM."`
 	DefaultProjectID             int64  `json:"default_project_id" doc:"Project a task is filed under when created without an explicit project."`
 	WeekStart                    int    `json:"week_start" valid:"range(0|6)" minimum:"0" maximum:"6" doc:"The day the week starts on: 0=sunday, 1=monday, … 6=saturday."`
+	WorkDays                     int    `json:"work_days" valid:"range(0|127)" minimum:"0" maximum:"127" doc:"The user's work week as a weekday bitmask: 1 = Sunday, 2 = Monday, 4 = Tuesday … 64 = Saturday. Tasks they create that repeat on workdays land on these days. Monday to Friday (62) unless changed; 0 keeps the current work week, so clients that don't know this field leave it alone."`
 	Language                     string `json:"language" doc:"The user's language."`
 	Timezone                     string `json:"timezone" doc:"The user's time zone, used to send task reminders in their local time."`
 	FrontendSettings             any    `json:"frontend_settings" doc:"Arbitrary settings used only by the frontend. Any JSON value; stored and returned verbatim."`
@@ -61,6 +62,7 @@ func NewUserGeneralSettings(u *user.User) *UserGeneralSettings {
 		OverdueTasksRemindersTime:    u.OverdueTasksRemindersTime,
 		DefaultProjectID:             u.DefaultProjectID,
 		WeekStart:                    u.WeekStart,
+		WorkDays:                     userWorkDays(u),
 		Language:                     u.Language,
 		Timezone:                     u.Timezone,
 		FrontendSettings:             u.FrontendSettings,
@@ -123,6 +125,9 @@ func UpdateUserGeneralSettings(s *xorm.Session, u *user.User, settings *UserGene
 	u.OverdueTasksRemindersEnabled = settings.OverdueTasksRemindersEnabled
 	u.DefaultProjectID = settings.DefaultProjectID
 	u.WeekStart = settings.WeekStart
+	if workDays := settings.WorkDays & WeekdayMaskAll; workDays != 0 {
+		u.WorkDays = workDays
+	}
 	u.Language = settings.Language
 	u.Timezone = settings.Timezone
 	u.OverdueTasksRemindersTime = settings.OverdueTasksRemindersTime

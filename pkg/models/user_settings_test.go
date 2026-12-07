@@ -72,3 +72,35 @@ func TestSetUserPasswordAndInvalidateSessions(t *testing.T) {
 	db.AssertMissing(t, "sessions", map[string]any{"user_id": 2})
 	assert.Equal(t, &SessionsRevokedEvent{UserID: 2}, singleDispatchedEvent[*SessionsRevokedEvent](t))
 }
+
+func TestUserGeneralSettings_WorkDays(t *testing.T) {
+	db.LoadAndAssertFixtures(t)
+
+	update := func(t *testing.T, workDays int) *user.User {
+		t.Helper()
+		s := db.NewSession()
+		defer s.Close()
+		u, err := user.GetUserWithEmail(s, &user.User{ID: 1})
+		require.NoError(t, err)
+		settings := NewUserGeneralSettings(u)
+		settings.WorkDays = workDays
+		require.NoError(t, UpdateUserGeneralSettings(s, u, settings))
+		require.NoError(t, s.Commit())
+		return u
+	}
+
+	s := db.NewSession()
+	u, err := user.GetUserByID(s, 1)
+	s.Close()
+	require.NoError(t, err)
+	assert.Equal(t, DefaultWorkDays, NewUserGeneralSettings(u).WorkDays, "Monday to Friday unless changed")
+
+	// Sunday to Thursday
+	update(t, 0b0011111)
+	db.AssertExists(t, "users", map[string]any{"id": 1, "work_days": 0b0011111}, false)
+
+	// Clients that don't know the field send 0.
+	u = update(t, 0)
+	db.AssertExists(t, "users", map[string]any{"id": 1, "work_days": 0b0011111}, false)
+	assert.Equal(t, 0b0011111, NewUserGeneralSettings(u).WorkDays)
+}
