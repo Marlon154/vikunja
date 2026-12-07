@@ -12,13 +12,13 @@ import {ensureProjects, findProjectByExactTitle} from '@/client/queries/projects
 import {searchProjectUsers} from '@/client/queries/userSearch'
 import {useAuthStore} from '@/stores/auth'
 import {useConfigStore} from '@/stores/config'
-import {parseTaskText, PREFIXES} from '@/modules/quickAddMagic'
-import {buildQuickAddTask} from '@/helpers/task'
+import {parseTaskText} from '@/modules/quickAddMagic'
+import {buildQuickAddTask, matchQuickAddAssignee} from '@/helpers/task'
 import {getRandomColorHex} from '@/helpers/color/randomColor'
 import {runWrites} from '@/helpers/runWrites'
 import {error} from '@/message'
 import {i18n} from '@/i18n'
-import {taskRemindersFromSettings} from '@/helpers/userSettings'
+import {getQuickAddPrefixes, taskRemindersFromSettings} from '@/helpers/userSettings'
 import {
 	assertClientRequestContext,
 	captureClientRequestContext,
@@ -88,8 +88,8 @@ export function useQuickAddTask() {
 	}
 
 	async function build(input: Partial<Task>, context: ClientRequestContext) {
-		const mode = auth.settings.frontend_settings.quick_add_magic_mode
-		const parsed = parseTaskText(input.title ?? '', mode)
+		const prefixes = getQuickAddPrefixes(auth.settings.frontend_settings)
+		const parsed = parseTaskText(input.title ?? '', prefixes)
 		// A title that is only magic stays a literal title: nothing parsed out of it may move or decorate the task.
 		const magicOnly = !parsed.text
 		const project_id = await findProjectId({
@@ -98,11 +98,7 @@ export function useQuickAddTask() {
 		})
 		assertClientRequestContext(context)
 		const matches = magicOnly ? [] : await Promise.all(parsed.assignees.map(async match => {
-			const users = await searchProjectUsers(project_id, match)
-			const query = match.toLowerCase()
-			const user = users.find(user => [user.username, user.name, user.email].some(value => users.length === 1
-				? value?.toLowerCase().includes(query)
-				: value?.toLowerCase() === query))
+			const user = matchQuickAddAssignee(await searchProjectUsers(project_id, match), match)
 			return user ? {...user, match} : undefined
 		}))
 		assertClientRequestContext(context)
@@ -111,7 +107,7 @@ export function useQuickAddTask() {
 			task: buildQuickAddTask(
 				parsed,
 				{...input, project_id},
-				PREFIXES[mode],
+				prefixes,
 				matches.filter(user => user !== undefined),
 				defaults,
 			),

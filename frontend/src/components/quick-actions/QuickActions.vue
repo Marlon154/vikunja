@@ -9,7 +9,7 @@
 		<div
 			ref="quickActionsCard"
 			class="card quick-actions"
-			:class="{'is-quick-add-mode': isQuickAddMode}"
+			:class="{'is-quick-add-mode': isQuickAddMode, 'has-quick-add-suggestions': assist?.isOpen}"
 			:style="isQuickAddMode ? {maxHeight: quickEntryMaxHeight + 'px', overflowY: 'auto'} : undefined"
 		>
 			<div
@@ -36,6 +36,15 @@
 					@keydown.prevent.enter="onEnter"
 					@keydown.prevent.esc="closeQuickActions"
 				>
+				<QuickAddAssist
+					v-if="isNewTaskCommand"
+					ref="assist"
+					:field="searchInput"
+					:model-value="query"
+					:project-id="newTaskProjectId"
+					@update:modelValue="query = $event"
+					@update:caret="caret = $event"
+				/>
 				<QuickAddMagic
 					v-if="isNewTaskCommand"
 				/>
@@ -62,6 +71,21 @@
 					<Icon icon="times" />
 				</BaseButton>
 			</div>
+
+			<template v-if="isNewTaskCommand">
+				<QuickAddHints
+					v-if="query === ''"
+					class="quick-add-help"
+					@insert="assist?.insert($event)"
+				/>
+				<QuickAddPreview
+					v-else
+					class="quick-add-help"
+					:text="query"
+					:caret="caret"
+					:project-id="newTaskProjectId"
+				/>
+			</template>
 
 			<div
 				v-if="hintText !== '' && !isNewTaskCommand"
@@ -147,7 +171,10 @@ import type {Team as ITeam} from '@/client/generated'
 import {refDebounced} from '@vueuse/core'
 
 import BaseButton from '@/components/base/BaseButton.vue'
+import QuickAddAssist from '@/components/tasks/partials/QuickAddAssist.vue'
+import QuickAddHints from '@/components/tasks/partials/QuickAddHints.vue'
 import QuickAddMagic from '@/components/tasks/partials/QuickAddMagic.vue'
+import QuickAddPreview from '@/components/tasks/partials/QuickAddPreview.vue'
 import XLabel from '@/components/tasks/partials/Label.vue'
 import SingleTaskInlineReadonly from '@/components/tasks/partials/SingleTaskInlineReadonly.vue'
 
@@ -158,6 +185,7 @@ import {useQuickAddTask} from '@/composables/useQuickAddTask'
 import {useAuthStore} from '@/stores/auth'
 import {useLabels} from '@/composables/useLabels'
 import {useDelayedLoading} from '@/composables/useDelayedLoading'
+import {useQuickAddPrefixes} from '@/composables/useQuickAddPrefixes'
 import {quickAddPrefillDescription, type QuickAddPrefill} from '@/helpers/quickAddPrefill'
 
 import {getHistory} from '@/modules/projectHistory'
@@ -183,6 +211,7 @@ const {currentProject: selectedProject} = useCurrentProject()
 const {filterLabelsByQuery, getLabelsByExactTitles} = useLabels()
 const {createNewTask} = useQuickAddTask()
 const authStore = useAuthStore()
+const quickAddPrefixes = useQuickAddPrefixes()
 
 const {isQuickAddMode} = useQuickAddMode()
 
@@ -424,9 +453,7 @@ const hintText = computed(() => {
 				return t('quickActions.createProject')
 		}
 	}
-	const prefixes =
-		PREFIXES[authStore.settings.frontend_settings.quick_add_magic_mode] ?? PREFIXES[PrefixMode.Default]
-	return t('quickActions.hint', {...prefixes})
+	return t('quickActions.hint', {...quickAddPrefixes.value ?? PREFIXES[PrefixMode.Default]})
 })
 
 const availableCmds = computed(() => {
@@ -437,7 +464,7 @@ const availableCmds = computed(() => {
 	]
 })
 
-const parsedQuery = computed(() => parseTaskText(query.value, authStore.settings.frontend_settings.quick_add_magic_mode))
+const parsedQuery = computed(() => parseTaskText(query.value, quickAddPrefixes.value))
 
 const searchMode = computed(() => {
 	if (query.value === '') {
@@ -554,8 +581,10 @@ function search() {
 	searchTasks()
 }
 
-const searchInput = ref<HTMLElement | null>(null)
+const searchInput = ref<HTMLInputElement | null>(null)
 const quickActionsCard = ref<HTMLElement | null>(null)
+const assist = ref<InstanceType<typeof QuickAddAssist> | null>(null)
+const caret = ref<number | null>(null)
 
 const QUICK_ENTRY_WIDTH = 680
 const quickEntryMaxHeight = Math.round(window.screen.availHeight * 0.7)
@@ -661,14 +690,14 @@ async function doCmd() {
 	await selectedCmd.value.action()
 }
 
+const newTaskProjectId = computed(() => currentProject.value?.id && currentProject.value.id > 0
+	? currentProject.value.id
+	: authStore.settings.default_project_id)
+
 async function newTask() {
-	let projectId = authStore.settings.default_project_id
-	if (currentProject.value?.id && currentProject.value.id > 0) {
-		projectId = currentProject.value.id
-	}
 	const task = await createNewTask({
 		title: query.value,
-		project_id: projectId,
+		project_id: newTaskProjectId.value,
 		description: prefillDescription.value === null ? undefined : quickAddPrefillDescription(prefillDescription.value),
 	})
 	success({message: t('task.createSuccess')})
@@ -809,10 +838,16 @@ onBeforeUnmount(() => {
 		margin: 0;
 		border: none;
 		box-shadow: none;
+
+		// The window only grows with the card, so make room for the suggestions below the input.
+		&.has-quick-add-suggestions {
+			min-block-size: 22rem;
+		}
 	}
 }
 
 .action-input {
+	position: relative;
 	display: flex;
 	align-items: center;
 
@@ -844,6 +879,10 @@ onBeforeUnmount(() => {
 	margin-inline-start: .5rem;
 	background-color: var(--grey-100);
 	color: var(--grey-800);
+}
+
+.quick-add-help {
+	padding: 0 1rem .75rem;
 }
 
 .prefill-description {

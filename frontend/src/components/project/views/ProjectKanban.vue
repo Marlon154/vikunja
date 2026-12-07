@@ -188,6 +188,7 @@
 													:class="{'is-loading': showTaskLoading}"
 												>
 													<input
+														:ref="setNewTaskInput"
 														v-model="newTaskText"
 														v-focus.always
 														class="input"
@@ -199,7 +200,19 @@
 														@keyup.enter="addTaskToBucket(bucket.id)"
 														@keyup.esc="toggleShowNewTaskInput(bucket.id)"
 													>
+													<QuickAddAssist
+														v-model="newTaskText"
+														:field="newTaskInput"
+														:project-id="projectIdWithFallback"
+														@update:caret="newTaskCaret = $event"
+													/>
 												</div>
+												<QuickAddPreview
+													v-if="newTaskText.trim() !== ''"
+													:text="newTaskText"
+													:caret="newTaskCaret"
+													:project-id="projectIdWithFallback"
+												/>
 												<p
 													v-if="newTaskError[bucket.id] && newTaskText === ''"
 													class="help is-danger"
@@ -329,6 +342,8 @@ import {useAuthStore} from '@/stores/auth'
 import ProjectWrapper from '@/components/project/ProjectWrapper.vue'
 import FilterPopup from '@/components/project/partials/FilterPopup.vue'
 import KanbanCard from '@/components/tasks/partials/KanbanCard.vue'
+import QuickAddAssist from '@/components/tasks/partials/QuickAddAssist.vue'
+import QuickAddPreview from '@/components/tasks/partials/QuickAddPreview.vue'
 import Dropdown from '@/components/misc/Dropdown.vue'
 import DropdownItem from '@/components/misc/DropdownItem.vue'
 
@@ -401,6 +416,13 @@ const bucketTitleEditable = ref(false)
 
 const newTaskText = ref('')
 const showNewTaskInput = ref<number | null>(null)
+const newTaskInput = ref<HTMLInputElement | null>(null)
+const newTaskCaret = ref<number | null>(null)
+
+// Only one bucket shows the input at a time.
+function setNewTaskInput(el: unknown) {
+	newTaskInput.value = el instanceof HTMLInputElement ? el : null
+}
 
 const newBucketTitle = ref('')
 const showNewBucketInput = ref(false)

@@ -6,7 +6,7 @@ import type {DateDisplay} from '@/constants/dateDisplay'
 import type {TimeFormat} from '@/constants/timeFormat'
 import type {IRelationKind} from '@/types/IRelationKind'
 import type {TaskReminder, UserGeneralSettings} from '@/client/generated'
-import {PrefixMode} from '@/modules/quickAddMagic'
+import {PrefixMode, resolvePrefixes, type Prefixes} from '@/modules/quickAddMagic'
 import {DEFAULT_PROJECT_VIEW_SETTINGS} from '@/constants/projectView'
 import {PRIORITIES} from '@/constants/priorities'
 import {DATE_DISPLAY} from '@/constants/dateDisplay'
@@ -17,6 +17,8 @@ import {REMINDER_PERIOD_RELATIVE_TO_TYPES} from '@/types/IReminderPeriodRelative
 export interface FrontendSettings {
 	play_sound_when_done: boolean
 	quick_add_magic_mode: PrefixMode
+	/** The characters used when `quick_add_magic_mode` is custom. */
+	quick_add_magic_prefixes?: Prefixes
 	color_schema: BasicColorSchema
 	allow_icon_changes: boolean
 	filter_id_used_on_overview: number | null
@@ -45,6 +47,12 @@ export function taskRemindersFromSettings(
 		relative_period: reminder.relative_period,
 		relative_to: REMINDER_PERIOD_RELATIVE_TO_TYPES.DUEDATE,
 	}))
+}
+
+export function getQuickAddPrefixes(
+	settings: Pick<FrontendSettings, 'quick_add_magic_mode' | 'quick_add_magic_prefixes'>,
+): Prefixes | null {
+	return resolvePrefixes(settings.quick_add_magic_mode, settings.quick_add_magic_prefixes)
 }
 
 export interface ExtraSettingsLink {

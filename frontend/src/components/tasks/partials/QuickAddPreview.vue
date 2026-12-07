@@ -1,0 +1,290 @@
+<template>
+	<div
+		v-if="chips.length > 0 || taskCount > 1"
+		class="quick-add-preview"
+		role="status"
+		aria-live="polite"
+	>
+		<span class="quick-add-preview__lead">
+			{{ taskCount > 1
+				? $t('task.quickAddMagic.preview.createsMany', {count: taskCount})
+				: $t('task.quickAddMagic.preview.creates') }}
+		</span>
+		<strong
+			v-if="title"
+			class="quick-add-preview__title"
+		>“{{ title }}”</strong>
+		<span
+			v-for="chip in chips"
+			:key="chip.key"
+			class="quick-add-preview__chip"
+			:class="`is-${chip.tone}`"
+		>
+			<span class="quick-add-preview__kind">{{ chip.kind }}</span>
+			<span
+				v-if="chip.color"
+				class="quick-add-preview__dot"
+				:style="{backgroundColor: chip.color}"
+			/>
+			<UserAvatar
+				v-if="chip.user"
+				:user="chip.user"
+				:size="16"
+			/>
+			<span>{{ chip.value }}</span>
+		</span>
+	</div>
+</template>
+
+<script setup lang="ts">
+import {computed} from 'vue'
+import {useI18n} from 'vue-i18n'
+import {useQueries} from '@tanstack/vue-query'
+import {refDebounced} from '@vueuse/core'
+
+import type {User} from '@/client/generated'
+import {findProjectByExactTitle} from '@/client/queries/projects'
+import {projectUserSearchQuery} from '@/client/queries/userSearch'
+import UserAvatar from '@/components/misc/UserAvatar.vue'
+import {useLabels} from '@/composables/useLabels'
+import {useProjects} from '@/composables/useProjects'
+import {useQuickAddPrefixes} from '@/composables/useQuickAddPrefixes'
+import {PRIORITY_COLORS, PRIORITY_NAMES} from '@/composables/useQuickAddSuggestions'
+import {matchQuickAddAssignee} from '@/helpers/task'
+import {formatDateShort} from '@/helpers/time/formatDate'
+import {getDisplayName} from '@/helpers/user'
+import {cleanupItemText, getActiveToken, parseTaskText} from '@/modules/quickAddMagic'
+
+const props = withDefaults(defineProps<{
+	/** The whole input; the preview shows the line the caret is on. */
+	text: string,
+	caret?: number | null,
+	/** The project the task lands in when the text names none. */
+	projectId?: number,
+	/** How many tasks the whole input creates. */
+	taskCount?: number,
+}>(), {
+	caret: null,
+	projectId: 0,
+	taskCount: 1,
+})
+
+interface Chip {
+	key: string,
+	kind: string,
+	value: string,
+	tone: 'ok' | 'neutral' | 'new' | 'warn',
+	color?: string,
+	user?: User,
+}
+
+const {t} = useI18n({useScope: 'global'})
+const prefixes = useQuickAddPrefixes()
+const projectStore = useProjects()
+const {getLabelByExactTitle} = useLabels()
+
+// Indention and list bullets only structure subtasks, see parseSubtasksViaIndention.
+const LINE_LEAD = /^[ \t]*((\* |\+ |- )(\[ \] )?)?/
+
+const line = computed(() => {
+	const text = props.text
+	const caret = Math.min(props.caret ?? text.length, text.length)
+	const start = text.lastIndexOf('\n', caret - 1) + 1
+	const newline = text.indexOf('\n', caret)
+	const end = newline === -1 ? text.length : newline
+	const token = getActiveToken(text, caret, prefixes.value)
+	// An item still being typed would only show up as not found.
+	const current = token && token.prefix !== '' && token.from >= start && token.to <= end
+		? text.slice(start, token.from) + text.slice(token.to, end)
+		: text.slice(start, end)
+	return current.replace(LINE_LEAD, '')
+})
+
+const parsed = computed(() => parseTaskText(line.value, prefixes.value))
+// A title that is only magic stays the literal title: nothing parsed out of it applies.
+const magicOnly = computed(() => line.value.trim() !== '' && parsed.value.text === '')
+
+const project = computed(() => {
+	const name = parsed.value.project
+	if (!name) return null
+	return findProjectByExactTitle(projectStore.projectsArray, name)
+		?? projectStore.projectsArray.find(item => item.identifier?.toLowerCase() === name.toLowerCase())
+		?? null
+})
+const targetProjectId = computed(() => project.value?.id ?? props.projectId)
+
+const debouncedAssignees = refDebounced(computed(() => parsed.value.assignees), 250)
+const userQueries = useQueries({
+	queries: computed(() => targetProjectId.value > 0
+		? debouncedAssignees.value.map(match => projectUserSearchQuery(targetProjectId.value, match))
+		: []),
+})
+const assignees = computed(() => debouncedAssignees.value.map((match, index) => {
+	const query = userQueries.value[index]
+	return {
+		match,
+		pending: !query || query.isPending,
+		user: query?.data ? matchQuickAddAssignee(query.data, match) : undefined,
+	}
+}))
+
+const title = computed(() => {
+	if (magicOnly.value) return line.value.trim()
+	const matched = assignees.value.filter(({user}) => user).map(({match}) => match)
+	return prefixes.value
+		? cleanupItemText(parsed.value.text, matched, prefixes.value.assignee).replace(/\s+/g, ' ').trim()
+		: parsed.value.text
+})
+
+const chips = computed<Chip[]>(() => {
+	if (magicOnly.value) {
+		return parsed.value.labels.length || parsed.value.project || parsed.value.priority || parsed.value.date
+			? [{key: 'magic-only', kind: '', value: t('task.quickAddMagic.preview.magicOnly'), tone: 'warn'}]
+			: []
+	}
+
+	const result: Chip[] = []
+	const {project: projectName, labels, date, repeats, priority} = parsed.value
+
+	if (projectName) {
+		result.push(project.value
+			? {
+				key: 'project',
+				kind: t('task.quickAddMagic.preview.project'),
+				value: projectStore.getAncestors(project.value).map(item => item.title).join(' › '),
+				tone: 'ok',
+			}
+			: {
+				key: 'project',
+				kind: t('task.quickAddMagic.preview.project'),
+				value: t('task.quickAddMagic.preview.projectNotFound', {project: projectName}),
+				tone: 'warn',
+			})
+	}
+
+	for (const name of labels) {
+		const label = getLabelByExactTitle(name)
+		result.push(label
+			? {
+				key: `label-${name}`,
+				kind: t('task.quickAddMagic.preview.label'),
+				value: label.title ?? name,
+				tone: 'ok',
+				color: label.hex_color ? `#${label.hex_color.replace(/^#/, '')}` : undefined,
+			}
+			: {key: `label-${name}`, kind: t('task.quickAddMagic.preview.newLabel'), value: name, tone: 'new'})
+	}
+
+	if (date) {
+		result.push({key: 'date', kind: t('task.quickAddMagic.preview.due'), value: formatDateShort(date), tone: 'neutral'})
+	}
+
+	if (repeats) {
+		result.push({
+			key: 'repeat',
+			kind: t('task.quickAddMagic.preview.repeats'),
+			value: t(`task.quickAddMagic.repeatEvery.${repeats.type}`, repeats.amount),
+			tone: 'neutral',
+		})
+	}
+
+	if (priority) {
+		result.push({
+			key: 'priority',
+			kind: t('task.quickAddMagic.preview.priority'),
+			value: t(`task.priority.${PRIORITY_NAMES[priority]}`),
+			tone: 'ok',
+			color: PRIORITY_COLORS[priority],
+		})
+	}
+
+	for (const {match, pending, user} of assignees.value) {
+		if (pending) continue
+		result.push(user
+			? {
+				key: `assignee-${match}`,
+				kind: t('task.quickAddMagic.preview.assignee'),
+				value: getDisplayName(user),
+				tone: 'ok',
+				user,
+			}
+			: {
+				key: `assignee-${match}`,
+				kind: t('task.quickAddMagic.preview.assignee'),
+				value: t('task.quickAddMagic.preview.userNotFound', {user: match}),
+				tone: 'warn',
+			})
+	}
+
+	return result
+})
+</script>
+
+<style lang="scss" scoped>
+.quick-add-preview {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: .375rem .5rem;
+	padding-block-start: .5rem;
+	font-size: .8125rem;
+}
+
+.quick-add-preview__lead {
+	color: var(--grey-600);
+}
+
+.quick-add-preview__title {
+	max-inline-size: 20rem;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.quick-add-preview__chip {
+	display: inline-flex;
+	align-items: center;
+	gap: .375rem;
+	min-block-size: 1.5rem;
+	padding: 0 .625rem;
+	border: 1px solid var(--grey-200);
+	border-radius: 999px;
+	background: var(--grey-100);
+	color: var(--grey-800);
+
+	&.is-ok {
+		border-color: hsla(var(--primary-h), var(--primary-s), var(--primary-l), .3);
+		background: hsla(var(--primary-h), var(--primary-s), var(--primary-l), .08);
+	}
+
+	&.is-new {
+		border-style: dashed;
+		border-color: var(--grey-400);
+		background: transparent;
+	}
+
+	&.is-warn {
+		border-color: hsla(var(--warning-h), var(--warning-s), var(--warning-l), .6);
+		background: hsla(var(--warning-h), var(--warning-s), var(--warning-l), .1);
+		color: var(--grey-900);
+	}
+}
+
+.quick-add-preview__kind {
+	font-size: .6875rem;
+	font-weight: 700;
+	letter-spacing: .04em;
+	text-transform: uppercase;
+	opacity: .75;
+
+	&:empty {
+		display: none;
+	}
+}
+
+.quick-add-preview__dot {
+	inline-size: .5rem;
+	block-size: .5rem;
+	border-radius: 50%;
+}
+</style>

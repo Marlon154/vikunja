@@ -679,6 +679,19 @@ function remove(item: T) {
 function focus() {
 	searchInput.value?.focus()
 }
+
+/** Replaces the typed text, e.g. with a picked quick add magic suggestion, and searches for it. */
+async function setQuery(value: string) {
+	query.value = value
+	await nextTick()
+	search()
+}
+
+defineExpose({
+	searchInput,
+	query,
+	setQuery,
+})
 </script>
 
 <style lang="scss" scoped>

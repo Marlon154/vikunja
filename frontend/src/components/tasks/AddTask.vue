@@ -27,6 +27,13 @@
 					@keydown.enter="handleEnter"
 					@keydown.esc="blurTaskInput"
 				/>
+				<QuickAddAssist
+					ref="assist"
+					v-model="newTaskTitle"
+					:field="newTaskInput"
+					:project-id="currentProjectId"
+					@update:caret="caret = $event"
+				/>
 				<QuickAddMagic
 					:highlight-hint-icon="taskAddHovered"
 				/>
@@ -46,6 +53,17 @@
 				</XButton>
 			</p>
 		</div>
+		<QuickAddHints
+			v-if="focused && newTaskTitle === ''"
+			@insert="assist?.insert($event)"
+		/>
+		<QuickAddPreview
+			v-else-if="newTaskTitle.trim() !== ''"
+			:text="newTaskTitle"
+			:caret="caret"
+			:project-id="currentProjectId"
+			:task-count="taskCount"
+		/>
 		<Expandable :open="errorMessage !== ''">
 			<p
 				v-if="errorMessage !== ''"
@@ -62,16 +80,20 @@ import {assertClientRequestContext, captureClientRequestContext} from '@/client/
 import {useCreateTaskRelationMutation} from '@/client/queries/taskMutations'
 import {computed, ref} from 'vue'
 import {useI18n} from 'vue-i18n'
-import {useElementHover} from '@vueuse/core'
+import {useActiveElement, useElementHover} from '@vueuse/core'
 import {useRouter} from 'vue-router'
 
 import {RELATION_KIND} from '@/types/IRelationKind'
 import type {Task as ITask} from '@/client/generated'
 
 import Expandable from '@/components/base/Expandable.vue'
+import QuickAddAssist from '@/components/tasks/partials/QuickAddAssist.vue'
+import QuickAddHints from '@/components/tasks/partials/QuickAddHints.vue'
 import QuickAddMagic from '@/components/tasks/partials/QuickAddMagic.vue'
+import QuickAddPreview from '@/components/tasks/partials/QuickAddPreview.vue'
 import {parseSubtasksViaIndention, type TaskWithParent} from '@/helpers/parseSubtasksViaIndention'
 import {getLabelsFromPrefix} from '@/modules/quickAddMagic'
+import {useQuickAddPrefixes} from '@/composables/useQuickAddPrefixes'
 import {runWrites} from '@/helpers/runWrites'
 import {error} from '@/message'
 
@@ -113,6 +135,21 @@ const router = useRouter()
 
 const taskAdd = ref<HTMLElement | null>(null)
 const taskAddHovered = useElementHover(taskAdd)
+// Not useFocusWithin: it misses the autofocus that happens while mounting.
+const activeElement = useActiveElement()
+const focused = computed(() => Boolean(activeElement.value && taskAdd.value?.contains(activeElement.value)))
+
+const assist = ref<InstanceType<typeof QuickAddAssist> | null>(null)
+const caret = ref<number | null>(null)
+const prefixes = useQuickAddPrefixes()
+const taskCount = computed(() => parseSubtasksViaIndention(newTaskTitle.value, prefixes.value).length)
+
+const currentProjectId = computed(() => {
+	const routeProjectId = router.currentRoute.value.params.projectId
+	return typeof routeProjectId === 'undefined'
+		? authStore.settings.default_project_id
+		: Number(routeProjectId)
+})
 
 const errorMessage = ref('')
 
@@ -138,23 +175,18 @@ async function addTask() {
 	// Keyed by the title the task had before quick add magic parsed it. A Map,
 	// because a user-entered `__proto__` would corrupt plain-object lookups.
 	const createdTasks = new Map<ITask['title'], ITask>()
-	const tasksToCreate = parseSubtasksViaIndention(newTaskTitle.value, authStore.settings.frontend_settings.quick_add_magic_mode)
+	const tasksToCreate = parseSubtasksViaIndention(newTaskTitle.value, prefixes.value)
 
 	// We ensure all labels exist prior to passing them down to the create task method
 	// In the store it will only ever see one task at a time so there's no way to reliably 
 	// check if a new label was created before (because everything happens async).
-	const allLabels = tasksToCreate.map(({title}) => getLabelsFromPrefix(title, authStore.settings.frontend_settings.quick_add_magic_mode) ?? [])
+	const allLabels = tasksToCreate.map(({title}) => getLabelsFromPrefix(title, prefixes.value) ?? [])
 	const requestedLabels = [...new Set(allLabels.flat())]
 	const {skipped} = await ensureLabelsExist(requestedLabels, context)
 	assertClientRequestContext(context)
 
 	// Skipped labels (e.g. link shares may not create them) don't block task creation; just tell the user.
 	reportSkippedLabels(skipped)
-
-	let currentProjectId = authStore.settings.default_project_id
-	if (typeof router.currentRoute.value.params.projectId !== 'undefined') {
-		currentProjectId = Number(router.currentRoute.value.params.projectId)
-	}
 
 	try {
 		newTaskTitle.value = ''
@@ -165,7 +197,7 @@ async function addTask() {
 				title,
 				project_id: (project !== null
 					? await findProjectId({project, projectId: 0})
-					: currentProjectId) || authStore.settings.default_project_id || 0,
+					: currentProjectId.value) || authStore.settings.default_project_id || 0,
 			})))
 
 		// Input like a lone bullet passes the empty check but parses to nothing.

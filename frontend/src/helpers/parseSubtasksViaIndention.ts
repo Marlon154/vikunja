@@ -1,4 +1,4 @@
-import {getProjectFromPrefix, PrefixMode} from '@/modules/quickAddMagic'
+import {getProjectFromPrefix, type PrefixesInput} from '@/modules/quickAddMagic'
 
 export interface TaskWithParent {
 	title: string,
@@ -17,7 +17,7 @@ const spaceRegex = /^[ \t]*/
  * @param taskTitles should be multiple lines of task tiles with indention to declare their parent/subtask
  * relation between each other.
  */
-export function parseSubtasksViaIndention(taskTitles: string, prefixMode: PrefixMode): TaskWithParent[] {
+export function parseSubtasksViaIndention(taskTitles: string, prefixes: PrefixesInput): TaskWithParent[] {
 	let titles = taskTitles
 		.split(/[\r\n]+/)
 		.filter(t => t.replace(/\s/g, '').length > 0) // Remove titles which are empty or only contain spaces / tabs
@@ -51,7 +51,7 @@ export function parseSubtasksViaIndention(taskTitles: string, prefixMode: Prefix
 			project: null,
 		}
 
-		task.project = getProjectFromPrefix(task.title, prefixMode)
+		task.project = getProjectFromPrefix(task.title, prefixes)
 
 		if (index === 0) {
 			return task
@@ -74,7 +74,7 @@ export function parseSubtasksViaIndention(taskTitles: string, prefixMode: Prefix
 			task.parent = task.parent.replace(spaceRegex, '')
 			if (task.project === null) {
 				// This allows to specify a project once for the parent task and inherit it to all subtasks
-				task.project = getProjectFromPrefix(task.parent, prefixMode)
+				task.project = getProjectFromPrefix(task.parent, prefixes)
 			}
 		}
 
