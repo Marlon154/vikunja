@@ -99,19 +99,20 @@ describe('expandOccurrences', () => {
 		expect(out[0].isGhost).toBe(true)
 	})
 
-	it('overflows month-end dates like the backend instead of clamping', () => {
-		// Backend addOneMonthToDate: Jan 31 + 1 month = Mar 3 (2026 is not a leap
-		// year), never Feb 28.
+	it('clamps month-end dates like the backend instead of overflowing', () => {
+		// Backend addOneMonthToDate: Jan 31 + 1 month = Feb 28 (2026 is not a leap
+		// year), never Mar 3. The next month continues from the clamped day.
 		const task = makeTask({
 			start_date: new Date('2026-01-31T09:00:00').toISOString(),
 			end_date: new Date('2026-01-31T10:00:00').toISOString(),
 			repeat_mode: TASK_REPEAT_MODES.REPEAT_MODE_MONTH,
 			repeat_after: 0,
 		})
-		const out = expandOccurrences(task, new Date('2026-02-01T00:00:00'), new Date('2026-03-10T00:00:00'))
-		expect(out).toHaveLength(1)
-		expect(out[0].start.getMonth()).toBe(2)
-		expect(out[0].start.getDate()).toBe(3)
+		const out = expandOccurrences(task, new Date('2026-02-01T00:00:00'), new Date('2026-04-01T00:00:00'))
+		expect(out.map(o => [o.start.getMonth(), o.start.getDate(), o.start.getHours()])).toEqual([
+			[1, 28, 9],
+			[2, 28, 9],
+		])
 	})
 
 	it('does not project ghosts for from-current-date repeats', () => {
