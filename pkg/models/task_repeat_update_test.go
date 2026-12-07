@@ -593,3 +593,32 @@ func TestTask_RepeatReopensSubtasks(t *testing.T) {
 		require.ErrorAs(t, task.Create(s, u), &ErrInvalidTaskRepeatRule{})
 	})
 }
+
+func TestTaskCollection_FilterByRepeatUnit(t *testing.T) {
+	db.LoadAndAssertFixtures(t)
+	s := db.NewSession()
+	defer s.Close()
+	u := &user.User{ID: 1}
+
+	due := time.Date(2099, 1, 5, 9, 0, 0, 0, time.UTC)
+	monthly := &Task{Title: "pay rent", ProjectID: 1, DueDate: due, RepeatUnit: RepeatUnitMonth}
+	require.NoError(t, monthly.Create(s, u))
+	// Set through the legacy fields by an older client.
+	daily := &Task{Title: "water plants", ProjectID: 1, DueDate: due, RepeatAfter: 86400}
+	require.NoError(t, daily.Create(s, u))
+
+	titles := func(filter string) []string {
+		t.Helper()
+		c := &TaskCollection{Filter: filter, SortBy: []string{"repeat_unit", "id"}}
+		got, _, _, err := c.ReadAll(s, u, "", 1, 500)
+		require.NoError(t, err)
+		out := []string{}
+		for _, task := range got.([]*Task) {
+			out = append(out, task.Title)
+		}
+		return out
+	}
+
+	assert.Equal(t, []string{"water plants", "pay rent"}, titles(`repeat_unit != ""`))
+	assert.Equal(t, []string{"pay rent"}, titles("repeat_unit = month"))
+}

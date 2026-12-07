@@ -34,6 +34,7 @@ A filter is one or more conditions of the form `field operator value`.
 | `assignees` | text | username |
 | `created_by` | text | username |
 | `bucket_id` | number | Kanban bucket ID |
+| `repeat_unit` | text | `second`, `minute`, `hour`, `day`, `week`, `weekday`, `month`, `year`; `repeat_unit != ""` finds every repeating task |
 | `id`, `index`, `repeat_after`, `hex_color`, `uid` | | |
 
 ## Dates

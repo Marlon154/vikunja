@@ -90,6 +90,7 @@ const API_ONLY_FILTER_FIELDS = [
 	'project_id',
 	'created_by_id',
 	'repeat_after',
+	'repeat_unit',
 	'hex_color',
 	'uid',
 	'position',
