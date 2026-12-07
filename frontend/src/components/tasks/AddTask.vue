@@ -80,7 +80,7 @@ import {assertClientRequestContext, captureClientRequestContext} from '@/client/
 import {useCreateTaskRelationMutation} from '@/client/queries/taskMutations'
 import {computed, ref} from 'vue'
 import {useI18n} from 'vue-i18n'
-import {useActiveElement, useElementHover} from '@vueuse/core'
+import {useElementHover} from '@vueuse/core'
 import {useRouter} from 'vue-router'
 
 import {RELATION_KIND} from '@/types/IRelationKind'
@@ -94,6 +94,7 @@ import QuickAddPreview from '@/components/tasks/partials/QuickAddPreview.vue'
 import {parseSubtasksViaIndention, type TaskWithParent} from '@/helpers/parseSubtasksViaIndention'
 import {getLabelsFromPrefix} from '@/modules/quickAddMagic'
 import {useQuickAddPrefixes} from '@/composables/useQuickAddPrefixes'
+import {useSettledFocusWithin} from '@/composables/useSettledFocusWithin'
 import {runWrites} from '@/helpers/runWrites'
 import {error} from '@/message'
 
@@ -135,9 +136,7 @@ const router = useRouter()
 
 const taskAdd = ref<HTMLElement | null>(null)
 const taskAddHovered = useElementHover(taskAdd)
-// Not useFocusWithin: it misses the autofocus that happens while mounting.
-const activeElement = useActiveElement()
-const focused = computed(() => Boolean(activeElement.value && taskAdd.value?.contains(activeElement.value)))
+const focused = useSettledFocusWithin(taskAdd)
 
 const assist = ref<InstanceType<typeof QuickAddAssist> | null>(null)
 const caret = ref<number | null>(null)

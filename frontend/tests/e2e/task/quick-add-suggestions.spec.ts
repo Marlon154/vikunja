@@ -91,6 +91,22 @@ test.describe('Quick add suggestions', () => {
 		await expect(input).toHaveValue('Call back *urg')
 	})
 
+	test('Leaves Enter to create the task once a token is typed out', async ({authenticatedPage: page}) => {
+		await createProjects()
+		await LabelFactory.create(1, {title: 'Urgent', hex_color: 'e8445a'})
+		await page.goto('/projects/1/1')
+
+		const input = page.locator('.task-add textarea')
+		await input.pressSequentially('Call back *urgent')
+		await expect(options(page).first()).toContainText('Urgent')
+
+		await input.press('Enter')
+		await expect(input).toHaveValue('')
+		const task = page.locator('.tasks .task').filter({hasText: 'Call back'})
+		await expect(task).toBeVisible({timeout: 10000})
+		await expect(task).toContainText('Urgent')
+	})
+
 	test('Completes dates with Tab and leaves Enter to create the task', async ({authenticatedPage: page}) => {
 		await createProjects()
 		await page.goto('/projects/1/1')
@@ -104,6 +120,10 @@ test.describe('Quick add suggestions', () => {
 		await expect(input).toHaveValue('Plan review tomorrow ')
 		await expect(input).toBeFocused()
 		await expect(page.locator('.quick-add-preview')).toContainText('Due')
+
+		await input.press('Enter')
+		await expect(input).toHaveValue('')
+		await expect(page.locator('.tasks .task').filter({hasText: 'Plan review'})).toBeVisible({timeout: 10000})
 	})
 
 	test('Suggests assignees in quick actions and keeps the bar open on Escape', async ({authenticatedPage: page, currentUser}) => {

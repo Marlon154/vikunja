@@ -335,6 +335,14 @@ export function useQuickAddSuggestions(options: QuickAddSuggestionsOptions) {
 		return true
 	}
 
+	/** Whether the token already reads as the item would put it; quick add matches names in any case. */
+	function isAlreadyTyped(index = selectedIndex.value) {
+		const item = items.value[index]
+		if (!token.value || !item) return false
+		const typed = text.value.slice(token.value.from, token.value.to)
+		return formatTokenValue(token.value, item.value).toLowerCase() === typed.toLowerCase()
+	}
+
 	function move(step: number) {
 		const count = items.value.length
 		for (let i = 1; i <= count; i++) {
@@ -376,7 +384,8 @@ export function useQuickAddSuggestions(options: QuickAddSuggestionsOptions) {
 				}
 				break
 			case 'Enter':
-				handled = plain && !isPassive.value && select()
+				// A finished token leaves Enter to the field, which creates the task.
+				handled = plain && !isPassive.value && !isAlreadyTyped() && select()
 				break
 			case 'Tab':
 				handled = plain && select()
