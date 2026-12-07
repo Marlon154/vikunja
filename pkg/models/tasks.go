@@ -1979,6 +1979,27 @@ func addRepeatIntervalToTime(now, t time.Time, duration time.Duration) time.Time
 	return t.Add(time.Duration(intervals) * duration)
 }
 
+// repeatReferenceDate is the date a repeating task's series follows: the due date,
+// else the start date, else the end date, else the earliest reminder.
+func repeatReferenceDate(t *Task) time.Time {
+	switch {
+	case !t.DueDate.IsZero():
+		return t.DueDate
+	case !t.StartDate.IsZero():
+		return t.StartDate
+	case !t.EndDate.IsZero():
+		return t.EndDate
+	}
+
+	var earliest time.Time
+	for _, r := range t.Reminders {
+		if !r.Reminder.IsZero() && (earliest.IsZero() || r.Reminder.Before(earliest)) {
+			earliest = r.Reminder
+		}
+	}
+	return earliest
+}
+
 func setTaskDatesDefault(oldTask, newTask *Task) {
 	if oldTask.RepeatAfter == 0 {
 		return
@@ -1989,27 +2010,34 @@ func setTaskDatesDefault(oldTask, newTask *Task) {
 
 	repeatDuration := time.Duration(oldTask.RepeatAfter) * time.Second
 
+	// Only the reference date is caught up past now; every other date moves by the same
+	// amount. Catching each date up on its own could move the start date or a reminder
+	// one interval further than the due date when the task was completed late.
+	ref := repeatReferenceDate(oldTask)
+	newRef := addRepeatIntervalToTime(now, ref, repeatDuration)
+	shift := func(t time.Time) time.Time {
+		if t.IsZero() {
+			return t
+		}
+		return shiftTime(t, ref, newRef)
+	}
+
 	// assuming we'll merge the new task over the old task
 	if !oldTask.DueDate.IsZero() {
-		newTask.DueDate = addRepeatIntervalToTime(now, oldTask.DueDate, repeatDuration)
+		newTask.DueDate = shift(oldTask.DueDate)
 	}
 
 	newTask.Reminders = oldTask.Reminders
-	// When repeating from the current date, all reminders should keep their difference to each other.
-	// To make this easier, we sort them first because we can then rely on the fact the first is the smallest
-	if len(oldTask.Reminders) > 0 {
-		for in, r := range oldTask.Reminders {
-			newTask.Reminders[in].Reminder = addRepeatIntervalToTime(now, r.Reminder, repeatDuration)
-		}
+	for in, r := range oldTask.Reminders {
+		newTask.Reminders[in].Reminder = shift(r.Reminder)
 	}
 
-	// If a task has a start and end date, the end date should keep the difference to the start date when setting them as new
 	if !oldTask.StartDate.IsZero() {
-		newTask.StartDate = addRepeatIntervalToTime(now, oldTask.StartDate, repeatDuration)
+		newTask.StartDate = shift(oldTask.StartDate)
 	}
 
 	if !oldTask.EndDate.IsZero() {
-		newTask.EndDate = addRepeatIntervalToTime(now, oldTask.EndDate, repeatDuration)
+		newTask.EndDate = shift(oldTask.EndDate)
 	}
 
 	newTask.Done = false
