@@ -145,7 +145,7 @@ func (c *converter) convertTask(in *task) (*models.TaskWithComments, error) {
 		Title: in.Title, Priority: priorities[in.Priority], StartDate: in.StartDate, DueDate: in.DueDate,
 		Created: in.CreatedAt, Position: float64(in.Position) * 65536, RelatedTasks: models.RelatedTaskMap{},
 	}}
-	t.RepeatMode, t.RepeatAfter = repeat(in.Recurrence)
+	t.RepeatUnit, t.RepeatInterval = repeat(in.Recurrence)
 	seen := map[[2]string]bool{}
 	for _, l := range in.Labels {
 		key := [2]string{l.Name, strings.ToLower(utils.NormalizeHex(l.Color))}
@@ -190,21 +190,24 @@ func metadata(t *task) string {
 	return md.String()
 }
 
-func repeat(r recurrence) (models.TaskRepeatMode, int64) {
-	if r.Interval >= 1 && r.Interval <= 99 {
-		const day = 86400
-		switch r.Frequency {
-		case "daily":
-			return models.TaskRepeatModeDefault, int64(r.Interval) * day
-		case "weekly":
-			if len(r.Weekdays) == 0 {
-				return models.TaskRepeatModeDefault, int64(r.Interval) * 7 * day
-			}
-		case "monthly":
-			if r.Interval == 1 {
-				return models.TaskRepeatModeMonth, 0
-			}
-		}
+func repeat(r recurrence) (models.RepeatUnit, int64) {
+	if r.Interval < 1 || r.Interval > 99 {
+		return models.RepeatUnitNone, 0
 	}
-	return models.TaskRepeatModeDefault, 0
+	interval := int64(r.Interval)
+	switch r.Frequency {
+	case "daily":
+		return models.RepeatUnitDay, interval
+	case "weekly":
+		// Which number Kaneo gives which weekday is not documented, so weekly
+		// repeats on chosen days are left out rather than guessed.
+		if len(r.Weekdays) == 0 {
+			return models.RepeatUnitWeek, interval
+		}
+	case "monthly":
+		return models.RepeatUnitMonth, interval
+	case "yearly":
+		return models.RepeatUnitYear, interval
+	}
+	return models.RepeatUnitNone, 0
 }

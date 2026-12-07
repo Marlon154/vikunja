@@ -60,12 +60,20 @@ func TestKaneoConvert(t *testing.T) {
 	require.Equal(t, pt.ID, tasks["Done task"].RelatedTasks[models.RelationKindBlocking][0].ID)
 	require.Len(t, pt.RelatedTasks[models.RelationKindRelated], 2)
 	require.Equal(t, archived.Tasks[0].ID, pt.RelatedTasks[models.RelationKindRelated][1].ID)
-	require.EqualValues(t, 3*86400, tasks["daily 3"].RepeatAfter)
-	require.EqualValues(t, 14*86400, tasks["weekly 2"].RepeatAfter)
-	require.Equal(t, models.TaskRepeatModeMonth, tasks["monthly 1"].RepeatMode)
-	for _, name := range []string{"weekly 1", "monthly 2", "yearly 1"} {
-		require.Zero(t, tasks[name].RepeatAfter)
-		require.Zero(t, tasks[name].RepeatMode)
+	for name, want := range map[string]struct {
+		unit     models.RepeatUnit
+		interval int64
+	}{
+		"daily 3":   {models.RepeatUnitDay, 3},
+		"weekly 2":  {models.RepeatUnitWeek, 2},
+		"monthly 1": {models.RepeatUnitMonth, 1},
+		"monthly 2": {models.RepeatUnitMonth, 2},
+		"yearly 1":  {models.RepeatUnitYear, 1},
+		// Weekly on chosen days is not imported.
+		"weekly 1": {models.RepeatUnitNone, 0},
+	} {
+		require.Equal(t, want.unit, tasks[name].RepeatUnit, name)
+		require.Equal(t, want.interval, tasks[name].RepeatInterval, name)
 	}
 }
 

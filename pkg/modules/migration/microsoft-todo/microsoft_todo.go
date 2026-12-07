@@ -281,29 +281,43 @@ func getMicrosoftTodoData(token string) (microsoftTodoData []*project, err error
 	return
 }
 
-// convertRecurrencePattern maps a Graph API recurrence pattern onto Vikunja's repeat settings.
-// Weekday selections and "relative" patterns (e.g. the second Tuesday) have no exact
-// equivalent; they keep their cadence on the task's due date.
-func convertRecurrencePattern(p *pattern) (models.TaskRepeatMode, int64) {
-	const day = 60 * 60 * 24
+var graphWeekdays = map[string]time.Weekday{
+	"sunday":    time.Sunday,
+	"monday":    time.Monday,
+	"tuesday":   time.Tuesday,
+	"wednesday": time.Wednesday,
+	"thursday":  time.Thursday,
+	"friday":    time.Friday,
+	"saturday":  time.Saturday,
+}
 
-	interval := max(p.Interval, 1)
+// convertRecurrencePattern maps a Graph API recurrence pattern onto Vikunja's
+// calendar repeat: its unit, interval and, for weekly patterns on chosen days,
+// the weekday mask. "Relative" patterns (e.g. the second Tuesday) have no exact
+// equivalent; they keep their cadence on the task's due date.
+func convertRecurrencePattern(p *pattern) (unit models.RepeatUnit, interval int64, weekdays int) {
+	interval = max(p.Interval, 1)
 	switch p.Type {
 	case "daily":
-		return models.TaskRepeatModeDefault, interval * day
+		return models.RepeatUnitDay, interval, 0
 	case "weekly":
-		return models.TaskRepeatModeDefault, interval * day * 7
-	case "absoluteMonthly", "relativeMonthly":
-		if interval == 1 {
-			return models.TaskRepeatModeMonth, 0
+		for _, name := range p.DaysOfWeek {
+			if day, ok := graphWeekdays[strings.ToLower(name)]; ok {
+				weekdays |= 1 << day
+			}
 		}
-		return models.TaskRepeatModeDefault, interval * day * 30
+		if weekdays == 0 {
+			return models.RepeatUnitWeek, interval, 0
+		}
+		return models.RepeatUnitWeekday, interval, weekdays
+	case "absoluteMonthly", "relativeMonthly":
+		return models.RepeatUnitMonth, interval, 0
 	case "absoluteYearly", "relativeYearly":
-		return models.TaskRepeatModeDefault, interval * day * 365
+		return models.RepeatUnitYear, interval, 0
 	}
 
 	log.Debugf("[Microsoft Todo Migration] Unknown recurrence pattern type %q, leaving task non-repeating", p.Type)
-	return models.TaskRepeatModeDefault, 0
+	return models.RepeatUnitNone, 0, 0
 }
 
 func convertMicrosoftTodoData(todoData []*project) (vikunjsStructure []*models.ProjectWithTasksAndBuckets, err error) {
@@ -399,7 +413,7 @@ func convertMicrosoftTodoData(todoData []*project) (vikunjsStructure []*models.P
 			// Repeating
 			if t.Recurrence != nil && t.Recurrence.Pattern != nil {
 				log.Debugf("[Microsoft Todo Migration] Converting recurring pattern for task %s", t.ID)
-				task.RepeatMode, task.RepeatAfter = convertRecurrencePattern(t.Recurrence.Pattern)
+				task.RepeatUnit, task.RepeatInterval, task.RepeatWeekdays = convertRecurrencePattern(t.Recurrence.Pattern)
 			}
 
 			project.Tasks = append(project.Tasks, &models.TaskWithComments{Task: *task})
