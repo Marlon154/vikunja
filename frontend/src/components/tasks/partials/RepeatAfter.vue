@@ -61,25 +61,14 @@
 		</div>
 
 		<template v-if="unit === REPEAT_UNITS.Weekday">
-			<div
-				class="weekday-chips mbe-1"
-				role="group"
+			<WeekdayPicker
+				class="mbe-1"
+				:model-value="selectedDays"
+				:week-start="authStore.settings.week_start ?? 0"
 				:aria-label="$t('task.repeat.weekdays')"
-			>
-				<button
-					v-for="day in orderedDays"
-					:key="day"
-					type="button"
-					class="weekday-chip"
-					:class="{'is-selected': isDaySelected(day)}"
-					:aria-pressed="isDaySelected(day)"
-					:aria-label="weekdayName(day, 'dddd')"
-					:disabled="disabled || undefined"
-					@click="toggleDay(day)"
-				>
-					{{ weekdayName(day, 'dd') }}
-				</button>
-			</div>
+				:disabled="disabled"
+				@update:modelValue="setDays"
+			/>
 			<FancyCheckbox
 				:model-value="weekdays === 0"
 				:disabled="disabled"
@@ -113,6 +102,7 @@ import {computed, ref, watch} from 'vue'
 import {useI18n} from 'vue-i18n'
 
 import FancyCheckbox from '@/components/input/FancyCheckbox.vue'
+import WeekdayPicker from '@/components/input/WeekdayPicker.vue'
 import {error} from '@/message'
 import {useAuthStore} from '@/stores/auth'
 
@@ -130,8 +120,6 @@ import {
 	taskRepeat,
 	type RepeatUnit,
 } from '@/helpers/repeat'
-import {weekdayName} from '@/helpers/repeatSummary'
-import {weekdayOrder} from '@/helpers/time/calendarGrid'
 import {formatDateLong} from '@/helpers/time/formatDate'
 
 const props = withDefaults(defineProps<{
@@ -204,12 +192,7 @@ const unitOptions = computed<EditableUnit[]>(() => {
 })
 
 const workDays = computed(() => (authStore.settings.work_days ?? 0) & WEEKDAY_MASK_ALL || DEFAULT_WORK_DAYS)
-const orderedDays = computed(() => weekdayOrder(authStore.settings.week_start ?? 0))
 const selectedDays = computed(() => weekdays.value || workDays.value)
-
-function isDaySelected(day: number) {
-	return (selectedDays.value & (1 << day)) !== 0
-}
 
 function isActivePreset(preset: Preset) {
 	return repeating.value
@@ -225,11 +208,8 @@ function applyPreset(preset: Preset) {
 	update()
 }
 
-function toggleDay(day: number) {
-	const mask = selectedDays.value ^ (1 << day)
-	// A weekday repeat needs at least one day.
-	if (mask === 0) return
-	weekdays.value = mask
+function setDays(days: number) {
+	weekdays.value = days
 	update()
 }
 
@@ -296,39 +276,6 @@ const nextPreview = computed(() => {
 		background-color: var(--primary);
 		border-color: var(--primary);
 		color: var(--white);
-	}
-}
-
-.weekday-chips {
-	display: flex;
-	flex-wrap: wrap;
-	gap: .25rem;
-}
-
-.weekday-chip {
-	min-inline-size: 2.25rem;
-	padding: .25rem .5rem;
-	border: 1px solid var(--grey-300);
-	border-radius: 999px;
-	background: transparent;
-	color: var(--text);
-	font-size: .8rem;
-	cursor: pointer;
-
-	&.is-selected {
-		background-color: var(--primary);
-		border-color: var(--primary);
-		color: var(--white);
-	}
-
-	&:disabled {
-		cursor: default;
-		opacity: .6;
-	}
-
-	&:focus-visible {
-		outline: 2px solid var(--primary);
-		outline-offset: 2px;
 	}
 }
 

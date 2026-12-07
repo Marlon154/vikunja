@@ -101,6 +101,15 @@
 						<li>Every week</li>
 						<li>Every 2 weeks</li>
 						<li>Every month</li>
+						<li>Every year</li>
+					</ul>
+					<p>{{ $t('task.quickAddMagic.repeatsWeekdays') }}</p>
+					<ul>
+						<!-- Not localized because these only work in english -->
+						<li>Every workday</li>
+						<li>Every monday</li>
+						<li>Every mon, wed and fri</li>
+						<li>Every 2 weeks on friday</li>
 					</ul>
 				</Card>
 			</Modal>

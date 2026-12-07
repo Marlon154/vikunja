@@ -409,3 +409,13 @@ export function repeatToLegacy(unit: RepeatUnit, interval: number, weekdays: num
 			return {repeat_after: n * (FIXED_UNIT_MS[unit] ?? 0) / SECOND, repeat_mode: mode}
 	}
 }
+
+// The first day on or after date, in local time, that is one of days (bit 0 is Sunday); same time of day.
+export function firstWeekdayOnOrAfter(date: Date, days: number): Date {
+	const result = new Date(date)
+	if ((days & WEEKDAY_MASK_ALL) === 0) return result
+	while ((days & (1 << result.getDay())) === 0) {
+		result.setDate(result.getDate() + 1)
+	}
+	return result
+}

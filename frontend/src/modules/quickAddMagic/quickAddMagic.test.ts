@@ -9,7 +9,7 @@ import {parseDate} from './dateParser'
 import {calculateDayInterval} from '@/helpers/time/calculateDayInterval'
 import {PRIORITIES} from '@/constants/priorities'
 import {MILLISECONDS_A_DAY} from '@/constants/date'
-import type {IRepeatAfter} from '@/types/IRepeatAfter'
+import type {ParsedRepeat} from './types'
 import {setActivePinia, createPinia} from 'pinia'
 import {useAuthStore} from '@/stores/auth'
 
@@ -1095,58 +1095,58 @@ describe('Parse Task Text', () => {
 
 	describe('Recurring Dates', () => {
 		const cases = {
-			'every 1 hour': {type: 'hours', amount: 1},
-			'every hour': {type: 'hours', amount: 1},
-			'every 5 hours': {type: 'hours', amount: 5},
-			'every 12 hours': {type: 'hours', amount: 12},
-			'every day': {type: 'days', amount: 1},
-			'every 1 day': {type: 'days', amount: 1},
-			'every 2 days': {type: 'days', amount: 2},
-			'every week': {type: 'weeks', amount: 1},
-			'every 1 week': {type: 'weeks', amount: 1},
-			'every 3 weeks': {type: 'weeks', amount: 3},
-			'every month': {type: 'months', amount: 1},
-			'every 1 month': {type: 'months', amount: 1},
-			'every 2 months': {type: 'months', amount: 2},
-			'every year': {type: 'years', amount: 1},
-			'every 1 year': {type: 'years', amount: 1},
-			'every 4 years': {type: 'years', amount: 4},
-			'every one hour': {type: 'hours', amount: 1}, // maybe unnesecary but better to include it for completeness sake
-			'every two hours': {type: 'hours', amount: 2},
-			'every three hours': {type: 'hours', amount: 3},
-			'every four hours': {type: 'hours', amount: 4},
-			'every five hours': {type: 'hours', amount: 5},
-			'every six hours': {type: 'hours', amount: 6},
-			'every seven hours': {type: 'hours', amount: 7},
-			'every eight hours': {type: 'hours', amount: 8},
-			'every nine hours': {type: 'hours', amount: 9},
-			'every ten hours': {type: 'hours', amount: 10},
-			'annually': {type: 'years', amount: 1},
-			'biannually': {type: 'months', amount: 6},
-			'semiannually': {type: 'months', amount: 6},
-			'biennially': {type: 'years', amount: 2},
-			'daily': {type: 'days', amount: 1},
-			'hourly': {type: 'hours', amount: 1},
-			'monthly': {type: 'months', amount: 1},
-			'weekly': {type: 'weeks', amount: 1},
-			'yearly': {type: 'years', amount: 1},
-		} as Record<string, IRepeatAfter>
+			'every 1 hour': {unit: 'hour', interval: 1},
+			'every hour': {unit: 'hour', interval: 1},
+			'every 5 hours': {unit: 'hour', interval: 5},
+			'every 12 hours': {unit: 'hour', interval: 12},
+			'every day': {unit: 'day', interval: 1},
+			'every 1 day': {unit: 'day', interval: 1},
+			'every 2 days': {unit: 'day', interval: 2},
+			'every week': {unit: 'week', interval: 1},
+			'every 1 week': {unit: 'week', interval: 1},
+			'every 3 weeks': {unit: 'week', interval: 3},
+			'every month': {unit: 'month', interval: 1},
+			'every 1 month': {unit: 'month', interval: 1},
+			'every 2 months': {unit: 'month', interval: 2},
+			'every year': {unit: 'year', interval: 1},
+			'every 1 year': {unit: 'year', interval: 1},
+			'every 4 years': {unit: 'year', interval: 4},
+			'every one hour': {unit: 'hour', interval: 1}, // maybe unnesecary but better to include it for completeness sake
+			'every two hours': {unit: 'hour', interval: 2},
+			'every three hours': {unit: 'hour', interval: 3},
+			'every four hours': {unit: 'hour', interval: 4},
+			'every five hours': {unit: 'hour', interval: 5},
+			'every six hours': {unit: 'hour', interval: 6},
+			'every seven hours': {unit: 'hour', interval: 7},
+			'every eight hours': {unit: 'hour', interval: 8},
+			'every nine hours': {unit: 'hour', interval: 9},
+			'every ten hours': {unit: 'hour', interval: 10},
+			'annually': {unit: 'year', interval: 1},
+			'biannually': {unit: 'month', interval: 6},
+			'semiannually': {unit: 'month', interval: 6},
+			'biennially': {unit: 'year', interval: 2},
+			'daily': {unit: 'day', interval: 1},
+			'hourly': {unit: 'hour', interval: 1},
+			'monthly': {unit: 'month', interval: 1},
+			'weekly': {unit: 'week', interval: 1},
+			'yearly': {unit: 'year', interval: 1},
+		} as Record<string, Omit<ParsedRepeat, 'weekdays'>>
 
 		for (const c of Object.keys(cases)) {
-			it(`should parse ${c} as recurring date every ${cases[c].amount} ${cases[c].type}`, () => {
+			it(`should parse ${c} as recurring date every ${cases[c].interval} ${cases[c].unit}`, () => {
 				const result = parseTaskText(`Lorem Ipsum ${c}`)
 
 				expect(result.text).toBe('Lorem Ipsum')
-				expect(result?.repeats?.type).toBe(cases[c].type)
-				expect(result?.repeats?.amount).toBe(cases[c].amount)
+				expect(result?.repeats?.unit).toBe(cases[c].unit)
+				expect(result?.repeats?.interval).toBe(cases[c].interval)
 			})
 		 	
-			it(`should parse ${c} as recurring date every ${cases[c].amount} ${cases[c].type} at 11:42`, () => {
+			it(`should parse ${c} as recurring date every ${cases[c].interval} ${cases[c].unit} at 11:42`, () => {
 				const result = parseTaskText(`Lorem Ipsum ${c} at 11:42`)
 
 				expect(result.text).toBe('Lorem Ipsum')
-				expect(result?.repeats?.type).toBe(cases[c].type)
-				expect(result?.repeats?.amount).toBe(cases[c].amount)
+				expect(result?.repeats?.unit).toBe(cases[c].unit)
+				expect(result?.repeats?.interval).toBe(cases[c].interval)
 				const now = new Date()
 				expect(`${result?.date?.getFullYear()}-${result?.date?.getMonth()}-${result?.date?.getDate()}`).toBe(`${now.getFullYear()}-${now.getMonth()}-${now.getDate()}`)
 				expect(`${result?.date?.getHours()}:${result?.date?.getMinutes()}`).toBe('11:42')
@@ -1154,21 +1154,21 @@ describe('Parse Task Text', () => {
 		}
 
 		const capitalizedCases = {
-			'Weekly': {type: 'weeks', amount: 1},
-			'Daily': {type: 'days', amount: 1},
-			'Every Day': {type: 'days', amount: 1},
-			'every Month': {type: 'months', amount: 1},
-			'Every Two Weeks': {type: 'weeks', amount: 2},
-			'EVERY 3 YEARS': {type: 'years', amount: 3},
-		} as Record<string, IRepeatAfter>
+			'Weekly': {unit: 'week', interval: 1},
+			'Daily': {unit: 'day', interval: 1},
+			'Every Day': {unit: 'day', interval: 1},
+			'every Month': {unit: 'month', interval: 1},
+			'Every Two Weeks': {unit: 'week', interval: 2},
+			'EVERY 3 YEARS': {unit: 'year', interval: 3},
+		} as Record<string, Omit<ParsedRepeat, 'weekdays'>>
 
 		for (const c of Object.keys(capitalizedCases)) {
-			it(`should parse ${c} regardless of case as every ${capitalizedCases[c].amount} ${capitalizedCases[c].type}`, () => {
+			it(`should parse ${c} regardless of case as every ${capitalizedCases[c].interval} ${capitalizedCases[c].unit}`, () => {
 				const result = parseTaskText(`Lorem Ipsum ${c}`)
 
 				expect(result.text).toBe('Lorem Ipsum')
-				expect(result?.repeats?.type).toBe(capitalizedCases[c].type)
-				expect(result?.repeats?.amount).toBe(capitalizedCases[c].amount)
+				expect(result?.repeats?.unit).toBe(capitalizedCases[c].unit)
+				expect(result?.repeats?.interval).toBe(capitalizedCases[c].interval)
 			})
 		}
 
@@ -1197,16 +1197,76 @@ describe('Parse Task Text', () => {
 			const result = parseTaskText('Update weekly-report weekly')
 
 			expect(result.text).toBe('Update weekly-report')
-			expect(result?.repeats?.type).toBe('weeks')
-			expect(result?.repeats?.amount).toBe(1)
+			expect(result?.repeats?.unit).toBe('week')
+			expect(result?.repeats?.interval).toBe(1)
 		})
 
 		it('should remove the matched "every" period, not an earlier one inside a word', () => {
 			const result = parseTaskText('Check every day-planner every day')
 
 			expect(result.text).toBe('Check every day-planner')
-			expect(result?.repeats?.type).toBe('days')
-			expect(result?.repeats?.amount).toBe(1)
+			expect(result?.repeats?.unit).toBe('day')
+			expect(result?.repeats?.interval).toBe(1)
+		})
+
+		describe('on chosen weekdays', () => {
+			const MON = 1 << 1, TUE = 1 << 2, WED = 1 << 3, THU = 1 << 4, FRI = 1 << 5, SAT = 1 << 6, SUN = 1 << 0
+			const weekdayCases: Record<string, Omit<ParsedRepeat, 'unit'>> = {
+				'every workday': {interval: 1, weekdays: 0},
+				'every weekday': {interval: 1, weekdays: 0},
+				'every work day': {interval: 1, weekdays: 0},
+				'every business day': {interval: 1, weekdays: 0},
+				'each workday': {interval: 1, weekdays: 0},
+				'on workdays': {interval: 1, weekdays: 0},
+				'on weekdays': {interval: 1, weekdays: 0},
+				'Every Workday': {interval: 1, weekdays: 0},
+				'every monday': {interval: 1, weekdays: MON},
+				'every Sunday': {interval: 1, weekdays: SUN},
+				'every mon and thu': {interval: 1, weekdays: MON | THU},
+				'every mon, wed and fri': {interval: 1, weekdays: MON | WED | FRI},
+				'every mon, wed, and fri': {interval: 1, weekdays: MON | WED | FRI},
+				'every tuesday & saturday': {interval: 1, weekdays: TUE | SAT},
+				'every tues and thurs': {interval: 1, weekdays: TUE | THU},
+				'every 2 weeks on friday': {interval: 2, weekdays: FRI},
+				'every two weeks on tue and thu': {interval: 2, weekdays: TUE | THU},
+				'every week on mon': {interval: 1, weekdays: MON},
+				'weekly on workdays': {interval: 1, weekdays: 0},
+			}
+
+			for (const [text, expected] of Object.entries(weekdayCases)) {
+				it(`should parse ${text}`, () => {
+					const result = parseTaskText(`Lorem Ipsum ${text}`)
+
+					expect(result.text).toBe('Lorem Ipsum')
+					expect(result.repeats).toEqual({unit: 'weekday', ...expected})
+					expect(result.date).toBeNull()
+				})
+			}
+
+			it('should leave the time to the date parser', () => {
+				const result = parseTaskText('Standup every mon and thu at 11:42')
+
+				expect(result.text).toBe('Standup')
+				expect(result.repeats).toEqual({unit: 'weekday', interval: 1, weekdays: MON | THU})
+				expect(`${result.date?.getHours()}:${result.date?.getMinutes()}`).toBe('11:42')
+			})
+
+			it('should read "every month" as a month, not as monday', () => {
+				expect(parseTaskText('Lorem Ipsum every month').repeats).toEqual({unit: 'month', interval: 1, weekdays: 0})
+			})
+
+			it('should keep a single weekday without "every" a one-off date', () => {
+				const result = parseTaskText('Call mom on monday')
+
+				expect(result.repeats).toBeNull()
+				expect(result.date?.getDay()).toBe(1)
+			})
+
+			it('should ignore day names inside words', () => {
+				const result = parseTaskText('Lorem Ipsum every mondays')
+
+				expect(result.repeats).toBeNull()
+			})
 		})
 	})
 })

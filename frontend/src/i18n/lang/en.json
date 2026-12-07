@@ -166,6 +166,8 @@
         "weekStartThursday": "Thursday",
         "weekStartFriday": "Friday",
         "weekStartSaturday": "Saturday",
+        "workWeek": "Work week",
+        "workWeekHelp": "Tasks that repeat every workday fall on these days.",
         "language": "Language",
         "defaultProject": "Default project",
         "defaultView": "Default view",
@@ -1464,7 +1466,8 @@
       "dateNth": "will use the {day}th of the current month",
       "dateTime": "Combine any of the date formats with \"{time}\" (or {timePM}) to set a time.",
       "repeats": "Repeating tasks",
-      "repeatsDescription": "To set a task as repeating in an interval, simply add '{suffix}' to the task text. The amount needs to be a number and can be omitted to use just the type (see examples)."
+      "repeatsDescription": "To set a task as repeating in an interval, simply add '{suffix}' to the task text. The amount needs to be a number and can be omitted to use just the type (see examples).",
+      "repeatsWeekdays": "To repeat only on certain days, name them, or add 'every workday' to follow the work week from your settings:"
     }
   },
   "team": {

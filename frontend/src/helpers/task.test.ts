@@ -5,8 +5,6 @@ import {
 	createReminderDraft,
 	getTaskIdentifier,
 	getHexColor,
-	parseRepeatAfter,
-	repeatAfterToSeconds,
 	mergeTask,
 	mapTasksDeep,
 	removeTask,
@@ -18,7 +16,6 @@ import {
 import {isRepeatingTask} from './repeat'
 import {parseTaskText, PREFIXES, PrefixMode, type ParsedTaskText} from '@/modules/quickAddMagic'
 import type {Bucket, Task} from '@/client/generated'
-import type {IRepeatAfter} from '@/types/IRepeatAfter'
 import {TASK_REPEAT_MODES} from '@/types/IRepeatMode'
 import {useAuthStore} from '@/stores/auth'
 import {queryClient} from '@/client/queryClient'
@@ -57,17 +54,6 @@ describe('task domain helpers', () => {
 		expect(getHexColor('aabbcc')).toBe('#aabbcc')
 		expect(getHexColor('#aabbcc')).toBe('#aabbcc')
 		expect(getHexColor('#')).toBeUndefined()
-	})
-	it('converts repeat periods at the form boundary', () => {
-		expect(parseRepeatAfter(604800)).toEqual({type: 'weeks', amount: 1})
-		expect(repeatAfterToSeconds({type: 'days', amount: 3})).toBe(259200)
-		expect(repeatAfterToSeconds({type: 'minutes', amount: 30})).toBe(1800)
-		expect(repeatAfterToSeconds({type: 'seconds', amount: 90})).toBe(90)
-		expect(repeatAfterToSeconds({type: 'months', amount: 2})).toBe(60 * 86400)
-		expect(repeatAfterToSeconds({type: 'years', amount: 1})).toBe(365 * 86400)
-		expect(repeatAfterToSeconds(3600)).toBe(3600)
-		expect(repeatAfterToSeconds(undefined)).toBe(0)
-		expect(repeatAfterToSeconds({type: 'days'} as IRepeatAfter)).toBe(0)
 	})
 	it('treats a task as repeating with an interval or the monthly mode, like the backend', () => {
 		expect(isRepeatingTask({repeat_after: 3600, repeat_mode: TASK_REPEAT_MODES.REPEAT_MODE_DEFAULT})).toBe(true)
@@ -178,30 +164,69 @@ describe('task domain helpers', () => {
 			labels: [],
 		})
 	})
-	it('marks monthly repeats with the month repeat mode instead of an interval', () => {
-		const parsed = parseTaskText('Task every month', PrefixMode.Default)
-		const task = buildQuickAddTask(
-			parsed,
-			{title: 'Task every month', project_id: 1},
-			PREFIXES[PrefixMode.Default],
-			[],
-		)
-		expect(task.title).toBe('Task')
-		expect(task.repeat_mode).toBe(TASK_REPEAT_MODES.REPEAT_MODE_MONTH)
-		expect(task.repeat_after).toBe(0)
-	})
 	it.each([
-		['Task yearly', 365 * 86400],
-		['Task every 2 years', 2 * 365 * 86400],
-		['Task biennially', 2 * 365 * 86400],
-		['Task every 2 months', 2 * 30 * 86400],
-		['Task semiannually', 6 * 30 * 86400],
-	])('repeats "%s" with an approximate interval instead of not at all', (text, seconds) => {
+		['Task every month', 'month', 1, 0, TASK_REPEAT_MODES.REPEAT_MODE_MONTH],
+		['Task yearly', 'year', 1, 365 * 86400, TASK_REPEAT_MODES.REPEAT_MODE_DEFAULT],
+		['Task every 2 years', 'year', 2, 2 * 365 * 86400, TASK_REPEAT_MODES.REPEAT_MODE_DEFAULT],
+		['Task biennially', 'year', 2, 2 * 365 * 86400, TASK_REPEAT_MODES.REPEAT_MODE_DEFAULT],
+		['Task every 2 months', 'month', 2, 2 * 30 * 86400, TASK_REPEAT_MODES.REPEAT_MODE_DEFAULT],
+		['Task semiannually', 'month', 6, 6 * 30 * 86400, TASK_REPEAT_MODES.REPEAT_MODE_DEFAULT],
+		['Task every 3 days', 'day', 3, 3 * 86400, TASK_REPEAT_MODES.REPEAT_MODE_DEFAULT],
+	])('repeats "%s" every %s', (text, unit, interval, seconds, mode) => {
 		const parsed = parseTaskText(text, PrefixMode.Default)
 		const task = buildQuickAddTask(parsed, {title: text, project_id: 1}, PREFIXES[PrefixMode.Default], [])
 		expect(task.title).toBe('Task')
-		expect(task.repeat_mode).toBe(TASK_REPEAT_MODES.REPEAT_MODE_DEFAULT)
-		expect(task.repeat_after).toBe(seconds)
+		expect(task).toMatchObject({
+			repeat_unit: unit,
+			repeat_interval: interval,
+			repeat_weekdays: 0,
+			repeat_from_completion: false,
+			// Older servers and clients read these.
+			repeat_after: seconds,
+			repeat_mode: mode,
+		})
+	})
+	it('does not repeat without a repeat phrase', () => {
+		const parsed = parseTaskText('Task tomorrow', PrefixMode.Default)
+		expect(buildQuickAddTask(parsed, {title: 'Task tomorrow', project_id: 1}, PREFIXES[PrefixMode.Default], []))
+			.toMatchObject({repeat_unit: '', repeat_interval: 0, repeat_weekdays: 0, repeat_after: 0, repeat_mode: 0})
+	})
+	describe('repeating on chosen weekdays', () => {
+		afterEach(() => {
+			vi.useRealTimers()
+		})
+		function build(text: string, workDays?: number) {
+			const parsed = parseTaskText(text, PrefixMode.Default)
+			return buildQuickAddTask(parsed, {title: text, project_id: 1}, PREFIXES[PrefixMode.Default], [], undefined, workDays)
+		}
+		it('starts on the next named day', () => {
+			vi.useFakeTimers()
+			// A Wednesday
+			vi.setSystemTime(new Date(2026, 8, 23, 9, 15))
+			const task = build('Team call every mon and fri at 10:00')
+			expect(task.title).toBe('Team call')
+			expect(task).toMatchObject({repeat_unit: 'weekday', repeat_interval: 1, repeat_weekdays: 0b0100010})
+			expect(task.due_date).toBe(new Date(2026, 8, 25, 10, 0).toISOString())
+		})
+		it('starts today when today is one of the days', () => {
+			vi.useFakeTimers()
+			vi.setSystemTime(new Date(2026, 8, 23, 9, 15))
+			expect(build('Water plants every wednesday at 18:00').due_date).toBe(new Date(2026, 8, 23, 18, 0).toISOString())
+		})
+		it('follows the work week for workdays', () => {
+			vi.useFakeTimers()
+			// A Friday; this work week runs Sunday to Thursday.
+			vi.setSystemTime(new Date(2026, 8, 25, 9, 15))
+			const task = build('Check mail every workday at 8:00', 0b0011111)
+			expect(task).toMatchObject({repeat_unit: 'weekday', repeat_interval: 1, repeat_weekdays: 0})
+			expect(task.due_date).toBe(new Date(2026, 8, 27, 8, 0).toISOString())
+		})
+		it('uses Monday to Friday without a work week', () => {
+			vi.useFakeTimers()
+			// A Saturday
+			vi.setSystemTime(new Date(2026, 8, 26, 9, 15))
+			expect(build('Check mail on weekdays at 8:00').due_date).toBe(new Date(2026, 8, 28, 8, 0).toISOString())
+		})
 	})
 	describe('repeating quick add without a date', () => {
 		afterEach(() => {

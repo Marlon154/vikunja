@@ -102,6 +102,23 @@ describe('General user settings', () => {
 		}
 	})
 
+	it('saves the work week', async () => {
+		seedAccount()
+		sdk.patchUserSettingsRead.mockResolvedValue({data: {}, response: {status: 200}})
+		wrapper = await mountComponent()
+		await flushPromises()
+
+		const days = wrapper.findAll('[data-cy=workWeekPicker] button')
+		// The week starts on Sunday; the work week defaults to Monday to Friday.
+		expect(days.map(day => day.attributes('aria-pressed'))).toEqual(['false', 'true', 'true', 'true', 'true', 'true', 'false'])
+		await days[6].trigger('click')
+		await wrapper.find('.sticky-save button').trigger('click')
+		await flushPromises()
+
+		expect(sdk.patchUserSettingsRead).toHaveBeenCalledOnce()
+		expect(sdk.patchUserSettingsRead.mock.calls[0][0].body).toStrictEqual({work_days: 0b1111110})
+	})
+
 	it('marks a non-local user as external', async () => {
 		useAuthStore().setSession({
 			id: 1,

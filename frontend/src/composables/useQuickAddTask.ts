@@ -114,6 +114,7 @@ export function useQuickAddTask() {
 				PREFIXES[mode],
 				matches.filter(user => user !== undefined),
 				defaults,
+				auth.settings.work_days,
 			),
 			parsedLabels: magicOnly ? [] : parsed.labels,
 		}
