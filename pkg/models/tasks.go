@@ -66,13 +66,25 @@ func validateRepeatAfter(repeatAfter int64) error {
 	return nil
 }
 
+// validateRepeat checks the repeat settings. An unknown repeat_mode would count
+// as repeating but never move the task's dates when it is marked done.
+func validateRepeat(t *Task) error {
+	if err := validateRepeatAfter(t.RepeatAfter); err != nil {
+		return err
+	}
+	if t.RepeatMode < TaskRepeatModeDefault || t.RepeatMode > TaskRepeatModeFromCurrentDate {
+		return ErrInvalidTaskRepeatMode{RepeatMode: t.RepeatMode}
+	}
+	return nil
+}
+
 // validateTaskForCreation holds the model-level rules; the `valid:` tags are enforced at the API boundary only, sparing internal callers which just copy data.
 func validateTaskForCreation(t *Task) error {
 	if t.Title == "" {
 		return ErrTaskCannotBeEmpty{}
 	}
 
-	return validateRepeatAfter(t.RepeatAfter)
+	return validateRepeat(t)
 }
 
 const MaxTaskTitleLength = 1000
@@ -1542,7 +1554,7 @@ func (t *Task) updateSingleTaskInViews(s *xorm.Session, a web.Auth, fields []str
 		}
 	}
 
-	if err := validateRepeatAfter(t.RepeatAfter); err != nil {
+	if err := validateRepeat(t); err != nil {
 		return err
 	}
 
