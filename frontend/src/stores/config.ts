@@ -7,6 +7,7 @@ import {info, type VikunjaInfos, type AuthInfo, type LegalLink} from '@/client/g
 import {publicClient} from '@/client/publicClient'
 import {ApiError} from '@/client/problem'
 import {captureClientRequestContext, isClientRequestContextCurrent} from '@/client/requestContext'
+import {isBrowserOffline} from '@/client/offline/network'
 
 import type {IProvider} from '@/types/IProvider'
 import type {ProFeature} from '@/constants/proFeatures'
@@ -109,6 +110,27 @@ function defaultConfig(): ConfigState {
 	}
 }
 
+// The server's last /info answer, so the app can start without a connection.
+const CACHED_INFO_KEY = 'cachedServerInfo'
+
+function readCachedInfo(apiBaseUrl: string): VikunjaInfos | null {
+	try {
+		type CachedInfo = {apiBaseUrl?: string, info?: VikunjaInfos} | null
+		const cached = JSON.parse(localStorage.getItem(CACHED_INFO_KEY) ?? 'null') as CachedInfo
+		return cached?.apiBaseUrl === apiBaseUrl && cached.info ? cached.info : null
+	} catch {
+		return null
+	}
+}
+
+function writeCachedInfo(apiBaseUrl: string, info: VikunjaInfos) {
+	try {
+		localStorage.setItem(CACHED_INFO_KEY, JSON.stringify({apiBaseUrl, info}))
+	} catch {
+		// A full storage only costs the offline start.
+	}
+}
+
 export const useConfigStore = defineStore('config', () => {
 	const state: ConfigState = reactive(defaultConfig())
 
@@ -152,15 +174,21 @@ export const useConfigStore = defineStore('config', () => {
 
 	async function update(): Promise<boolean> {
 		const request = captureClientRequestContext()
+		const baseUrl = canonicalApiBaseUrl(getApiBaseUrl())
 		let config: VikunjaInfos
 		try {
 			const response = await info({
 				client: publicClient,
-				baseUrl: canonicalApiBaseUrl(getApiBaseUrl()),
+				baseUrl,
 			})
 			config = response.data
+			if (typeof config.version !== 'undefined') writeCachedInfo(baseUrl, config)
 		} catch (e) {
-			throw e instanceof Error && !(e instanceof ApiError) ? e : new InvalidApiUrlProvidedError()
+			const cached = isBrowserOffline() && !(e instanceof ApiError) ? readCachedInfo(baseUrl) : null
+			if (cached === null) {
+				throw e instanceof Error && !(e instanceof ApiError) ? e : new InvalidApiUrlProvidedError()
+			}
+			config = cached
 		}
 
 		if (typeof config.version === 'undefined') {

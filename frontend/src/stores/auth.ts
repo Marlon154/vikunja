@@ -49,6 +49,9 @@ import router from '@/router'
 import {navigableUrl, useConfigStore} from '@/stores/config'
 import type {IProvider} from '@/types/IProvider'
 import {queryClient} from '@/client/queryClient'
+import {isBrowserOffline} from '@/client/offline/network'
+import {clearPersistedQueryCache} from '@/client/offline/persistQueryCache'
+import {clearOutbox} from '@/client/offline/outbox'
 
 const ACCOUNT_GONE_ERROR_CODES: readonly number[] = [
 	ERROR_CODE_USER_DOES_NOT_EXIST,
@@ -189,7 +192,10 @@ export const useAuthStore = defineStore('auth', () => {
 
 	function setSession(claims: JwtClaims | null) {
 		const identityChanged = session.value?.id !== claims?.id || session.value?.type !== claims?.type
-		if (identityChanged) queryClient.clear()
+		// Without a session the cache is already empty (logout and a rejected login clear it), except
+		// for the saved cache restored at start, which was checked against this same token's user.
+		const keepsRestoredCache = session.value === null && claims?.type === AUTH_TYPES.USER
+		if (identityChanged && !keepsRestoredCache) queryClient.clear()
 		const usernameChanged = session.value?.username !== claims?.username
 		session.value = claims
 		if (identityChanged) useWebSocket().closeStaleConnection()
@@ -445,6 +451,10 @@ export const useAuthStore = defineStore('auth', () => {
 					// `authLinkShare` to true, causing the router guard to bounce
 					// between /share/:hash/auth and the project view forever.
 					setSession(payload)
+				} else if (payload.type === AUTH_TYPES.USER && isBrowserOffline()) {
+					// Nothing can renew the token offline. Saved data stays readable; reconnecting runs checkAuth again.
+					isAuthenticated = true
+					setSession(payload)
 				} else if (payload.type === AUTH_TYPES.USER && failedRefresh !== jwt) {
 					// JWT expired but this is a user session — attempt a cookie-based
 					// refresh before giving up. This lets users who reopen the app
@@ -504,6 +514,10 @@ export const useAuthStore = defineStore('auth', () => {
 		if (!jwt) {
 			return
 		}
+
+		// Queries pause offline, so the fetch would wait for the connection. Not marked as refreshed:
+		// the first checkAuth after reconnecting fetches it.
+		if (isBrowserOffline() && info.value) return info.value
 
 		try {
 			const newUser = await refreshCurrentUser(session.value?.id ?? 0, session.value?.type ?? AUTH_TYPES.USER)
@@ -606,6 +620,10 @@ export const useAuthStore = defineStore('auth', () => {
 		setAuthenticated(false)
 		setSession(null)
 		window.localStorage.clear() // Clear all settings and history we might have saved in local storage.
+		await Promise.all([
+			clearPersistedQueryCache(),
+			clearOutbox(),
+		])
 
 		sessionStorage.setItem(JUST_LOGGED_OUT_KEY, 'true')
 

@@ -57,7 +57,12 @@
   },
   "offline": {
     "title": "You are offline.",
-    "text": "Please check your network connection and try again."
+    "text": "Please check your network connection and try again.",
+    "banner": "You're offline. Showing saved data.",
+    "pending": "{count} change waiting to sync | {count} changes waiting to sync",
+    "writeUnavailable": "You're offline. This change can only be saved once you're back online.",
+    "extrasUnavailable": "Labels and assignees can't be added offline. Remove them from the title or try again once you're back online.",
+    "syncFailed": "A change you made offline to \"{title}\" couldn't be saved: {reason}"
   },
   "user": {
     "auth": {

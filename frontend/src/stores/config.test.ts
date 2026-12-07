@@ -143,6 +143,50 @@ describe('config store', () => {
 			await expect(store.update()).rejects.toBe(failure)
 		})
 
+		describe('offline start', () => {
+			beforeEach(() => {
+				localStorage.clear()
+				vi.restoreAllMocks()
+			})
+
+			async function cacheAnswerFrom(apiUrl: string) {
+				window.API_URL = apiUrl
+				sdk.info.mockResolvedValueOnce({data: {version: 'v-cached', motd: 'cached'}})
+				await useConfigStore().update()
+				setActivePinia(createPinia())
+			}
+
+			it('uses the last answer from the same server while offline', async () => {
+				await cacheAnswerFrom('https://example.test')
+				vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+				sdk.info.mockRejectedValueOnce(new TypeError('Failed to fetch'))
+				const store = useConfigStore()
+
+				await expect(store.update()).resolves.toBe(true)
+
+				expect(store.version).toBe('v-cached')
+				expect(store.motd).toBe('cached')
+			})
+
+			it('ignores an answer cached from another server', async () => {
+				await cacheAnswerFrom('https://other.test')
+				window.API_URL = 'https://example.test'
+				vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+				const failure = new TypeError('Failed to fetch')
+				sdk.info.mockRejectedValueOnce(failure)
+
+				await expect(useConfigStore().update()).rejects.toBe(failure)
+			})
+
+			it('does not fall back while the browser is online', async () => {
+				await cacheAnswerFrom('https://example.test')
+				const failure = new TypeError('Failed to fetch')
+				sdk.info.mockRejectedValueOnce(failure)
+
+				await expect(useConfigStore().update()).rejects.toBe(failure)
+			})
+		})
+
 		it('blanks legal and provider urls that are not http', async () => {
 			sdk.info.mockResolvedValue({
 				data: {

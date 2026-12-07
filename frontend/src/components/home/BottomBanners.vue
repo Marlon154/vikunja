@@ -3,6 +3,7 @@
 		ref="stack"
 		class="bottom-banners"
 	>
+		<OfflineBanner />
 		<AddToHomeScreen />
 		<UpdateNotification />
 		<DemoMode class="bottom-banners__bar" />
@@ -14,6 +15,7 @@ import {onScopeDispose, useTemplateRef, watch, watchEffect} from 'vue'
 import {useMutationObserver, useResizeObserver, useWindowSize} from '@vueuse/core'
 
 import AddToHomeScreen from '@/components/home/AddToHomeScreen.vue'
+import OfflineBanner from '@/components/home/OfflineBanner.vue'
 import UpdateNotification from '@/components/home/UpdateNotification.vue'
 import DemoMode from '@/components/home/DemoMode.vue'
 import {bottomBannerRects, useBottomBannersOffset} from '@/composables/useBottomBanners'

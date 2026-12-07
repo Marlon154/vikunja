@@ -4,8 +4,9 @@
 		class="offline"
 		style="height: 0;width: 0;"
 	/>
+	<!-- With saved config and login the app starts offline; this is only for a start that failed. -->
 	<div
-		v-if="!online"
+		v-if="!online && baseStore.error !== ''"
 		class="app offline"
 	>
 		<div class="offline-message">

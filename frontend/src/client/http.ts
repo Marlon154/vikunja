@@ -10,6 +10,7 @@ import {normalizeProblemBody} from '@/client/problem'
 import {getToken, getTokenIdentity, refreshToken} from '@/helpers/auth'
 import {getApiBaseUrl} from '@/helpers/apiUrl'
 import {AUTH_TYPES} from '@/constants/auth'
+import {isBrowserOffline, OfflineError} from '@/client/offline/network'
 
 async function getProblemCode(response: Response): Promise<number | null> {
 	try {
@@ -74,6 +75,8 @@ export function configureApiClient(): void {
 	client.interceptors.error.clear()
 
 	client.interceptors.request.use((request, options: ResolvedRequestOptions) => {
+		// Fails with a message instead of a bare "Failed to fetch"; task edits are queued before they get here.
+		if (isBrowserOffline()) throw new OfflineError()
 		const context = captureClientRequestContext()
 		assertClientRequestMatchesContext(request, context, options.baseUrl)
 

@@ -19,6 +19,7 @@ import {runWrites} from '@/helpers/runWrites'
 import {error} from '@/message'
 import {i18n} from '@/i18n'
 import {getQuickAddPrefixes, taskRemindersFromSettings} from '@/helpers/userSettings'
+import {isBrowserOffline} from '@/client/offline/network'
 import {
 	assertClientRequestContext,
 	captureClientRequestContext,
@@ -33,6 +34,13 @@ interface ResolvedLabels {
 export function reportSkippedLabels(skipped: string[]) {
 	if (!skipped.length) return
 	error({message: i18n.global.t('task.label.createFailed', {labels: skipped.join(', ')})})
+}
+
+// Searching users and creating labels need the server; only the task itself can wait for it.
+function assertNoExtrasOffline(labels: readonly string[], assignees: readonly string[]) {
+	if (isBrowserOffline() && (labels.length > 0 || assignees.length > 0)) {
+		throw new Error(i18n.global.t('offline.extrasUnavailable'))
+	}
 }
 
 export function useQuickAddTask() {
@@ -61,6 +69,7 @@ export function useQuickAddTask() {
 	async function ensureLabelsExist(titles: string[], context = captureClientRequestContext()): Promise<ResolvedLabels> {
 		const wanted = [...new Set(titles)]
 		if (!wanted.length) return {labels: [], skipped: []}
+		assertNoExtrasOffline(wanted, [])
 		assertClientRequestContext(context)
 		let labels: Label[] = []
 		try {
@@ -92,6 +101,7 @@ export function useQuickAddTask() {
 		const parsed = parseTaskText(input.title ?? '', prefixes)
 		// A title that is only magic stays a literal title: nothing parsed out of it may move or decorate the task.
 		const magicOnly = !parsed.text
+		if (!magicOnly) assertNoExtrasOffline(parsed.labels, parsed.assignees)
 		const project_id = await findProjectId({
 			project: magicOnly ? null : parsed.project,
 			projectId: input.project_id ?? 0,

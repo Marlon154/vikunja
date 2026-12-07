@@ -33,6 +33,9 @@ export const queryClient = new QueryClient({
 		},
 		mutations: {
 			retry: false,
+			// Paused writes would hang their callers until reconnecting. Offline, task edits are
+			// queued in the outbox and every other write fails at once with OfflineError.
+			networkMode: 'always',
 		},
 	},
 })

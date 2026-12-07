@@ -15,13 +15,11 @@ import {
 	tasksPositionUpdate,
 	taskBucketUpdate,
 	type Task,
-	type TaskWritable,
 	type User,
 	type Label,
 	type TaskRelationWritable,
 	type TasksRelationsDeleteData,
 	type TaskPositionWritable,
-	type JsonPatchOp,
 	type Bucket,
 } from '@/client/generated'
 import {assertClientRequestContext, captureClientRequestContext} from '@/client/requestContext'
@@ -38,57 +36,13 @@ import {
 } from './taskCache'
 import {getCachedProject, projectKeys} from './projects'
 import {invalidateAfterTrashChange} from './trash'
-import {colorFromHex} from '@/helpers/color/colorFromHex'
 import {getDefaultBucketId, moveTaskToBucket} from '@/helpers/task'
 import {translatedError} from '@/message'
+import {isBrowserOffline} from '@/client/offline/network'
+import {queueTaskCreates, queueTaskUpdate} from '@/client/offline/outbox'
+import {taskPatchBody, taskWriteBody} from './taskWrite'
 
-const API_ZERO_DATE = '0001-01-01T00:00:00Z'
-
-const writableFields = [
-	'title',
-	'description',
-	'done',
-	'due_date',
-	'start_date',
-	'end_date',
-	'priority',
-	'hex_color',
-	'percent_done',
-	'repeat_after',
-	'repeat_mode',
-	'repeat_unit',
-	'repeat_interval',
-	'repeat_weekdays',
-	'repeat_from_completion',
-	'repeat_subtasks',
-	'is_favorite',
-	'bucket_id',
-	'project_id',
-	'reminders',
-	'cover_image_attachment_id',
-] as const satisfies readonly (keyof TaskWritable)[]
-
-export function taskWriteBody(task: Task): TaskWritable {
-	const body: TaskWritable = Object.fromEntries(
-		writableFields
-			.filter(field => task[field] !== undefined)
-			.map(field => [field, task[field]]),
-	)
-	if (body.title !== undefined) body.title = body.title.trim()
-	if (body.hex_color !== undefined) body.hex_color = colorFromHex(body.hex_color)
-	for (const field of ['due_date', 'start_date', 'end_date'] as const) {
-		if (body[field] === '') body[field] = API_ZERO_DATE
-	}
-	if (body.reminders) body.reminders = body.reminders.map(reminder => ({
-		...reminder,
-		reminder: reminder.reminder === '' ? API_ZERO_DATE : reminder.reminder,
-	}))
-	return body
-}
-
-function taskPatchBody(task: Task): JsonPatchOp[] {
-	return Object.entries(taskWriteBody(task)).map(([field, value]) => ({op: 'add', path: `/${field}`, value}))
-}
+export {taskWriteBody}
 
 function reconcileDoneBuckets(client: QueryClient, task: TaskResponse) {
 	const handled = new Set<number>()
@@ -153,10 +107,13 @@ function cachedViewBuckets(client: QueryClient, project: number, view: number) {
 
 export function createTaskMutationOptions() {
 	return contextMutationOptions({
-		mutationFn: async (task: Task & Required<Pick<Task, 'project_id'>>) => (await tasksCreate({
-			path: {project: task.project_id},
-			body: taskWriteBody(task),
-		})).data,
+		mutationFn: async (task: Task & Required<Pick<Task, 'project_id'>>, {client}): Promise<Task> => {
+			if (isBrowserOffline()) return queueTaskCreates([task], client)[0]
+			return (await tasksCreate({
+				path: {project: task.project_id},
+				body: taskWriteBody(task),
+			})).data
+		},
 		onSuccess: (task, _input, client) => insertTaskIntoBoards(client, task),
 		onSettled: (_task, client) => invalidateTaskMembership(client, undefined, 'active'),
 	})
@@ -164,13 +121,17 @@ export function createTaskMutationOptions() {
 
 export function updateTaskMutationOptions(optimistic = false) {
 	return contextMutationOptions({
-		mutationFn: async (task: Task & Required<Pick<Task, 'id'>>) => (await patchTasksRead({
-			path: {task: task.id},
-			body: taskPatchBody(task),
-		})).data,
+		mutationFn: async (task: Task & Required<Pick<Task, 'id'>>, {client}): Promise<Task> => {
+			if (isBrowserOffline()) return queueTaskUpdate(task, client)
+			return (await patchTasksRead({
+				path: {task: task.id},
+				body: taskPatchBody(task),
+			})).data
+		},
 		optimistic: optimistic ? {
 			queryKeys: ({id}, client) => taskQueryKeys(client, id),
-			update: (task, client) => replaceTaskEverywhere(client, task),
+			// Offline the queue answers at once, and it diffs the edit against the cache it would overwrite.
+			update: (task, client) => isBrowserOffline() ? undefined : replaceTaskEverywhere(client, task),
 		} : undefined,
 		onSuccess: (task, input, client) => {
 			replaceTaskEverywhere(client, task)
@@ -193,7 +154,11 @@ export function deleteTaskMutationOptions() {
 
 export function bulkCreateTasksMutationOptions() {
 	return contextMutationOptions({
-		mutationFn: async (input: Task[]) => {
+		mutationFn: async (input: Task[], {client}) => {
+			if (isBrowserOffline()) {
+				const queued = queueTaskCreates(input.map(task => ({...task, project_id: task.project_id ?? 0})), client)
+				return {tasks: queued as (Task | null)[], error: null as unknown}
+			}
 			const context = captureClientRequestContext()
 			const tasks: (Task | null)[] = Array(input.length).fill(null)
 			let error: unknown = null

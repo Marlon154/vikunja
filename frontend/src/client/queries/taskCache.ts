@@ -211,3 +211,43 @@ export async function invalidateTaskMembership(
 		...(id === undefined ? [] : [client.invalidateQueries({queryKey: [...taskKeys.details, id], refetchType})]),
 	])
 }
+
+// The detail holds the most fields, so it wins over list and board copies.
+export function findCachedTask(client: QueryClient, id: number): TaskResponse | undefined {
+	const isTask = (task: TaskResponse | undefined): task is TaskResponse => task?.id === id
+	const fromDetail = client.getQueriesData<TaskResponse>({queryKey: taskKeys.details})
+		.map(([, task]) => task)
+		.find(isTask)
+	if (fromDetail) return normalizeTask(fromDetail)
+	const collections = [
+		...client.getQueriesData<TaskResponse[]>({queryKey: taskKeys.allLists}).map(([, tasks]) => tasks ?? []),
+		...client.getQueriesData<PaginatedTaskResponse>({queryKey: taskKeys.lists}).map(([, list]) => list?.items ?? []),
+		...client.getQueriesData<BoardData>({queryKey: kanbanKeys.all})
+			.flatMap(([, board]) => board?.buckets.map(bucket => bucket.tasks) ?? []),
+	]
+	const found = collections.flat().find(task => task.id === id)
+	return found ? normalizeTask(found) : undefined
+}
+
+// For a task created offline: no refetch can show it, so it goes on top of its project's cached
+// lists, where the server puts new tasks too. Filters are not applied; the next refetch settles it.
+export function insertTaskIntoProjectLists(client: QueryClient, created: Task) {
+	const task = normalizeTask(created)
+	for (const [key, tasks] of client.getQueriesData<TaskResponse[]>({queryKey: taskKeys.allLists})) {
+		if (!tasks || taskKeys.projectOf(key) !== task.project_id || containsTask(tasks, task.id)) continue
+		client.setQueryData(key, [task, ...tasks])
+	}
+	const scopeOf = (key: QueryKey) => hashKey(key.slice(0, -1))
+	const grownScopes = new Set<string>()
+	for (const [key, list] of client.getQueriesData<PaginatedTaskResponse>({queryKey: taskKeys.lists})) {
+		if (!list || taskKeys.projectOf(key) !== task.project_id || key.at(-1) !== 1) continue
+		if (containsTask(list.items, task.id)) continue
+		client.setQueryData(key, {...list, items: [task, ...list.items]})
+		grownScopes.add(scopeOf(key))
+	}
+	for (const [key, list] of client.getQueriesData<PaginatedTaskResponse>({queryKey: taskKeys.lists})) {
+		if (!list || !grownScopes.has(scopeOf(key))) continue
+		const total = list.total + 1
+		client.setQueryData(key, {...list, total, total_pages: totalPagesFor(list, total)})
+	}
+}

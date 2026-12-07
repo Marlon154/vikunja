@@ -85,6 +85,50 @@ describe('link share auth query lifecycle', () => {
 		expect(queryClient.getQueryData(['projects'])).toBeUndefined()
 	})
 
+	it('keeps the cache restored at start when the first user session is set', () => {
+		const store = useAuthStore()
+		queryClient.setQueryData(labelKeys.all, [{id: 1, title: 'saved'}])
+
+		store.setSession({
+			id: 1,
+			type: AUTH_TYPES.USER,
+			exp: 0,
+		})
+
+		expect(queryClient.getQueryData(labelKeys.all)).toEqual([{id: 1, title: 'saved'}])
+	})
+
+	it('clears a cache held without a session when the first session is a link share', () => {
+		const store = useAuthStore()
+		queryClient.setQueryData(labelKeys.all, [{id: 1, title: 'private'}])
+
+		store.setSession({
+			id: 2,
+			type: AUTH_TYPES.LINK_SHARE,
+			exp: 0,
+		})
+
+		expect(queryClient.getQueryData(labelKeys.all)).toBeUndefined()
+	})
+
+	it('clears the cache when another user takes over', () => {
+		const store = useAuthStore()
+		store.setSession({
+			id: 1,
+			type: AUTH_TYPES.USER,
+			exp: 0,
+		})
+		queryClient.setQueryData(labelKeys.all, [{id: 1, title: 'private'}])
+
+		store.setSession({
+			id: 3,
+			type: AUTH_TYPES.USER,
+			exp: 0,
+		})
+
+		expect(queryClient.getQueryData(labelKeys.all)).toBeUndefined()
+	})
+
 	it('keeps the link share label cache during token renewal', async () => {
 		const store = useAuthStore()
 		const linkToken = jwt(AUTH_TYPES.LINK_SHARE, 2)

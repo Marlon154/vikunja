@@ -1,5 +1,5 @@
 import './client/inviteLink'
-import {createApp} from 'vue'
+import {createApp, watch} from 'vue'
 import {VueQueryPlugin} from '@tanstack/vue-query'
 
 import pinia from './pinia'
@@ -9,6 +9,11 @@ import {error, success} from './message'
 import {configureApiClient} from './client/http'
 import {normalizeApiUrl} from './helpers/apiUrl'
 import {queryClient} from './client/queryClient'
+import {persistQueryCache, restoreQueryCache} from './client/offline/persistQueryCache'
+import {currentOfflineOwner, offlineOwner} from './client/offline/owner'
+import {flushOutbox, loadOutbox, onQueuedTaskCreated} from './client/offline/outbox'
+import {startOfflineSync} from './client/offline/sync'
+import {useAuthStore} from './stores/auth'
 
 // Notifications
 import Notifications from '@kyvg/vue3-notification'
@@ -55,10 +60,19 @@ import {handleChunkLoadErrors} from '@/helpers/handleChunkLoadErrors'
 setupKeyboardModality()
 handleChunkLoadErrors()
 
+let authStore: ReturnType<typeof useAuthStore> | undefined
+// Before anything queries: offline, queries must pause instead of failing over the saved data.
+startOfflineSync(queryClient, async () => authStore?.checkAuth())
+
 // We're loading the language before creating the app so that it won't fail to load when the user's 
 // language file is not yet loaded.
 const browserLanguage = getBrowserLanguage()
-setLanguage(browserLanguage).then(() => {
+Promise.all([
+	setLanguage(browserLanguage),
+	// Restored data has to be in place when the first view reads it.
+	restoreQueryCache(queryClient, currentOfflineOwner()),
+	loadOutbox(),
+]).then(() => {
 	const app = createApp(App)
 
 	if (window.SENTRY_ENABLED) {
@@ -118,6 +132,25 @@ setLanguage(browserLanguage).then(() => {
 	app.use(pinia)
 	app.use(router)
 	app.use(i18n)
+
+	const auth = useAuthStore()
+	authStore = auth
+	persistQueryCache(queryClient, () => offlineOwner(auth.session))
+	// Changes left from an earlier visit, or from before logging in again.
+	watch(() => auth.authenticated, authenticated => {
+		if (authenticated) void flushOutbox(queryClient)
+	}, {immediate: true})
+	onQueuedTaskCreated((tempId, task) => {
+		const route = router.currentRoute.value
+		if (route.name === 'task.detail' && Number(route.params.id) === tempId) {
+			void router.replace({
+				name: route.name,
+				params: {...route.params, id: task.id},
+				query: route.query,
+				hash: route.hash,
+			})
+		}
+	})
 
 	app.mount('#app')
 })
