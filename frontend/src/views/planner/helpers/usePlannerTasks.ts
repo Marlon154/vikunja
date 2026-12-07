@@ -12,7 +12,7 @@ import {isoToKebabDate} from '@/helpers/time/isoToKebabDate'
 import {success} from '@/message'
 import {i18n} from '@/i18n'
 import {playPopSound} from '@/helpers/playPop'
-import {isRepeatingTask} from '@/helpers/task'
+import {isRepeatingTask} from '@/helpers/repeat'
 import {isOverdue, overdueAnchor, overdueCutoff} from './overdue'
 
 export interface PlannerRange {

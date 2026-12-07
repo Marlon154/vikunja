@@ -145,6 +145,32 @@
 					:options="weekStartOptions"
 				/>
 			</FormField>
+			<!-- Not a FormField: its label would toggle the first day when clicked. -->
+			<div class="field work-week-field">
+				<span :id="workWeekLabelId">{{ $t('user.settings.general.workWeek') }}</span>
+				<div>
+					<WeekdayPicker
+						v-model="settings.work_days"
+						:week-start="settings.week_start"
+						:aria-labelledby="workWeekLabelId"
+						:aria-describedby="`${workWeekLabelId}-help`"
+						data-cy="workWeekPicker"
+					/>
+					<p
+						:id="`${workWeekLabelId}-help`"
+						class="help"
+					>
+						{{ $t('user.settings.general.workWeekHelp') }}
+					</p>
+				</div>
+			</div>
+			<!-- Stored the other way round, so clients that don't know it keep reopening. -->
+			<FormCheckbox
+				:model-value="!settings.keep_subtasks_on_repeat"
+				:label="$t('user.settings.general.reopenSubtasks')"
+				data-cy="reopenSubtasksCheckbox"
+				@update:modelValue="reopen => settings.keep_subtasks_on_repeat = !reopen"
+			/>
 			<FormField
 				:label="$t('user.settings.general.dateDisplay')"
 				layout="two-col"
@@ -316,7 +342,7 @@ import {
 	diffUserSettings,
 	type UserSettingsEdits,
 } from '@/client/queries/account'
-import {computed, ref, type DeepReadonly, type Ref} from 'vue'
+import {computed, ref, useId, type DeepReadonly, type Ref} from 'vue'
 import {useI18n} from 'vue-i18n'
 import isEqual from 'fast-deep-equal'
 
@@ -329,6 +355,7 @@ import FormField from '@/components/input/FormField.vue'
 import FormInput from '@/components/input/FormInput.vue'
 import FormSelect from '@/components/input/FormSelect.vue'
 import FormCheckbox from '@/components/input/FormCheckbox.vue'
+import WeekdayPicker from '@/components/input/WeekdayPicker.vue'
 
 import {SUPPORTED_LOCALES} from '@/i18n'
 import {useQuery} from '@tanstack/vue-query'
@@ -370,6 +397,8 @@ const isDesktop = isDesktopApp()
 const {t} = useI18n({useScope: 'global'})
 
 const DEFAULT_PROJECT_ID = 0
+
+const workWeekLabelId = useId()
 
 const defaultViewOptions = computed(() =>
 	Object.values(DEFAULT_PROJECT_VIEW_SETTINGS).map(view => ({
@@ -542,6 +571,16 @@ defineExpose({
 </script>
 
 <style lang="scss" scoped>
+.work-week-field {
+	display: flex;
+	align-items: center;
+	gap: .5rem;
+
+	> span {
+		flex: 0 0 50%;
+	}
+}
+
 .timezone-select {
 	min-inline-size: 200px;
 	flex-grow: 1;

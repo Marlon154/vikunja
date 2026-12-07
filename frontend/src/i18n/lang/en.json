@@ -166,6 +166,9 @@
         "weekStartThursday": "Thursday",
         "weekStartFriday": "Friday",
         "weekStartSaturday": "Saturday",
+        "workWeek": "Work week",
+        "workWeekHelp": "Tasks that repeat every workday fall on these days.",
+        "reopenSubtasks": "Reopen subtasks when a task I created repeats",
         "language": "Language",
         "defaultProject": "Default project",
         "defaultView": "Default view",
@@ -1441,23 +1444,42 @@
     },
     "repeat": {
       "everyDay": "Every day",
+      "everyWorkday": "Every workday",
       "everyWeek": "Every week",
-      "every30d": "Every 30 days",
+      "everyMonth": "Every month",
+      "everyYear": "Every year",
+      "presets": "Repeat presets",
+      "every": "Every",
+      "unit": "Repeat unit",
+      "units": {
+        "second": "second | seconds",
+        "minute": "minute | minutes",
+        "hour": "hour | hours",
+        "day": "day | days",
+        "week": "week | weeks",
+        "weekday": "week on these days | weeks on these days",
+        "month": "month | months",
+        "year": "year | years"
+      },
+      "weekdays": "Days of the week",
+      "useWorkWeek": "Use my work week",
+      "useCreatorWorkWeek": "Use the work week of {name}",
+      "next": "Next: {date}",
+      "needsDate": "Set a due date, start date, end date or reminder for the task to repeat on.",
       "summary": {
+        "seconds": "Every second | Every {count} seconds",
         "minutes": "Every minute | Every {count} minutes",
         "hours": "Every hour | Every {count} hours",
         "days": "Every day | Every {count} days",
         "weeks": "Every week | Every {count} weeks",
+        "months": "Every month | Every {count} months",
+        "years": "Every year | Every {count} years",
+        "workdays": "Every workday | Every {count} weeks on workdays",
+        "weekdays": "Every {days} | Every {count} weeks on {days}",
         "fromCurrentDate": "{interval}, from completion date"
       },
-      "mode": "Repeat mode",
-      "monthly": "Monthly",
       "fromCurrentDate": "From completion date",
-      "each": "Each",
-      "specifyAmount": "Specify an amount…",
-      "hours": "Hours",
-      "days": "Days",
-      "weeks": "Weeks",
+      "reopenSubtasks": "Reopen subtasks when this repeats",
       "invalidAmount": "Please enter more than 0."
     },
     "quickAddMagic": {
@@ -1484,7 +1506,8 @@
       "dateNth": "will use the {day}th of the current month",
       "dateTime": "Combine any of the date formats with \"{time}\" (or {timePM}) to set a time.",
       "repeats": "Repeating tasks",
-      "repeatsDescription": "To set a task as repeating in an interval, simply add '{suffix}' to the task text. The amount needs to be a number and can be omitted to use just the type (see examples)."
+      "repeatsDescription": "To set a task as repeating in an interval, simply add '{suffix}' to the task text. The amount needs to be a number and can be omitted to use just the type (see examples).",
+      "repeatsWeekdays": "To repeat only on certain days, name them, or add 'every workday' to follow the work week from your settings:"
     }
   },
   "team": {

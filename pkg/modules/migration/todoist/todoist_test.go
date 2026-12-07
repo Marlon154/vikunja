@@ -855,40 +855,58 @@ func TestIsDownloadableURL(t *testing.T) {
 }
 
 func TestParseTodoistRepeat(t *testing.T) {
+	every := func(unit models.RepeatUnit, interval int64) todoistRepeat {
+		return todoistRepeat{unit: unit, interval: interval}
+	}
+	onDays := func(interval int64, days ...time.Weekday) todoistRepeat {
+		mask := 0
+		for _, d := range days {
+			mask |= 1 << d
+		}
+		return todoistRepeat{unit: models.RepeatUnitWeekday, interval: interval, weekdays: mask}
+	}
+
 	tests := []struct {
 		name string
 		due  *dueDate
-		want int64
+		want todoistRepeat
 	}{
-		{name: "nil due", due: nil, want: 0},
-		{name: "not recurring", due: &dueDate{String: "every day", IsRecurring: false}, want: 0},
+		{name: "nil due", due: nil, want: todoistRepeat{}},
+		{name: "not recurring", due: &dueDate{String: "every day", IsRecurring: false}, want: todoistRepeat{}},
 
-		{name: "every day", due: &dueDate{String: "every day", IsRecurring: true}, want: secondsPerDay},
-		{name: "daily", due: &dueDate{String: "daily", IsRecurring: true}, want: secondsPerDay},
-		{name: "every other day", due: &dueDate{String: "every other day", IsRecurring: true}, want: 2 * secondsPerDay},
-		{name: "every 3 days", due: &dueDate{String: "every 3 days", IsRecurring: true}, want: 3 * secondsPerDay},
+		{name: "every day", due: &dueDate{String: "every day", IsRecurring: true}, want: every(models.RepeatUnitDay, 1)},
+		{name: "daily", due: &dueDate{String: "daily", IsRecurring: true}, want: every(models.RepeatUnitDay, 1)},
+		{name: "every other day", due: &dueDate{String: "every other day", IsRecurring: true}, want: every(models.RepeatUnitDay, 2)},
+		{name: "every 3 days", due: &dueDate{String: "every 3 days", IsRecurring: true}, want: every(models.RepeatUnitDay, 3)},
 
-		{name: "every week", due: &dueDate{String: "every week", IsRecurring: true}, want: secondsPerWeek},
-		{name: "weekly", due: &dueDate{String: "weekly", IsRecurring: true}, want: secondsPerWeek},
-		{name: "every other week", due: &dueDate{String: "every other week", IsRecurring: true}, want: 2 * secondsPerWeek},
-		{name: "every 2 weeks", due: &dueDate{String: "every 2 weeks", IsRecurring: true}, want: 2 * secondsPerWeek},
+		{name: "every week", due: &dueDate{String: "every week", IsRecurring: true}, want: every(models.RepeatUnitWeek, 1)},
+		{name: "weekly", due: &dueDate{String: "weekly", IsRecurring: true}, want: every(models.RepeatUnitWeek, 1)},
+		{name: "every other week", due: &dueDate{String: "every other week", IsRecurring: true}, want: every(models.RepeatUnitWeek, 2)},
+		{name: "every 2 weeks", due: &dueDate{String: "every 2 weeks", IsRecurring: true}, want: every(models.RepeatUnitWeek, 2)},
 
-		{name: "every month", due: &dueDate{String: "every month", IsRecurring: true}, want: secondsPerMonth},
-		{name: "monthly", due: &dueDate{String: "monthly", IsRecurring: true}, want: secondsPerMonth},
-		{name: "every 3 months", due: &dueDate{String: "every 3 months", IsRecurring: true}, want: 3 * secondsPerMonth},
+		{name: "every month", due: &dueDate{String: "every month", IsRecurring: true}, want: every(models.RepeatUnitMonth, 1)},
+		{name: "monthly", due: &dueDate{String: "monthly", IsRecurring: true}, want: every(models.RepeatUnitMonth, 1)},
+		{name: "every 3 months", due: &dueDate{String: "every 3 months", IsRecurring: true}, want: every(models.RepeatUnitMonth, 3)},
+		{name: "day of month", due: &dueDate{String: "every 27th", IsRecurring: true}, want: every(models.RepeatUnitMonth, 1)},
 
-		{name: "every year", due: &dueDate{String: "every year", IsRecurring: true}, want: secondsPerYear},
-		{name: "yearly", due: &dueDate{String: "yearly", IsRecurring: true}, want: secondsPerYear},
-		{name: "annually", due: &dueDate{String: "annually", IsRecurring: true}, want: secondsPerYear},
+		{name: "every year", due: &dueDate{String: "every year", IsRecurring: true}, want: every(models.RepeatUnitYear, 1)},
+		{name: "yearly", due: &dueDate{String: "yearly", IsRecurring: true}, want: every(models.RepeatUnitYear, 1)},
+		{name: "annually", due: &dueDate{String: "annually", IsRecurring: true}, want: every(models.RepeatUnitYear, 1)},
 
-		{name: "case insensitive", due: &dueDate{String: "Every Day", IsRecurring: true}, want: secondsPerDay},
-		{name: "time of day stripped", due: &dueDate{String: "every day at 9am", IsRecurring: true}, want: secondsPerDay},
+		{name: "every weekday", due: &dueDate{String: "every weekday", IsRecurring: true}, want: every(models.RepeatUnitWeekday, 1)},
+		{name: "every workday", due: &dueDate{String: "every workday at 9am", IsRecurring: true}, want: every(models.RepeatUnitWeekday, 1)},
+		{name: "every weekend", due: &dueDate{String: "every weekend", IsRecurring: true}, want: onDays(1, time.Saturday, time.Sunday)},
+		{name: "specific weekday", due: &dueDate{String: "every monday", IsRecurring: true}, want: onDays(1, time.Monday)},
+		{name: "several weekdays", due: &dueDate{String: "every mon, wed and fri", IsRecurring: true}, want: onDays(1, time.Monday, time.Wednesday, time.Friday)},
+		{name: "every other weekday", due: &dueDate{String: "every other tuesday", IsRecurring: true}, want: onDays(2, time.Tuesday)},
 
-		// Tier 1 doesn't understand these, so the task stays non-repeating.
-		{name: "specific weekday", due: &dueDate{String: "every monday", IsRecurring: true}, want: 0},
-		{name: "day of month", due: &dueDate{String: "every 27th", IsRecurring: true}, want: 0},
-		{name: "non-english", due: &dueDate{String: "cada día", IsRecurring: true}, want: 0},
-		{name: "gibberish", due: &dueDate{String: "whenever", IsRecurring: true}, want: 0},
+		{name: "case insensitive", due: &dueDate{String: "Every Day", IsRecurring: true}, want: every(models.RepeatUnitDay, 1)},
+		{name: "time of day stripped", due: &dueDate{String: "every day at 9am", IsRecurring: true}, want: every(models.RepeatUnitDay, 1)},
+
+		// These stay non-repeating.
+		{name: "last weekday of the month", due: &dueDate{String: "every last friday", IsRecurring: true}, want: todoistRepeat{}},
+		{name: "non-english", due: &dueDate{String: "cada día", IsRecurring: true}, want: todoistRepeat{}},
+		{name: "gibberish", due: &dueDate{String: "whenever", IsRecurring: true}, want: todoistRepeat{}},
 	}
 
 	for _, tt := range tests {

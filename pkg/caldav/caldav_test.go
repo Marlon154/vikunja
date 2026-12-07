@@ -25,6 +25,7 @@ import (
 	"code.vikunja.io/api/pkg/config"
 	"code.vikunja.io/api/pkg/user"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestParseTodos(t *testing.T) {
@@ -911,6 +912,112 @@ func TestTodoDatesOverlaps(t *testing.T) {
 			for _, r := range tc.out {
 				assert.False(t, dates.Overlaps(r.start, r.end), "%s - %s must not match", r.start, r.end)
 			}
+		})
+	}
+}
+
+func TestRepeatRule(t *testing.T) {
+	jan31 := time.Date(2027, time.January, 31, 9, 0, 0, 0, time.UTC)
+	feb29 := time.Date(2028, time.February, 29, 9, 0, 0, 0, time.UTC)
+	jan15 := time.Date(2027, time.January, 15, 9, 0, 0, 0, time.UTC)
+	newYork, err := time.LoadLocation("America/New_York")
+	require.NoError(t, err)
+	berlin, err := time.LoadLocation("Europe/Berlin")
+	require.NoError(t, err)
+
+	tests := []struct {
+		name string
+		todo *Todo
+		want string
+	}{
+		{"no repeat", &Todo{}, ""},
+		{"legacy interval", &Todo{RepeatAfter: 2 * 86400}, "FREQ=DAILY;INTERVAL=2"},
+		{"legacy monthly", &Todo{RepeatMode: models.TaskRepeatModeMonth, DueDate: jan15}, "FREQ=MONTHLY;BYMONTHDAY=15"},
+		{"every 3 hours", &Todo{RepeatUnit: models.RepeatUnitHour, RepeatInterval: 3}, "FREQ=HOURLY;INTERVAL=3"},
+		{"daily", &Todo{RepeatUnit: models.RepeatUnitDay, RepeatInterval: 1}, "FREQ=DAILY;INTERVAL=1"},
+		{"every 2 weeks", &Todo{RepeatUnit: models.RepeatUnitWeek, RepeatInterval: 2}, "FREQ=WEEKLY;INTERVAL=2"},
+		{
+			"workdays",
+			&Todo{RepeatUnit: models.RepeatUnitWeekday, RepeatInterval: 1, RepeatWeekdays: models.DefaultWorkDays},
+			"FREQ=WEEKLY;INTERVAL=1;BYDAY=MO,TU,WE,TH,FR;WKST=MO",
+		},
+		{
+			"Sunday to Thursday",
+			&Todo{RepeatUnit: models.RepeatUnitWeekday, RepeatInterval: 1, RepeatWeekdays: 0b0011111},
+			"FREQ=WEEKLY;INTERVAL=1;BYDAY=MO,TU,WE,TH,SU;WKST=MO",
+		},
+		{
+			"monthly on the 15th",
+			&Todo{RepeatUnit: models.RepeatUnitMonth, RepeatInterval: 1, RepeatAnchorDay: 15, DueDate: jan15},
+			"FREQ=MONTHLY;INTERVAL=1;BYMONTHDAY=15",
+		},
+		{
+			"monthly on the 31st falls back to the last day",
+			&Todo{RepeatUnit: models.RepeatUnitMonth, RepeatInterval: 1, RepeatAnchorDay: 31, DueDate: jan31},
+			"FREQ=MONTHLY;INTERVAL=1;BYMONTHDAY=28,29,30,31;BYSETPOS=-1",
+		},
+		{
+			"a clamped due date keeps the anchor",
+			&Todo{RepeatUnit: models.RepeatUnitMonth, RepeatInterval: 1, RepeatAnchorDay: 30, DueDate: time.Date(2027, time.February, 28, 9, 0, 0, 0, time.UTC)},
+			"FREQ=MONTHLY;INTERVAL=1;BYMONTHDAY=28,29,30;BYSETPOS=-1",
+		},
+		{
+			"monthly without an anchor uses the due date",
+			&Todo{RepeatUnit: models.RepeatUnitMonth, RepeatInterval: 3, Start: jan31},
+			"FREQ=MONTHLY;INTERVAL=3;BYMONTHDAY=28,29,30,31;BYSETPOS=-1",
+		},
+		{"yearly", &Todo{RepeatUnit: models.RepeatUnitYear, RepeatInterval: 1, RepeatAnchorDay: 15, DueDate: jan15}, "FREQ=YEARLY;INTERVAL=1"},
+		{
+			// Friday 20:00 in New York is Saturday 01:00 UTC, the DUE clients see.
+			"workdays in a time zone behind UTC",
+			&Todo{
+				RepeatUnit: models.RepeatUnitWeekday, RepeatInterval: 1, RepeatWeekdays: models.DefaultWorkDays,
+				DueDate: time.Date(2027, time.January, 15, 20, 0, 0, 0, newYork), RepeatLocation: newYork,
+			},
+			"FREQ=WEEKLY;INTERVAL=1;BYDAY=TU,WE,TH,FR,SA;WKST=MO",
+		},
+		{
+			"workdays starting the day before they are due",
+			&Todo{
+				RepeatUnit: models.RepeatUnitWeekday, RepeatInterval: 1, RepeatWeekdays: models.DefaultWorkDays,
+				Start: jan15.AddDate(0, 0, -1), DueDate: jan15,
+			},
+			"FREQ=WEEKLY;INTERVAL=1;BYDAY=MO,TU,WE,TH,SU;WKST=MO",
+		},
+		{
+			"monthly due on another day in UTC",
+			&Todo{
+				RepeatUnit: models.RepeatUnitMonth, RepeatInterval: 1, RepeatAnchorDay: 31,
+				DueDate: time.Date(2027, time.January, 31, 0, 30, 0, 0, berlin), RepeatLocation: berlin,
+			},
+			"FREQ=MONTHLY;INTERVAL=1",
+		},
+		{
+			"monthly in a time zone on the same day",
+			&Todo{
+				RepeatUnit: models.RepeatUnitMonth, RepeatInterval: 1, RepeatAnchorDay: 31,
+				DueDate: time.Date(2027, time.January, 31, 9, 0, 0, 0, berlin), RepeatLocation: berlin,
+			},
+			"FREQ=MONTHLY;INTERVAL=1;BYMONTHDAY=28,29,30,31;BYSETPOS=-1",
+		},
+		{
+			"yearly starting months before it is due",
+			&Todo{
+				RepeatUnit: models.RepeatUnitYear, RepeatInterval: 1, RepeatAnchorDay: 30,
+				Start: time.Date(2027, time.March, 1, 9, 0, 0, 0, time.UTC), DueDate: time.Date(2027, time.June, 30, 9, 0, 0, 0, time.UTC),
+			},
+			"FREQ=YEARLY;INTERVAL=1",
+		},
+		{
+			"yearly on February 29 falls back to February 28",
+			&Todo{RepeatUnit: models.RepeatUnitYear, RepeatInterval: 1, RepeatAnchorDay: 29, DueDate: feb29},
+			"FREQ=YEARLY;INTERVAL=1;BYMONTH=2;BYMONTHDAY=28,29;BYSETPOS=-1",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.want, repeatRule(tt.todo))
+			assert.Equal(t, tt.want != "", todoDates(tt.todo).Repeats)
 		})
 	}
 }

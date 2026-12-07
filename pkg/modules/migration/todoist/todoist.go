@@ -265,34 +265,48 @@ func parseDate(dateString string) (date time.Time, err error) {
 	return date, err
 }
 
-// Matching the existing migration importers, months are treated as 30 days and years as 365.
-const (
-	secondsPerDay   int64 = 60 * 60 * 24
-	secondsPerWeek        = secondsPerDay * 7
-	secondsPerMonth       = secondsPerDay * 30
-	secondsPerYear        = secondsPerDay * 365
-)
+// todoistRepeat is a Todoist recurrence as a Vikunja calendar repeat.
+type todoistRepeat struct {
+	unit     models.RepeatUnit
+	interval int64
+	// weekdays is the weekday mask of a weekday repeat; 0 follows the user's work week.
+	weekdays int
+}
 
-var repeatUnitSeconds = map[string]int64{
-	"day":   secondsPerDay,
-	"week":  secondsPerWeek,
-	"month": secondsPerMonth,
-	"year":  secondsPerYear,
+var todoistRepeatUnits = map[string]models.RepeatUnit{
+	"day":   models.RepeatUnitDay,
+	"week":  models.RepeatUnitWeek,
+	"month": models.RepeatUnitMonth,
+	"year":  models.RepeatUnitYear,
+}
+
+var todoistWeekdays = map[string]time.Weekday{
+	"sun": time.Sunday, "sunday": time.Sunday,
+	"mon": time.Monday, "monday": time.Monday,
+	"tue": time.Tuesday, "tues": time.Tuesday, "tuesday": time.Tuesday,
+	"wed": time.Wednesday, "wednesday": time.Wednesday,
+	"thu": time.Thursday, "thur": time.Thursday, "thurs": time.Thursday, "thursday": time.Thursday,
+	"fri": time.Friday, "friday": time.Friday,
+	"sat": time.Saturday, "saturday": time.Saturday,
 }
 
 var (
 	todoistRepeatRegex     = regexp.MustCompile(`^(?:every\s+)?(?:(\d+)\s+|(other)\s+)?(day|week|month|year)s?$`)
 	todoistRepeatTimeRegex = regexp.MustCompile(`\s+(?:at|@)\s+.*$`)
+	todoistWeekdaysRegex   = regexp.MustCompile(`^every\s+(other\s+)?([a-z]+(?:\s*(?:,|and|&)\s*[a-z]+)*)$`)
+	todoistWeekdaySplit    = regexp.MustCompile(`\s*(?:,|\band\b|&)\s*`)
+	todoistMonthDayRegex   = regexp.MustCompile(`^every\s+\d{1,2}(?:st|nd|rd|th)$`)
 )
 
-// parseTodoistRepeat translates Todoist's recurrence into a repeat interval in seconds.
+// parseTodoistRepeat translates Todoist's recurrence into a calendar repeat.
 // Todoist exposes recurrence only as free text (e.g. "every 3 weeks"), so we parse the
-// common, unambiguous interval phrases. Patterns we can't represent (specific weekdays,
-// days of the month, non-English strings) return 0, leaving the task non-repeating. Only
-// the cadence is kept - the due date already anchors the actual day and time.
-func parseTodoistRepeat(due *dueDate) int64 {
+// common, unambiguous phrases: intervals, workdays, weekdays and a day of the month.
+// Anything else (e.g. "every last friday", non-English strings) leaves the task
+// non-repeating. Only the cadence is kept - the due date already anchors the actual
+// day and time.
+func parseTodoistRepeat(due *dueDate) todoistRepeat {
 	if due == nil || !due.IsRecurring {
-		return 0
+		return todoistRepeat{}
 	}
 
 	s := strings.ToLower(strings.TrimSpace(due.String))
@@ -301,34 +315,59 @@ func parseTodoistRepeat(due *dueDate) int64 {
 
 	switch s {
 	case "daily":
-		return secondsPerDay
+		return todoistRepeat{unit: models.RepeatUnitDay, interval: 1}
 	case "weekly":
-		return secondsPerWeek
+		return todoistRepeat{unit: models.RepeatUnitWeek, interval: 1}
 	case "monthly":
-		return secondsPerMonth
+		return todoistRepeat{unit: models.RepeatUnitMonth, interval: 1}
 	case "yearly", "annually":
-		return secondsPerYear
+		return todoistRepeat{unit: models.RepeatUnitYear, interval: 1}
+	case "every weekday", "every workday", "every work day":
+		return todoistRepeat{unit: models.RepeatUnitWeekday, interval: 1}
+	case "every weekend":
+		return todoistRepeat{unit: models.RepeatUnitWeekday, interval: 1, weekdays: 1<<time.Saturday | 1<<time.Sunday}
 	}
 
-	matches := todoistRepeatRegex.FindStringSubmatch(s)
-	if matches == nil {
-		log.Debugf("[Todoist Migration] Could not parse recurrence %q, leaving task non-repeating", due.String)
-		return 0
-	}
-
-	interval := int64(1)
-	switch {
-	case matches[1] != "":
-		n, err := strconv.ParseInt(matches[1], 10, 64)
-		if err != nil || n < 1 {
-			return 0
+	if matches := todoistRepeatRegex.FindStringSubmatch(s); matches != nil {
+		interval := int64(1)
+		switch {
+		case matches[1] != "":
+			n, err := strconv.ParseInt(matches[1], 10, 64)
+			if err != nil || n < 1 {
+				return todoistRepeat{}
+			}
+			interval = n
+		case matches[2] == "other":
+			interval = 2
 		}
-		interval = n
-	case matches[2] == "other":
-		interval = 2
+		return todoistRepeat{unit: todoistRepeatUnits[matches[3]], interval: interval}
 	}
 
-	return interval * repeatUnitSeconds[matches[3]]
+	if todoistMonthDayRegex.MatchString(s) {
+		return todoistRepeat{unit: models.RepeatUnitMonth, interval: 1}
+	}
+
+	if matches := todoistWeekdaysRegex.FindStringSubmatch(s); matches != nil {
+		mask := 0
+		for _, name := range todoistWeekdaySplit.Split(matches[2], -1) {
+			day, ok := todoistWeekdays[name]
+			if !ok {
+				mask = 0
+				break
+			}
+			mask |= 1 << day
+		}
+		if mask != 0 {
+			interval := int64(1)
+			if matches[1] != "" {
+				interval = 2
+			}
+			return todoistRepeat{unit: models.RepeatUnitWeekday, interval: interval, weekdays: mask}
+		}
+	}
+
+	log.Debugf("[Todoist Migration] Could not parse recurrence %q, leaving task non-repeating", due.String)
+	return todoistRepeat{}
 }
 
 func isDownloadableURL(rawURL string) bool {
@@ -446,7 +485,8 @@ func convertTodoistToVikunja(sync *sync, doneItems map[string]*doneItem, spool *
 				return nil, err
 			}
 			task.DueDate = dueDate.In(config.GetTimeZone())
-			task.RepeatAfter = parseTodoistRepeat(i.Due)
+			repeat := parseTodoistRepeat(i.Due)
+			task.RepeatUnit, task.RepeatInterval, task.RepeatWeekdays = repeat.unit, repeat.interval, repeat.weekdays
 		}
 
 		// Put all labels together from earlier

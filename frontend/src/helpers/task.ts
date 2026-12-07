@@ -1,8 +1,6 @@
 import type {Bucket, ProjectView, Task, TaskReminder, User} from '@/client/generated'
-import {REPEAT_TYPES, type IRepeatAfter} from '@/types/IRepeatAfter'
-import {TASK_REPEAT_MODES} from '@/types/IRepeatMode'
 import {REMINDER_PERIOD_RELATIVE_TO_TYPES} from '@/types/IReminderPeriodRelativeTo'
-import {secondsToPeriod, periodToSeconds} from '@/helpers/time/period'
+import {DEFAULT_WORK_DAYS, REPEAT_UNITS, firstWeekdayOnOrAfter, repeatToLegacy} from '@/helpers/repeat'
 import {getDateWithTime} from '@/helpers/time/getDateWithTime'
 import {cleanupItemText, PREFIXES, type ParsedTaskText, type PrefixMode} from '@/modules/quickAddMagic'
 
@@ -25,6 +23,11 @@ export function createTaskDraft(data: Partial<Task> = {}) {
 		bucket_id: data.bucket_id ?? 0,
 		repeat_after: data.repeat_after ?? 0,
 		repeat_mode: data.repeat_mode ?? 0,
+		repeat_unit: data.repeat_unit ?? '',
+		repeat_interval: data.repeat_interval ?? 0,
+		repeat_weekdays: data.repeat_weekdays ?? 0,
+		repeat_from_completion: data.repeat_from_completion ?? false,
+		repeat_subtasks: data.repeat_subtasks ?? '',
 		percent_done: data.percent_done ?? 0,
 		hex_color: data.hex_color ?? '',
 		is_favorite: data.is_favorite ?? false,
@@ -51,22 +54,6 @@ export function getTaskIdentifier(task: Pick<Task, 'identifier' | 'index'> | nul
 export function getHexColor(color?: string): string | undefined {
 	if (!color || color === '#') return undefined
 	return color.startsWith('#') ? color : `#${color}`
-}
-
-export function parseRepeatAfter(seconds = 0): IRepeatAfter {
-	const {unit, amount} = secondsToPeriod(seconds)
-	return {type: unit, amount}
-}
-
-// Nested related tasks are plain API objects, so repeat arrives as a parsed object, raw seconds, or not at all.
-export function repeatAfterToSeconds(repeat?: number | IRepeatAfter | null): number {
-	if (typeof repeat === 'number') return repeat
-	return repeat?.amount ? periodToSeconds(repeat.amount, repeat.type) : 0
-}
-
-// Mirrors Task.isRepeating in pkg/models/tasks.go: monthly tasks repeat without an interval.
-export function isRepeatingTask(task: Pick<Task, 'repeat_after' | 'repeat_mode'>): boolean {
-	return (task.repeat_after ?? 0) > 0 || task.repeat_mode === TASK_REPEAT_MODES.REPEAT_MODE_MONTH
 }
 
 export function mergeTask(task: Task, updated: Task): Task {
@@ -163,25 +150,35 @@ export function buildQuickAddTask(
 	prefixes: (typeof PREFIXES)[PrefixMode] | undefined,
 	assignees: (User & {match: string})[],
 	defaults?: readonly TaskReminder[],
+	// The user's work week, for the first date of "every workday".
+	workDays = DEFAULT_WORK_DAYS,
 ): Task {
 	if (!parsed.text) return createTaskDraft(input)
 	const title = prefixes?.assignee
 		? cleanupItemText(parsed.text, assignees.map(user => user.match), prefixes.assignee)
 		: parsed.text
+	const repeat = parsed.repeats
 	// Without a due date, a repeating task never becomes due.
-	const dueDate = (parsed.date ?? (parsed.repeats ? getDateWithTime(new Date()) : null))?.toISOString()
-	// Only "every month" has an exact repeat mode; longer months and years fall back to a fixed interval.
-	const monthly = parsed.repeats?.type === REPEAT_TYPES.Months && parsed.repeats.amount === 1
+	let due = parsed.date ?? (repeat ? getDateWithTime(new Date()) : null)
+	if (due && repeat?.unit === REPEAT_UNITS.Weekday) {
+		// "every monday" starts on the next monday, not today.
+		due = firstWeekdayOnOrAfter(due, repeat.weekdays || workDays)
+	}
+	const dueDate = due?.toISOString()
+	const unit = repeat?.unit ?? REPEAT_UNITS.None
+	const interval = repeat?.interval ?? 0
+	const weekdays = repeat?.weekdays ?? 0
 	return createTaskDraft({
 		...input,
 		title,
 		due_date: dueDate,
 		priority: parsed.priority ?? 0,
 		assignees: assignees.map(({match: _match, ...user}) => user),
-		repeat_after: monthly ? 0 : repeatAfterToSeconds(parsed.repeats),
-		repeat_mode: monthly
-			? TASK_REPEAT_MODES.REPEAT_MODE_MONTH
-			: TASK_REPEAT_MODES.REPEAT_MODE_DEFAULT,
+		repeat_unit: unit,
+		repeat_interval: interval,
+		repeat_weekdays: weekdays,
+		repeat_from_completion: false,
+		...repeatToLegacy(unit, interval, weekdays, false),
 		reminders: buildDefaultRemindersForQuickAdd(defaults, dueDate),
 	})
 }

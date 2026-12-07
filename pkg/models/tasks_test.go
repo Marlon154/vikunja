@@ -22,7 +22,6 @@ import (
 	"testing"
 	"time"
 
-	"code.vikunja.io/api/pkg/config"
 	"code.vikunja.io/api/pkg/db"
 	"code.vikunja.io/api/pkg/events"
 	"code.vikunja.io/api/pkg/files"
@@ -1051,7 +1050,7 @@ func TestUpdateDone(t *testing.T) {
 
 		oldTask := &Task{Done: false}
 		newTask := &Task{Done: true}
-		updateDone(oldTask, newTask)
+		updateDone(oldTask, newTask, defaultRepeatContext())
 		assert.NotEqual(t, time.Time{}, newTask.DoneAt)
 	})
 	t.Run("unmarking a task as done", func(t *testing.T) {
@@ -1061,7 +1060,7 @@ func TestUpdateDone(t *testing.T) {
 
 		oldTask := &Task{Done: true}
 		newTask := &Task{Done: false}
-		updateDone(oldTask, newTask)
+		updateDone(oldTask, newTask, defaultRepeatContext())
 		assert.Equal(t, time.Time{}, newTask.DoneAt)
 	})
 	t.Run("no interval set, default repeat mode", func(t *testing.T) {
@@ -1076,7 +1075,7 @@ func TestUpdateDone(t *testing.T) {
 			Done:    true,
 			DueDate: dueDate,
 		}
-		updateDone(oldTask, newTask)
+		updateDone(oldTask, newTask, defaultRepeatContext())
 
 		assert.Equal(t, dueDate.Unix(), newTask.DueDate.Unix())
 		assert.True(t, newTask.Done)
@@ -1091,7 +1090,7 @@ func TestUpdateDone(t *testing.T) {
 			newTask := &Task{
 				Done: true,
 			}
-			updateDone(oldTask, newTask)
+			updateDone(oldTask, newTask, defaultRepeatContext())
 
 			var expected = time.Unix(1550008600, 0)
 			for time.Since(expected) > 0 {
@@ -1111,7 +1110,7 @@ func TestUpdateDone(t *testing.T) {
 				Done:    true,
 				DueDate: time.Unix(1543626724, 0),
 			}
-			updateDone(oldTask, newTask)
+			updateDone(oldTask, newTask, defaultRepeatContext())
 			assert.Equal(t, time.Unix(1543626724, 0), newTask.DueDate)
 			assert.False(t, newTask.Done)
 		})
@@ -1131,7 +1130,7 @@ func TestUpdateDone(t *testing.T) {
 			newTask := &Task{
 				Done: true,
 			}
-			updateDone(oldTask, newTask)
+			updateDone(oldTask, newTask, defaultRepeatContext())
 
 			// Without dates the earliest reminder anchors the series; the other keeps its distance to it.
 			var expected1 = time.Unix(1550008600, 0)
@@ -1154,7 +1153,7 @@ func TestUpdateDone(t *testing.T) {
 			newTask := &Task{
 				Done: true,
 			}
-			updateDone(oldTask, newTask)
+			updateDone(oldTask, newTask, defaultRepeatContext())
 
 			var expected = time.Unix(1550008600, 0)
 			for time.Since(expected) > 0 {
@@ -1173,7 +1172,7 @@ func TestUpdateDone(t *testing.T) {
 			newTask := &Task{
 				Done: true,
 			}
-			updateDone(oldTask, newTask)
+			updateDone(oldTask, newTask, defaultRepeatContext())
 
 			var expected = time.Unix(1550008600, 0)
 			for time.Since(expected) > 0 {
@@ -1192,7 +1191,7 @@ func TestUpdateDone(t *testing.T) {
 			newTask := &Task{
 				Done: true,
 			}
-			updateDone(oldTask, newTask)
+			updateDone(oldTask, newTask, defaultRepeatContext())
 			expected := oldTask.DueDate.Add(time.Duration(oldTask.RepeatAfter) * time.Second)
 			assert.Equal(t, expected, newTask.DueDate)
 			assert.False(t, newTask.Done)
@@ -1214,7 +1213,7 @@ func TestUpdateDone(t *testing.T) {
 				},
 			}
 			newTask := &Task{Done: true}
-			updateDone(oldTask, newTask)
+			updateDone(oldTask, newTask, defaultRepeatContext())
 
 			newDue := dueDate.Add(week)
 			assert.Equal(t, newDue.Unix(), newTask.DueDate.Unix())
@@ -1233,7 +1232,7 @@ func TestUpdateDone(t *testing.T) {
 				EndDate:     startDate.Add(3 * day),
 			}
 			newTask := &Task{Done: true}
-			updateDone(oldTask, newTask)
+			updateDone(oldTask, newTask, defaultRepeatContext())
 
 			newStart := startDate.Add(4 * day)
 			assert.Equal(t, newStart.Unix(), newTask.StartDate.Unix())
@@ -1250,7 +1249,7 @@ func TestUpdateDone(t *testing.T) {
 				newTask := &Task{
 					Done: true,
 				}
-				updateDone(oldTask, newTask)
+				updateDone(oldTask, newTask, defaultRepeatContext())
 
 				// Only comparing unix timestamps because time.Time use nanoseconds which can't ever possibly have the same value
 				assert.Equal(t, time.Now().Add(time.Duration(oldTask.RepeatAfter)*time.Second).Unix(), newTask.DueDate.Unix())
@@ -1272,7 +1271,7 @@ func TestUpdateDone(t *testing.T) {
 				newTask := &Task{
 					Done: true,
 				}
-				updateDone(oldTask, newTask)
+				updateDone(oldTask, newTask, defaultRepeatContext())
 
 				diff := oldTask.Reminders[1].Reminder.Sub(oldTask.Reminders[0].Reminder)
 
@@ -1296,10 +1295,15 @@ func TestUpdateDone(t *testing.T) {
 				newTask := &Task{
 					Done: true,
 				}
-				updateDone(oldTask, newTask)
+				updateDone(oldTask, newTask, defaultRepeatContext())
 
 				assert.Len(t, newTask.Reminders, 2)
-				expectedFirst := time.Now().Add(time.Duration(oldTask.RepeatAfter) * time.Second)
+				// Ten years is a whole number of days, so the series restarts on the completion
+				// day at the first reminder's time of day.
+				loc := defaultRepeatContext().loc
+				now := time.Now().In(loc)
+				ref := time.Date(1734, 1, 1, 0, 0, 0, 0, time.UTC).In(loc)
+				expectedFirst := time.Date(now.Year(), now.Month(), now.Day()+3650, ref.Hour(), ref.Minute(), ref.Second(), 0, loc)
 				assert.Equal(t, expectedFirst.Unix(), newTask.Reminders[0].Reminder.Unix())
 				assert.Equal(t, expectedFirst.Year()+292, newTask.Reminders[1].Reminder.Year())
 				assert.True(t, newTask.Reminders[1].Reminder.After(newTask.Reminders[0].Reminder))
@@ -1315,7 +1319,7 @@ func TestUpdateDone(t *testing.T) {
 				newTask := &Task{
 					Done: true,
 				}
-				updateDone(oldTask, newTask)
+				updateDone(oldTask, newTask, defaultRepeatContext())
 
 				// Only comparing unix timestamps because time.Time use nanoseconds which can't ever possibly have the same value
 				assert.Equal(t, time.Now().Add(time.Duration(oldTask.RepeatAfter)*time.Second).Unix(), newTask.StartDate.Unix())
@@ -1331,7 +1335,7 @@ func TestUpdateDone(t *testing.T) {
 				newTask := &Task{
 					Done: true,
 				}
-				updateDone(oldTask, newTask)
+				updateDone(oldTask, newTask, defaultRepeatContext())
 
 				// Only comparing unix timestamps because time.Time use nanoseconds which can't ever possibly have the same value
 				assert.Equal(t, time.Now().Add(time.Duration(oldTask.RepeatAfter)*time.Second).Unix(), newTask.EndDate.Unix())
@@ -1348,7 +1352,7 @@ func TestUpdateDone(t *testing.T) {
 				newTask := &Task{
 					Done: true,
 				}
-				updateDone(oldTask, newTask)
+				updateDone(oldTask, newTask, defaultRepeatContext())
 
 				diff := oldTask.EndDate.Sub(oldTask.StartDate)
 
@@ -1370,7 +1374,7 @@ func TestUpdateDone(t *testing.T) {
 				}
 				oldDueDate := oldTask.DueDate
 
-				updateDone(oldTask, newTask)
+				updateDone(oldTask, newTask, defaultRepeatContext())
 
 				assert.True(t, newTask.DueDate.After(oldDueDate))
 				assert.NotEqual(t, oldDueDate.Month(), newTask.DueDate.Month())
@@ -1396,7 +1400,7 @@ func TestUpdateDone(t *testing.T) {
 					oldReminders[i] = r.Reminder
 				}
 
-				updateDone(oldTask, newTask)
+				updateDone(oldTask, newTask, defaultRepeatContext())
 
 				assert.Len(t, newTask.Reminders, len(oldReminders))
 				for i, r := range newTask.Reminders {
@@ -1416,7 +1420,7 @@ func TestUpdateDone(t *testing.T) {
 				}
 				oldStartDate := oldTask.StartDate
 
-				updateDone(oldTask, newTask)
+				updateDone(oldTask, newTask, defaultRepeatContext())
 
 				assert.True(t, newTask.StartDate.After(oldStartDate))
 				assert.NotEqual(t, oldStartDate.Month(), newTask.StartDate.Month())
@@ -1433,7 +1437,7 @@ func TestUpdateDone(t *testing.T) {
 				}
 				oldEndDate := oldTask.EndDate
 
-				updateDone(oldTask, newTask)
+				updateDone(oldTask, newTask, defaultRepeatContext())
 
 				assert.True(t, newTask.EndDate.After(oldEndDate))
 				assert.NotEqual(t, oldEndDate.Month(), newTask.EndDate.Month())
@@ -1453,7 +1457,7 @@ func TestUpdateDone(t *testing.T) {
 				oldEndDate := oldTask.EndDate
 				oldDiff := oldTask.EndDate.Sub(oldTask.StartDate)
 
-				updateDone(oldTask, newTask)
+				updateDone(oldTask, newTask, defaultRepeatContext())
 
 				assert.True(t, newTask.StartDate.After(oldStartDate))
 				assert.NotEqual(t, oldStartDate.Month(), newTask.StartDate.Month())
@@ -1477,7 +1481,7 @@ func TestUpdateDone(t *testing.T) {
 				Description: checked,
 			}
 
-			updateDone(oldTask, newTask)
+			updateDone(oldTask, newTask, defaultRepeatContext())
 
 			assert.False(t, newTask.Done)
 			assert.True(t, newTask.DueDate.After(oldTask.DueDate))
@@ -1497,7 +1501,7 @@ func TestUpdateDone(t *testing.T) {
 				Description: checked,
 			}
 
-			updateDone(oldTask, newTask)
+			updateDone(oldTask, newTask, defaultRepeatContext())
 
 			assert.True(t, newTask.Done)
 			assert.Equal(t, checked, newTask.Description)
@@ -1631,7 +1635,7 @@ func TestUpdateDone_DoSRegression_AncientDueDate(t *testing.T) {
 	newTask := &Task{Done: true}
 
 	start := time.Now()
-	updateDone(oldTask, newTask)
+	updateDone(oldTask, newTask, defaultRepeatContext())
 	elapsed := time.Since(start)
 
 	require.Less(t, elapsed, time.Second, "updateDone must not take seconds for ancient due dates")
@@ -2013,55 +2017,4 @@ func TestGetTaskByIDSimpleMemo(t *testing.T) {
 	afterWrite, err := GetTaskByIDSimple(s, 1)
 	require.NoError(t, err)
 	assert.Equal(t, behindTheBackTitle, afterWrite.Title)
-}
-
-func TestAddOneMonthToDate(t *testing.T) {
-	// addOneMonthToDate returns times in the configured time zone
-	loc := config.GetTimeZone()
-	tests := []struct {
-		name string
-		in   time.Time
-		want time.Time
-	}{
-		{
-			name: "regular day",
-			in:   time.Date(2027, time.January, 15, 9, 0, 0, 0, loc),
-			want: time.Date(2027, time.February, 15, 9, 0, 0, 0, loc),
-		},
-		{
-			name: "january 31 clamps to february 28 in a non-leap year",
-			in:   time.Date(2027, time.January, 31, 9, 0, 0, 0, loc),
-			want: time.Date(2027, time.February, 28, 9, 0, 0, 0, loc),
-		},
-		{
-			name: "january 31 clamps to february 29 in a leap year",
-			in:   time.Date(2028, time.January, 31, 9, 0, 0, 0, loc),
-			want: time.Date(2028, time.February, 29, 9, 0, 0, 0, loc),
-		},
-		{
-			name: "march 31 clamps to april 30",
-			in:   time.Date(2027, time.March, 31, 9, 0, 0, 0, loc),
-			want: time.Date(2027, time.April, 30, 9, 0, 0, 0, loc),
-		},
-		{
-			name: "october 31 clamps to november 30",
-			in:   time.Date(2027, time.October, 31, 9, 0, 0, 0, loc),
-			want: time.Date(2027, time.November, 30, 9, 0, 0, 0, loc),
-		},
-		{
-			name: "december rolls into january of the next year",
-			in:   time.Date(2027, time.December, 31, 9, 0, 0, 0, loc),
-			want: time.Date(2028, time.January, 31, 9, 0, 0, 0, loc),
-		},
-		{
-			name: "february 28 advances to march 28",
-			in:   time.Date(2027, time.February, 28, 9, 0, 0, 0, loc),
-			want: time.Date(2027, time.March, 28, 9, 0, 0, 0, loc),
-		},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			assert.Equal(t, tt.want, addOneMonthToDate(tt.in))
-		})
-	}
 }

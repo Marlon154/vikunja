@@ -1999,6 +1999,13 @@ func TestTaskCollection_ReadAll(t *testing.T) {
 					assert.NotEqual(t, int64(51), task.ID, "the soft-deleted task 51 must never appear in any result")
 				}
 			}
+			// Listed tasks say which work week and time zone their repeat follows; the
+			// fixture users keep the defaults.
+			for _, want := range tt.want {
+				want.RepeatWorkDays = DefaultWorkDays
+				want.RepeatTimeZone = config.GetTimeZone().String()
+				want.RepeatSubtasksDefault = RepeatSubtasksReopen
+			}
 			if diff, equal := messagediff.PrettyDiff(tt.want, got); !equal {
 				var is bool
 				var gotTasks []*Task

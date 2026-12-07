@@ -191,6 +191,10 @@ export type AdminUserSettingsBody = {
      */
     frontend_settings?: unknown;
     /**
+     * If true, the subtasks of repeating tasks the user creates stay done when the task repeats, instead of reopening with it. A task's own repeat_subtasks overrides this.
+     */
+    keep_subtasks_on_repeat?: boolean;
+    /**
      * The user's language.
      */
     language?: string;
@@ -218,6 +222,10 @@ export type AdminUserSettingsBody = {
      * The day the week starts on: 0=sunday, 1=monday, … 6=saturday.
      */
     week_start?: number;
+    /**
+     * The user's work week as a weekday bitmask: 1 = Sunday, 2 = Monday, 4 = Tuesday … 64 = Saturday. Tasks they create that repeat on workdays land on these days. Monday to Friday (62) unless changed; 0 keeps the current work week, so clients that don't know this field leave it alone.
+     */
+    work_days?: number;
 };
 
 export type ApiTokenRotateBodyBody = {
@@ -2500,9 +2508,45 @@ export type Task = {
      */
     repeat_after?: number;
     /**
+     * The day of month a month or year repeat returns to after a shorter month clamped it (e.g. 31 after February 28). Set by the server.
+     */
+    readonly repeat_anchor_day?: number;
+    /**
+     * If true, the next occurrence counts from when the task is marked done instead of from its dates. Day-based and longer units keep the task's time of day.
+     */
+    repeat_from_completion?: boolean;
+    /**
+     * Repeat every this many units; 0 is treated as 1, and it is 0 when the task does not repeat. For weekday, every this many weeks (weeks start on Monday).
+     */
+    repeat_interval?: number;
+    /**
      * How the task repeats when marked done: 0 = after repeat_after seconds, 1 = monthly (ignores repeat_after), 2 = from the current date rather than the last set date.
      */
     repeat_mode?: number;
+    /**
+     * What happens to the task's subtasks, and theirs, when it repeats: reopen marks them undone and moves their dates along with the task's, keep leaves them as they are. Empty follows the creator's keep_subtasks_on_repeat setting; a full update that sends it empty keeps the stored value. Subtasks that repeat on their own, or that the user can't edit, are left alone.
+     */
+    repeat_subtasks?: '' | 'reopen' | 'keep';
+    /**
+     * What happens to the subtasks when repeat_subtasks is empty: the creator's setting. Set by the server.
+     */
+    readonly repeat_subtasks_default?: 'reopen' | 'keep';
+    /**
+     * The time zone the repeat counts days in: the creator's, or the server's default. Set by the server.
+     */
+    readonly repeat_time_zone?: string;
+    /**
+     * The unit the task repeats by when marked done: empty (no repeat), second, minute, hour, day, week, month, year or weekday. Day-based units keep the time of day across daylight saving changes; month and year keep the day of month, using the month's last day when it is shorter. Takes precedence over repeat_after and repeat_mode, which the server keeps in sync as an approximation for older clients. A request with an empty repeat_unit is read through repeat_after and repeat_mode, so to stop a repeat also set repeat_after to 0.
+     */
+    repeat_unit?: string;
+    /**
+     * For repeat_unit weekday: the days the task lands on, as a bitmask with 1 = Sunday, 2 = Monday, 4 = Tuesday … 64 = Saturday. 0 follows the work week of the task's creator (Monday to Friday unless they changed it).
+     */
+    repeat_weekdays?: number;
+    /**
+     * The work week a weekday repeat with repeat_weekdays 0 lands on: the creator's, as a weekday bitmask (bit 0 is Sunday). Set by the server.
+     */
+    readonly repeat_work_days?: number;
     start_date?: string;
     /**
      * The requesting user's subscription to this task. Read-only here; use the subscription endpoints to change it. Only present when reading a single task.
@@ -2846,9 +2890,45 @@ export type TaskReadOneBody = {
      */
     repeat_after?: number;
     /**
+     * The day of month a month or year repeat returns to after a shorter month clamped it (e.g. 31 after February 28). Set by the server.
+     */
+    readonly repeat_anchor_day?: number;
+    /**
+     * If true, the next occurrence counts from when the task is marked done instead of from its dates. Day-based and longer units keep the task's time of day.
+     */
+    repeat_from_completion?: boolean;
+    /**
+     * Repeat every this many units; 0 is treated as 1, and it is 0 when the task does not repeat. For weekday, every this many weeks (weeks start on Monday).
+     */
+    repeat_interval?: number;
+    /**
      * How the task repeats when marked done: 0 = after repeat_after seconds, 1 = monthly (ignores repeat_after), 2 = from the current date rather than the last set date.
      */
     repeat_mode?: number;
+    /**
+     * What happens to the task's subtasks, and theirs, when it repeats: reopen marks them undone and moves their dates along with the task's, keep leaves them as they are. Empty follows the creator's keep_subtasks_on_repeat setting; a full update that sends it empty keeps the stored value. Subtasks that repeat on their own, or that the user can't edit, are left alone.
+     */
+    repeat_subtasks?: '' | 'reopen' | 'keep';
+    /**
+     * What happens to the subtasks when repeat_subtasks is empty: the creator's setting. Set by the server.
+     */
+    readonly repeat_subtasks_default?: 'reopen' | 'keep';
+    /**
+     * The time zone the repeat counts days in: the creator's, or the server's default. Set by the server.
+     */
+    readonly repeat_time_zone?: string;
+    /**
+     * The unit the task repeats by when marked done: empty (no repeat), second, minute, hour, day, week, month, year or weekday. Day-based units keep the time of day across daylight saving changes; month and year keep the day of month, using the month's last day when it is shorter. Takes precedence over repeat_after and repeat_mode, which the server keeps in sync as an approximation for older clients. A request with an empty repeat_unit is read through repeat_after and repeat_mode, so to stop a repeat also set repeat_after to 0.
+     */
+    repeat_unit?: string;
+    /**
+     * For repeat_unit weekday: the days the task lands on, as a bitmask with 1 = Sunday, 2 = Monday, 4 = Tuesday … 64 = Saturday. 0 follows the work week of the task's creator (Monday to Friday unless they changed it).
+     */
+    repeat_weekdays?: number;
+    /**
+     * The work week a weekday repeat with repeat_weekdays 0 lands on: the creator's, as a weekday bitmask (bit 0 is Sunday). Set by the server.
+     */
+    readonly repeat_work_days?: number;
     start_date?: string;
     /**
      * The requesting user's subscription to this task. Read-only here; use the subscription endpoints to change it. Only present when reading a single task.
@@ -3574,9 +3654,45 @@ export type TrashedTask = {
      */
     repeat_after?: number;
     /**
+     * The day of month a month or year repeat returns to after a shorter month clamped it (e.g. 31 after February 28). Set by the server.
+     */
+    readonly repeat_anchor_day?: number;
+    /**
+     * If true, the next occurrence counts from when the task is marked done instead of from its dates. Day-based and longer units keep the task's time of day.
+     */
+    repeat_from_completion?: boolean;
+    /**
+     * Repeat every this many units; 0 is treated as 1, and it is 0 when the task does not repeat. For weekday, every this many weeks (weeks start on Monday).
+     */
+    repeat_interval?: number;
+    /**
      * How the task repeats when marked done: 0 = after repeat_after seconds, 1 = monthly (ignores repeat_after), 2 = from the current date rather than the last set date.
      */
     repeat_mode?: number;
+    /**
+     * What happens to the task's subtasks, and theirs, when it repeats: reopen marks them undone and moves their dates along with the task's, keep leaves them as they are. Empty follows the creator's keep_subtasks_on_repeat setting; a full update that sends it empty keeps the stored value. Subtasks that repeat on their own, or that the user can't edit, are left alone.
+     */
+    repeat_subtasks?: '' | 'reopen' | 'keep';
+    /**
+     * What happens to the subtasks when repeat_subtasks is empty: the creator's setting. Set by the server.
+     */
+    readonly repeat_subtasks_default?: 'reopen' | 'keep';
+    /**
+     * The time zone the repeat counts days in: the creator's, or the server's default. Set by the server.
+     */
+    readonly repeat_time_zone?: string;
+    /**
+     * The unit the task repeats by when marked done: empty (no repeat), second, minute, hour, day, week, month, year or weekday. Day-based units keep the time of day across daylight saving changes; month and year keep the day of month, using the month's last day when it is shorter. Takes precedence over repeat_after and repeat_mode, which the server keeps in sync as an approximation for older clients. A request with an empty repeat_unit is read through repeat_after and repeat_mode, so to stop a repeat also set repeat_after to 0.
+     */
+    repeat_unit?: string;
+    /**
+     * For repeat_unit weekday: the days the task lands on, as a bitmask with 1 = Sunday, 2 = Monday, 4 = Tuesday … 64 = Saturday. 0 follows the work week of the task's creator (Monday to Friday unless they changed it).
+     */
+    repeat_weekdays?: number;
+    /**
+     * The work week a weekday repeat with repeat_weekdays 0 lands on: the creator's, as a weekday bitmask (bit 0 is Sunday). Set by the server.
+     */
+    readonly repeat_work_days?: number;
     start_date?: string;
     /**
      * The requesting user's subscription to this task. Read-only here; use the subscription endpoints to change it. Only present when reading a single task.
@@ -3809,6 +3925,10 @@ export type UserGeneralSettings = {
      */
     frontend_settings?: unknown;
     /**
+     * If true, the subtasks of repeating tasks the user creates stay done when the task repeats, instead of reopening with it. A task's own repeat_subtasks overrides this.
+     */
+    keep_subtasks_on_repeat?: boolean;
+    /**
      * The user's language.
      */
     language?: string;
@@ -3832,6 +3952,10 @@ export type UserGeneralSettings = {
      * The day the week starts on: 0=sunday, 1=monday, … 6=saturday.
      */
     week_start?: number;
+    /**
+     * The user's work week as a weekday bitmask: 1 = Sunday, 2 = Monday, 4 = Tuesday … 64 = Saturday. Tasks they create that repeat on workdays land on these days. Monday to Friday (62) unless changed; 0 keeps the current work week, so clients that don't know this field leave it alone.
+     */
+    work_days?: number;
 };
 
 export type UserInfoBody = {
@@ -4252,6 +4376,10 @@ export type AdminUserSettingsBodyWritable = {
      */
     frontend_settings?: unknown;
     /**
+     * If true, the subtasks of repeating tasks the user creates stay done when the task repeats, instead of reopening with it. A task's own repeat_subtasks overrides this.
+     */
+    keep_subtasks_on_repeat?: boolean;
+    /**
      * The user's language.
      */
     language?: string;
@@ -4275,6 +4403,10 @@ export type AdminUserSettingsBodyWritable = {
      * The day the week starts on: 0=sunday, 1=monday, … 6=saturday.
      */
     week_start?: number;
+    /**
+     * The user's work week as a weekday bitmask: 1 = Sunday, 2 = Monday, 4 = Tuesday … 64 = Saturday. Tasks they create that repeat on workdays land on these days. Monday to Friday (62) unless changed; 0 keeps the current work week, so clients that don't know this field leave it alone.
+     */
+    work_days?: number;
 };
 
 export type AttachmentUploadResultWritable = {
@@ -5270,9 +5402,29 @@ export type TaskWritable = {
      */
     repeat_after?: number;
     /**
+     * If true, the next occurrence counts from when the task is marked done instead of from its dates. Day-based and longer units keep the task's time of day.
+     */
+    repeat_from_completion?: boolean;
+    /**
+     * Repeat every this many units; 0 is treated as 1, and it is 0 when the task does not repeat. For weekday, every this many weeks (weeks start on Monday).
+     */
+    repeat_interval?: number;
+    /**
      * How the task repeats when marked done: 0 = after repeat_after seconds, 1 = monthly (ignores repeat_after), 2 = from the current date rather than the last set date.
      */
     repeat_mode?: number;
+    /**
+     * What happens to the task's subtasks, and theirs, when it repeats: reopen marks them undone and moves their dates along with the task's, keep leaves them as they are. Empty follows the creator's keep_subtasks_on_repeat setting; a full update that sends it empty keeps the stored value. Subtasks that repeat on their own, or that the user can't edit, are left alone.
+     */
+    repeat_subtasks?: '' | 'reopen' | 'keep';
+    /**
+     * The unit the task repeats by when marked done: empty (no repeat), second, minute, hour, day, week, month, year or weekday. Day-based units keep the time of day across daylight saving changes; month and year keep the day of month, using the month's last day when it is shorter. Takes precedence over repeat_after and repeat_mode, which the server keeps in sync as an approximation for older clients. A request with an empty repeat_unit is read through repeat_after and repeat_mode, so to stop a repeat also set repeat_after to 0.
+     */
+    repeat_unit?: string;
+    /**
+     * For repeat_unit weekday: the days the task lands on, as a bitmask with 1 = Sunday, 2 = Monday, 4 = Tuesday … 64 = Saturday. 0 follows the work week of the task's creator (Monday to Friday unless they changed it).
+     */
+    repeat_weekdays?: number;
     start_date?: string;
     /**
      * The task title. This is what you'll see in the project.
@@ -5371,9 +5523,29 @@ export type TaskReadOneBodyWritable = {
      */
     repeat_after?: number;
     /**
+     * If true, the next occurrence counts from when the task is marked done instead of from its dates. Day-based and longer units keep the task's time of day.
+     */
+    repeat_from_completion?: boolean;
+    /**
+     * Repeat every this many units; 0 is treated as 1, and it is 0 when the task does not repeat. For weekday, every this many weeks (weeks start on Monday).
+     */
+    repeat_interval?: number;
+    /**
      * How the task repeats when marked done: 0 = after repeat_after seconds, 1 = monthly (ignores repeat_after), 2 = from the current date rather than the last set date.
      */
     repeat_mode?: number;
+    /**
+     * What happens to the task's subtasks, and theirs, when it repeats: reopen marks them undone and moves their dates along with the task's, keep leaves them as they are. Empty follows the creator's keep_subtasks_on_repeat setting; a full update that sends it empty keeps the stored value. Subtasks that repeat on their own, or that the user can't edit, are left alone.
+     */
+    repeat_subtasks?: '' | 'reopen' | 'keep';
+    /**
+     * The unit the task repeats by when marked done: empty (no repeat), second, minute, hour, day, week, month, year or weekday. Day-based units keep the time of day across daylight saving changes; month and year keep the day of month, using the month's last day when it is shorter. Takes precedence over repeat_after and repeat_mode, which the server keeps in sync as an approximation for older clients. A request with an empty repeat_unit is read through repeat_after and repeat_mode, so to stop a repeat also set repeat_after to 0.
+     */
+    repeat_unit?: string;
+    /**
+     * For repeat_unit weekday: the days the task lands on, as a bitmask with 1 = Sunday, 2 = Monday, 4 = Tuesday … 64 = Saturday. 0 follows the work week of the task's creator (Monday to Friday unless they changed it).
+     */
+    repeat_weekdays?: number;
     start_date?: string;
     /**
      * The task title. This is what you'll see in the project.
@@ -5628,9 +5800,29 @@ export type TrashedTaskWritable = {
      */
     repeat_after?: number;
     /**
+     * If true, the next occurrence counts from when the task is marked done instead of from its dates. Day-based and longer units keep the task's time of day.
+     */
+    repeat_from_completion?: boolean;
+    /**
+     * Repeat every this many units; 0 is treated as 1, and it is 0 when the task does not repeat. For weekday, every this many weeks (weeks start on Monday).
+     */
+    repeat_interval?: number;
+    /**
      * How the task repeats when marked done: 0 = after repeat_after seconds, 1 = monthly (ignores repeat_after), 2 = from the current date rather than the last set date.
      */
     repeat_mode?: number;
+    /**
+     * What happens to the task's subtasks, and theirs, when it repeats: reopen marks them undone and moves their dates along with the task's, keep leaves them as they are. Empty follows the creator's keep_subtasks_on_repeat setting; a full update that sends it empty keeps the stored value. Subtasks that repeat on their own, or that the user can't edit, are left alone.
+     */
+    repeat_subtasks?: '' | 'reopen' | 'keep';
+    /**
+     * The unit the task repeats by when marked done: empty (no repeat), second, minute, hour, day, week, month, year or weekday. Day-based units keep the time of day across daylight saving changes; month and year keep the day of month, using the month's last day when it is shorter. Takes precedence over repeat_after and repeat_mode, which the server keeps in sync as an approximation for older clients. A request with an empty repeat_unit is read through repeat_after and repeat_mode, so to stop a repeat also set repeat_after to 0.
+     */
+    repeat_unit?: string;
+    /**
+     * For repeat_unit weekday: the days the task lands on, as a bitmask with 1 = Sunday, 2 = Monday, 4 = Tuesday … 64 = Saturday. 0 follows the work week of the task's creator (Monday to Friday unless they changed it).
+     */
+    repeat_weekdays?: number;
     start_date?: string;
     /**
      * The task title. This is what you'll see in the project.
@@ -5751,6 +5943,10 @@ export type UserGeneralSettingsWritable = {
      */
     frontend_settings?: unknown;
     /**
+     * If true, the subtasks of repeating tasks the user creates stay done when the task repeats, instead of reopening with it. A task's own repeat_subtasks overrides this.
+     */
+    keep_subtasks_on_repeat?: boolean;
+    /**
      * The user's language.
      */
     language?: string;
@@ -5774,6 +5970,10 @@ export type UserGeneralSettingsWritable = {
      * The day the week starts on: 0=sunday, 1=monday, … 6=saturday.
      */
     week_start?: number;
+    /**
+     * The user's work week as a weekday bitmask: 1 = Sunday, 2 = Monday, 4 = Tuesday … 64 = Saturday. Tasks they create that repeat on workdays land on these days. Monday to Friday (62) unless changed; 0 keeps the current work week, so clients that don't know this field leave it alone.
+     */
+    work_days?: number;
 };
 
 export type UserInfoBodyWritable = {

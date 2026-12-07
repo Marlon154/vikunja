@@ -108,7 +108,8 @@
 import {computed} from 'vue'
 import {parseDateOrNull} from '@/helpers/parseDateOrNull'
 
-import {getHexColor, isRepeatingTask} from '@/helpers/task'
+import {getHexColor} from '@/helpers/task'
+import {isRepeatingTask} from '@/helpers/repeat'
 import type {Task as ITask} from '@/client/generated'
 
 import PriorityLabel from '@/components/tasks/partials/PriorityLabel.vue'

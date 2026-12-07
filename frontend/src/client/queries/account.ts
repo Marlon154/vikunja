@@ -25,6 +25,7 @@ import {
 	type UserSettings,
 } from '@/helpers/userSettings'
 import {getBrowserLanguage, i18n, setLanguage, type SupportedLocale} from '@/i18n'
+import {DEFAULT_WORK_DAYS} from '@/helpers/repeat'
 import {error} from '@/message'
 
 export const accountKeys = {
@@ -64,6 +65,9 @@ export function normalizeUserSettings(data: UserGeneralSettings = {}): UserSetti
 		overdue_tasks_reminders_time: data.overdue_tasks_reminders_time ?? '09:00',
 		default_project_id: data.default_project_id ?? 0,
 		week_start: data.week_start ?? 0,
+		// Monday to Friday, as the server reports when the user never set it.
+		work_days: data.work_days || DEFAULT_WORK_DAYS,
+		keep_subtasks_on_repeat: data.keep_subtasks_on_repeat ?? false,
 		timezone: data.timezone ?? '',
 		language: (data.language || getBrowserLanguage()) as SupportedLocale,
 		extra_settings_links: Object.fromEntries(

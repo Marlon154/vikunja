@@ -79,12 +79,13 @@ func validateRepeat(t *Task) error {
 }
 
 // validateTaskForCreation holds the model-level rules; the `valid:` tags are enforced at the API boundary only, sparing internal callers which just copy data.
+// It also fills in whichever of the calendar and legacy repeat fields the request left out.
 func validateTaskForCreation(t *Task) error {
 	if t.Title == "" {
 		return ErrTaskCannotBeEmpty{}
 	}
 
-	return validateRepeat(t)
+	return syncRepeatFields(t, nil, t.RepeatUnit == RepeatUnitNone)
 }
 
 const MaxTaskTitleLength = 1000
@@ -124,6 +125,25 @@ type Task struct {
 	RepeatAfter int64 `xorm:"bigint INDEX null" json:"repeat_after" valid:"range(0|9223372036854775807)" doc:"The interval in seconds this task repeats. When set, marking the task done re-opens it and bumps its reminders and due date by this amount."`
 	// Can have three possible values which will trigger when the task is marked as done: 0 = repeats after the amount specified in repeat_after, 1 = repeats all dates each months (ignoring repeat_after), 2 = repeats from the current date rather than the last set date.
 	RepeatMode TaskRepeatMode `xorm:"not null default 0" json:"repeat_mode" doc:"How the task repeats when marked done: 0 = after repeat_after seconds, 1 = monthly (ignores repeat_after), 2 = from the current date rather than the last set date."`
+	// The calendar unit the task repeats by. Together with the fields below it replaces
+	// repeat_after and repeat_mode, which are kept in sync for older clients.
+	RepeatUnit RepeatUnit `xorm:"varchar(16) not null default ''" json:"repeat_unit" doc:"The unit the task repeats by when marked done: empty (no repeat), second, minute, hour, day, week, month, year or weekday. Day-based units keep the time of day across daylight saving changes; month and year keep the day of month, using the month's last day when it is shorter. Takes precedence over repeat_after and repeat_mode, which the server keeps in sync as an approximation for older clients. A request with an empty repeat_unit is read through repeat_after and repeat_mode, so to stop a repeat also set repeat_after to 0."`
+	// Repeat every this many units.
+	RepeatInterval int64 `xorm:"bigint not null default 0" json:"repeat_interval" minimum:"0" doc:"Repeat every this many units; 0 is treated as 1, and it is 0 when the task does not repeat. For weekday, every this many weeks (weeks start on Monday)."`
+	// The weekdays a weekday repeat lands on, as a bitmask.
+	RepeatWeekdays int `xorm:"int not null default 0" json:"repeat_weekdays" minimum:"0" maximum:"127" doc:"For repeat_unit weekday: the days the task lands on, as a bitmask with 1 = Sunday, 2 = Monday, 4 = Tuesday … 64 = Saturday. 0 follows the work week of the task's creator (Monday to Friday unless they changed it)."`
+	// Whether the next occurrence counts from the day the task was completed.
+	RepeatFromCompletion bool `xorm:"bool not null default false" json:"repeat_from_completion" doc:"If true, the next occurrence counts from when the task is marked done instead of from its dates. Day-based and longer units keep the task's time of day."`
+	// The day of month month and year repeats return to after a shorter month.
+	RepeatAnchorDay int `xorm:"int not null default 0" json:"repeat_anchor_day" readOnly:"true" doc:"The day of month a month or year repeat returns to after a shorter month clamped it (e.g. 31 after February 28). Set by the server."`
+	// RepeatSubtasks says what happens to the subtasks when the task repeats.
+	RepeatSubtasks RepeatSubtasks `xorm:"varchar(8) not null default ''" json:"repeat_subtasks" enum:",reopen,keep" doc:"What happens to the task's subtasks, and theirs, when it repeats: reopen marks them undone and moves their dates along with the task's, keep leaves them as they are. Empty follows the creator's keep_subtasks_on_repeat setting; a full update that sends it empty keeps the stored value. Subtasks that repeat on their own, or that the user can't edit, are left alone."`
+	// RepeatSubtasksDefault is what an empty RepeatSubtasks does, from the creator's settings.
+	RepeatSubtasksDefault RepeatSubtasks `xorm:"-" json:"repeat_subtasks_default,omitempty" readOnly:"true" enum:"reopen,keep" doc:"What happens to the subtasks when repeat_subtasks is empty: the creator's setting. Set by the server."`
+	// RepeatWorkDays is the work week a weekday repeat without days of its own follows.
+	RepeatWorkDays int `xorm:"-" json:"repeat_work_days,omitempty" readOnly:"true" doc:"The work week a weekday repeat with repeat_weekdays 0 lands on: the creator's, as a weekday bitmask (bit 0 is Sunday). Set by the server."`
+	// RepeatTimeZone is the time zone the repeat counts days in.
+	RepeatTimeZone string `xorm:"-" json:"repeat_time_zone,omitempty" readOnly:"true" doc:"The time zone the repeat counts days in: the creator's, or the server's default. Set by the server."`
 	// The task priority. Can be anything you want, it is possible to sort by this later.
 	Priority int64 `xorm:"bigint null" json:"priority"`
 	// When this task starts.
@@ -250,6 +270,9 @@ func (t *Task) GetFrontendURL() string {
 }
 
 func (t *Task) isRepeating() bool {
+	if t.RepeatUnit != RepeatUnitNone {
+		return t.RepeatUnit.valid()
+	}
 	return t.RepeatAfter > 0 ||
 		t.RepeatMode == TaskRepeatModeMonth
 }
@@ -941,6 +964,9 @@ func addMoreInfoToTasks(s *xorm.Session, taskMap map[int64]*Task, a web.Auth, vi
 		}
 	}
 
+	// Loading a time zone reads the zone database, so each creator's is loaded once.
+	repeatContexts := make(map[int64]repeatContext)
+
 	// Add all objects to their tasks
 	for _, task := range taskMap {
 
@@ -948,6 +974,12 @@ func addMoreInfoToTasks(s *xorm.Session, taskMap map[int64]*Task, a web.Auth, vi
 		if createdBy, has := users[task.CreatedByID]; has {
 			task.CreatedBy = createdBy
 		}
+		rc, has := repeatContexts[task.CreatedByID]
+		if !has {
+			rc = repeatContextForUser(task.CreatedBy)
+			repeatContexts[task.CreatedByID] = rc
+		}
+		task.setRepeatContextFields(rc)
 		if deletedBy, has := users[task.DeletedByID]; has {
 			task.DeletedBy = deletedBy
 		}
@@ -1213,8 +1245,15 @@ func createTasksInViews(s *xorm.Session, projectID int64, tasks []*Task, a web.A
 		return err
 	}
 
+	createdByContext := repeatContextForUser(createdBy)
+	creatorContext := func() (repeatContext, error) { return createdByContext, nil }
 	for _, t := range tasks {
 		t.CreatedByID = createdBy.ID
+
+		t.RepeatAnchorDay, err = repeatAnchorDay(t, nil, creatorContext)
+		if err != nil {
+			return err
+		}
 
 		// Generate a uuid if we don't already have one
 		if t.UID == "" {
@@ -1244,6 +1283,7 @@ func createTasksInViews(s *xorm.Session, projectID int64, tasks []*Task, a web.A
 
 	for _, t := range tasks {
 		t.CreatedBy = createdBy
+		t.setRepeatContextFields(createdByContext)
 
 		// Update the assignees
 		if updateAssignees {
@@ -1468,6 +1508,11 @@ func (t *Task) updateSingleTaskInViews(s *xorm.Session, a web.Auth, fields []str
 		"project_id",
 		"bucket_id",
 		"repeat_mode",
+		"repeat_unit",
+		"repeat_interval",
+		"repeat_weekdays",
+		"repeat_from_completion",
+		"repeat_subtasks",
 		"cover_image_attachment_id",
 	}
 
@@ -1536,6 +1581,21 @@ func (t *Task) updateSingleTaskInViews(s *xorm.Session, a web.Auth, fields []str
 		if !fieldSet["repeat_mode"] {
 			t.RepeatMode = ot.RepeatMode
 		}
+		if !fieldSet["repeat_unit"] {
+			t.RepeatUnit = ot.RepeatUnit
+		}
+		if !fieldSet["repeat_interval"] {
+			t.RepeatInterval = ot.RepeatInterval
+		}
+		if !fieldSet["repeat_weekdays"] {
+			t.RepeatWeekdays = ot.RepeatWeekdays
+		}
+		if !fieldSet["repeat_from_completion"] {
+			t.RepeatFromCompletion = ot.RepeatFromCompletion
+		}
+		if !fieldSet["repeat_subtasks"] {
+			t.RepeatSubtasks = ot.RepeatSubtasks
+		}
 		if !fieldSet["cover_image_attachment_id"] {
 			t.CoverImageAttachmentID = ot.CoverImageAttachmentID
 		}
@@ -1554,8 +1614,34 @@ func (t *Task) updateSingleTaskInViews(s *xorm.Session, a web.Auth, fields []str
 		}
 	}
 
-	if err := validateRepeat(t); err != nil {
+	// Without a repeat_unit the request is read through the legacy fields. A partial
+	// update says which of the two it sets; naming repeat_unit clears the repeat.
+	legacyRepeat := t.RepeatUnit == RepeatUnitNone
+	if len(fields) > 0 {
+		setsCalendar := fieldSet["repeat_unit"] || fieldSet["repeat_interval"] || fieldSet["repeat_weekdays"] || fieldSet["repeat_from_completion"]
+		setsLegacy := fieldSet["repeat_after"] || fieldSet["repeat_mode"]
+		legacyRepeat = !setsCalendar && (setsLegacy || legacyRepeat)
+	}
+	if len(fields) == 0 && t.RepeatSubtasks == RepeatSubtasksDefault {
+		// Clients that don't know the field send it empty with everything else.
+		t.RepeatSubtasks = ot.RepeatSubtasks
+	}
+	if err := syncRepeatFields(t, &ot, legacyRepeat); err != nil {
 		return err
+	}
+	creatorContext := lazyCreatorRepeatContext(s, ot.CreatedByID)
+	t.RepeatAnchorDay, err = repeatAnchorDay(t, &ot, creatorContext)
+	if err != nil {
+		return err
+	}
+	if len(fields) > 0 {
+		// Both descriptions of the repeat are written whenever either one is.
+		for _, f := range taskRepeatColumns {
+			if fieldSet[f] {
+				colsToUpdate = appendMissingColumns(colsToUpdate, taskRepeatColumns...)
+				break
+			}
+		}
 	}
 
 	// If the task is being moved between projects, make sure to move the bucket + index as well
@@ -1639,8 +1725,12 @@ func (t *Task) updateSingleTaskInViews(s *xorm.Session, a web.Auth, fields []str
 		}
 	}
 
+	// updateDone reopens a repeating task for its next occurrence, going by the
+	// repeat as it was stored, so the buckets go by the same.
+	reopens := !ot.Done && t.Done && ot.isRepeating()
+
 	// When a task changed its done status, make sure it is in the correct bucket
-	if t.ProjectID == ot.ProjectID && !t.isRepeating() && t.Done != ot.Done {
+	if t.ProjectID == ot.ProjectID && !reopens && t.Done != ot.Done {
 		err = t.moveTaskToDoneBuckets(s, a, views)
 		if err != nil {
 			return
@@ -1650,7 +1740,7 @@ func (t *Task) updateSingleTaskInViews(s *xorm.Session, a web.Auth, fields []str
 	// Repeating tasks don't stay in the done bucket — route them back
 	// to the default bucket so the next iteration shows up in the
 	// "To-Do" column. See #2573.
-	if t.ProjectID == ot.ProjectID && t.isRepeating() && !ot.Done && t.Done {
+	if t.ProjectID == ot.ProjectID && reopens {
 		err = t.moveTaskToDefaultBuckets(s, a, views)
 		if err != nil {
 			return
@@ -1661,10 +1751,18 @@ func (t *Task) updateSingleTaskInViews(s *xorm.Session, a web.Auth, fields []str
 	preRepeatDescription := t.Description
 
 	// When a repeating task is marked as done, we update all deadlines and reminders and set it as undone
-	updateDoneAt := updateDone(&ot, t)
+	rc := defaultRepeatContext()
+	if reopens {
+		rc, err = creatorContext()
+		if err != nil {
+			return err
+		}
+	}
+	updateDoneAt, repeated := updateDone(&ot, t, rc)
 	if updateDoneAt {
 		colsToUpdate = append(colsToUpdate, "done_at")
 	}
+	reopenSubtasksToo := repeated != nil && t.reopensSubtasks(rc)
 
 	// updateDone reschedules after colsToUpdate was frozen from the caller's field list,
 	// so whatever it rewrote has to be added back or it gets computed and thrown away.
@@ -1681,6 +1779,10 @@ func (t *Task) updateSingleTaskInViews(s *xorm.Session, a web.Auth, fields []str
 		if !fieldSet["description"] && t.Description != preRepeatDescription {
 			colsToUpdate = append(colsToUpdate, "description")
 		}
+	}
+	// The anchor is the server's to keep; write it whenever it changed.
+	if len(fields) == 0 || t.RepeatAnchorDay != ot.RepeatAnchorDay {
+		colsToUpdate = append(colsToUpdate, "repeat_anchor_day")
 	}
 
 	// Update the reminders
@@ -1795,6 +1897,13 @@ func (t *Task) updateSingleTaskInViews(s *xorm.Session, a web.Auth, fields []str
 	if t.RepeatMode == TaskRepeatModeDefault {
 		ot.RepeatMode = TaskRepeatModeDefault
 	}
+	// The calendar repeat fields are fully resolved by now, zero values included.
+	ot.RepeatUnit = t.RepeatUnit
+	ot.RepeatInterval = t.RepeatInterval
+	ot.RepeatWeekdays = t.RepeatWeekdays
+	ot.RepeatFromCompletion = t.RepeatFromCompletion
+	ot.RepeatAnchorDay = t.RepeatAnchorDay
+	ot.RepeatSubtasks = t.RepeatSubtasks
 	// Is Favorite
 	if !t.IsFavorite {
 		ot.IsFavorite = false
@@ -1811,6 +1920,11 @@ func (t *Task) updateSingleTaskInViews(s *xorm.Session, a web.Auth, fields []str
 	if err != nil {
 		return err
 	}
+	rc, err = creatorContext()
+	if err != nil {
+		return err
+	}
+	t.setRepeatContextFields(rc)
 
 	// Get the task updated timestamp in a new struct - if we'd just try to put it into t which we already have, it
 	// would still contain the old updated date.
@@ -1825,6 +1939,12 @@ func (t *Task) updateSingleTaskInViews(s *xorm.Session, a web.Auth, fields []str
 		Task: t,
 		Doer: doerFromAuth(s, a),
 	})
+
+	if reopenSubtasksToo {
+		if err := reopenSubtasks(s, a, t.ID, *repeated); err != nil {
+			return err
+		}
+	}
 
 	return updateProjectLastUpdated(s, &Project{ID: t.ProjectID})
 }
@@ -1950,15 +2070,6 @@ func (t *Task) moveTaskToDefaultBuckets(s *xorm.Session, a web.Auth, views []*Pr
 	return nil
 }
 
-func addOneMonthToDate(d time.Time) time.Time {
-	// Clamp, otherwise time.Date rolls Feb 31 into March.
-	day := d.Day()
-	if lastDay := time.Date(d.Year(), d.Month()+2, 0, 0, 0, 0, 0, time.UTC).Day(); day > lastDay {
-		day = lastDay
-	}
-	return time.Date(d.Year(), d.Month()+1, day, d.Hour(), d.Minute(), d.Second(), d.Nanosecond(), config.GetTimeZone())
-}
-
 // addRepeatIntervalToTime advances t by whole multiples of duration until
 // it is strictly after now. The previous O(n) loop made a one-second
 // interval with an ancient due_date trivial DoS (GHSA-r4fg-73rc-hhh7);
@@ -2012,144 +2123,6 @@ func repeatReferenceDate(t *Task) time.Time {
 	return earliest
 }
 
-func setTaskDatesDefault(oldTask, newTask *Task) {
-	if oldTask.RepeatAfter == 0 {
-		return
-	}
-
-	// Current time in an extra variable to base all calculations on the same time
-	now := time.Now()
-
-	repeatDuration := time.Duration(oldTask.RepeatAfter) * time.Second
-
-	// Only the reference date is caught up past now; every other date moves by the same
-	// amount. Catching each date up on its own could move the start date or a reminder
-	// one interval further than the due date when the task was completed late.
-	ref := repeatReferenceDate(oldTask)
-	newRef := addRepeatIntervalToTime(now, ref, repeatDuration)
-	shift := func(t time.Time) time.Time {
-		if t.IsZero() {
-			return t
-		}
-		return shiftTime(t, ref, newRef)
-	}
-
-	// assuming we'll merge the new task over the old task
-	if !oldTask.DueDate.IsZero() {
-		newTask.DueDate = shift(oldTask.DueDate)
-	}
-
-	newTask.Reminders = oldTask.Reminders
-	for in, r := range oldTask.Reminders {
-		newTask.Reminders[in].Reminder = shift(r.Reminder)
-	}
-
-	if !oldTask.StartDate.IsZero() {
-		newTask.StartDate = shift(oldTask.StartDate)
-	}
-
-	if !oldTask.EndDate.IsZero() {
-		newTask.EndDate = shift(oldTask.EndDate)
-	}
-
-	newTask.Done = false
-}
-
-func setTaskDatesMonthRepeat(oldTask, newTask *Task) {
-	if !oldTask.DueDate.IsZero() {
-		newTask.DueDate = addOneMonthToDate(oldTask.DueDate)
-	}
-
-	newTask.Reminders = oldTask.Reminders
-	if len(oldTask.Reminders) > 0 {
-		for in, r := range oldTask.Reminders {
-			newTask.Reminders[in].Reminder = addOneMonthToDate(r.Reminder)
-		}
-	}
-
-	if !oldTask.StartDate.IsZero() && !oldTask.EndDate.IsZero() {
-		diff := oldTask.EndDate.Sub(oldTask.StartDate)
-		newTask.StartDate = addOneMonthToDate(oldTask.StartDate)
-		newTask.EndDate = newTask.StartDate.Add(diff)
-	} else {
-		if !oldTask.StartDate.IsZero() {
-			newTask.StartDate = addOneMonthToDate(oldTask.StartDate)
-		}
-
-		if !oldTask.EndDate.IsZero() {
-			newTask.EndDate = addOneMonthToDate(oldTask.EndDate)
-		}
-	}
-
-	newTask.Done = false
-}
-
-func setTaskDatesFromCurrentDateRepeat(oldTask, newTask *Task) {
-	if oldTask.RepeatAfter == 0 {
-		return
-	}
-
-	// Current time in an extra variable to base all calculations on the same time
-	now := time.Now()
-
-	repeatDuration := time.Duration(oldTask.RepeatAfter) * time.Second
-
-	// assuming we'll merge the new task over the old task
-	if !oldTask.DueDate.IsZero() {
-		newTask.DueDate = now.Add(repeatDuration)
-	}
-
-	newTask.Reminders = oldTask.Reminders
-	// The earliest reminder moves to now + interval, all others keep their distance to it.
-	if len(oldTask.Reminders) > 0 {
-		first := oldTask.Reminders[0].Reminder
-		for _, r := range oldTask.Reminders[1:] {
-			if r.Reminder.Before(first) {
-				first = r.Reminder
-			}
-		}
-		newFirst := now.Add(repeatDuration)
-		for in, r := range oldTask.Reminders {
-			newTask.Reminders[in].Reminder = shiftTime(r.Reminder, first, newFirst)
-		}
-	}
-
-	// We want to preserve intervals among the due, start and end dates.
-	// The due date is used as a reference point for all new dates, so the
-	// behaviour depends on whether the due date is set at all.
-	if oldTask.DueDate.IsZero() {
-		// If a task has no due date, but does have a start and end date, the
-		// end date should keep the difference to the start date when setting
-		// them as new
-		if !oldTask.StartDate.IsZero() && !oldTask.EndDate.IsZero() {
-			newTask.StartDate = now.Add(repeatDuration)
-			newTask.EndDate = shiftTime(oldTask.EndDate, oldTask.StartDate, newTask.StartDate)
-		} else {
-			if !oldTask.StartDate.IsZero() {
-				newTask.StartDate = now.Add(repeatDuration)
-			}
-
-			if !oldTask.EndDate.IsZero() {
-				newTask.EndDate = now.Add(repeatDuration)
-			}
-		}
-	} else {
-		// If the old task has a start and due date, we set the new start date
-		// to preserve the interval between them.
-		if !oldTask.StartDate.IsZero() {
-			newTask.StartDate = shiftTime(oldTask.StartDate, oldTask.DueDate, newTask.DueDate)
-		}
-
-		// If the old task has an end and due date, we set the new end date
-		// to preserve the interval between them.
-		if !oldTask.EndDate.IsZero() {
-			newTask.EndDate = shiftTime(oldTask.EndDate, oldTask.DueDate, newTask.DueDate)
-		}
-	}
-
-	newTask.Done = false
-}
-
 // shiftTime moves t by the same offset that takes from to to.
 // time.Time.Sub saturates at ~292 years, so for larger spans the offset is
 // applied as whole years plus a small remainder instead of one Duration.
@@ -2177,31 +2150,26 @@ func resetDescriptionChecklist(description string) string {
 	return description
 }
 
-// This helper function updates the reminders, doneAt, start, end and due dates of the *old* task
-// and saves the new values in the newTask object.
-// We make a few assumptions here:
-//  1. Everything in oldTask is the truth - we figure out if we update anything at all if oldTask.RepeatAfter has a value > 0
-//  2. Because of 1., this functions should not be used to update values other than Done in the same go
-func updateDone(oldTask *Task, newTask *Task) (updateDoneAt bool) {
-	// Track if the done status changed before repeat helpers modify it
+// updateDone sets newTask's done timestamp when its done state changes. When a
+// repeating task is marked done it is reopened for its next occurrence instead:
+// its dates and reminders move on and its checklist is unchecked. The repeat
+// settings are read from oldTask, the stored task, and rc is its creator's
+// context. It returns whether the done state changed and, when the task
+// repeated, how far it moved.
+func updateDone(oldTask *Task, newTask *Task, rc repeatContext) (updateDoneAt bool, repeated *repeatShift) {
+	// Track if the done status changed before the repeat reopens the task
 	doneStatusChanged := oldTask.Done != newTask.Done
 
 	if !oldTask.Done && newTask.Done {
-		switch oldTask.RepeatMode {
-		case TaskRepeatModeMonth:
-			setTaskDatesMonthRepeat(oldTask, newTask)
-		case TaskRepeatModeFromCurrentDate:
-			setTaskDatesFromCurrentDateRepeat(oldTask, newTask)
-		case TaskRepeatModeDefault:
-			setTaskDatesDefault(oldTask, newTask)
-		}
-
-		// A recurring task reopens for its next occurrence, so its checklist starts fresh.
-		if oldTask.isRepeating() && !newTask.Done {
+		now := time.Now()
+		if rule, ok := repeatRuleFor(oldTask, rc); ok {
+			shift := scheduleNextOccurrence(oldTask, newTask, rule, now)
+			repeated = &shift
+			// A recurring task reopens for its next occurrence, so its checklist starts fresh.
 			newTask.Description = resetDescriptionChecklist(newTask.Description)
 		}
 
-		newTask.DoneAt = time.Now()
+		newTask.DoneAt = now
 	}
 
 	// When unmarking a task as done, reset the timestamp
@@ -2209,7 +2177,7 @@ func updateDone(oldTask *Task, newTask *Task) (updateDoneAt bool) {
 		newTask.DoneAt = time.Time{}
 	}
 
-	return doneStatusChanged
+	return doneStatusChanged, repeated
 }
 
 // Set the absolute trigger dates for Reminders with relative period

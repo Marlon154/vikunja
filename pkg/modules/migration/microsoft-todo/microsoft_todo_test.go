@@ -167,9 +167,10 @@ func TestConverting(t *testing.T) {
 				},
 				{
 					Task: models.Task{
-						Title:       "Task 7",
-						DueDate:     testtimeTime,
-						RepeatAfter: 60 * 60 * 24 * 7, // The amount of seconds in a week
+						Title:          "Task 7",
+						DueDate:        testtimeTime,
+						RepeatUnit:     models.RepeatUnitWeek,
+						RepeatInterval: 1,
 					},
 				},
 			},
@@ -204,29 +205,31 @@ func TestConverting(t *testing.T) {
 }
 
 func TestConvertRecurrencePattern(t *testing.T) {
-	const day = int64(60 * 60 * 24)
-
 	tests := []struct {
-		pattern     pattern
-		mode        models.TaskRepeatMode
-		repeatAfter int64
+		pattern  pattern
+		unit     models.RepeatUnit
+		interval int64
+		weekdays int
 	}{
-		{pattern{Type: "daily", Interval: 3}, models.TaskRepeatModeDefault, 3 * day},
-		{pattern{Type: "weekly", Interval: 2}, models.TaskRepeatModeDefault, 14 * day},
-		{pattern{Type: "absoluteMonthly", Interval: 1}, models.TaskRepeatModeMonth, 0},
-		{pattern{Type: "relativeMonthly", Interval: 1}, models.TaskRepeatModeMonth, 0},
-		{pattern{Type: "absoluteMonthly", Interval: 3}, models.TaskRepeatModeDefault, 90 * day},
-		{pattern{Type: "absoluteYearly", Interval: 1}, models.TaskRepeatModeDefault, 365 * day},
-		{pattern{Type: "relativeYearly", Interval: 2}, models.TaskRepeatModeDefault, 730 * day},
-		{pattern{Type: "daily", Interval: 0}, models.TaskRepeatModeDefault, day},
-		{pattern{Type: "somethingNew", Interval: 1}, models.TaskRepeatModeDefault, 0},
+		{pattern{Type: "daily", Interval: 3}, models.RepeatUnitDay, 3, 0},
+		{pattern{Type: "weekly", Interval: 2}, models.RepeatUnitWeek, 2, 0},
+		{pattern{Type: "weekly", Interval: 1, DaysOfWeek: []string{"monday", "tuesday", "wednesday", "thursday", "friday"}}, models.RepeatUnitWeekday, 1, models.DefaultWorkDays},
+		{pattern{Type: "weekly", Interval: 2, DaysOfWeek: []string{"Saturday"}}, models.RepeatUnitWeekday, 2, 1 << 6},
+		{pattern{Type: "absoluteMonthly", Interval: 1}, models.RepeatUnitMonth, 1, 0},
+		{pattern{Type: "relativeMonthly", Interval: 1}, models.RepeatUnitMonth, 1, 0},
+		{pattern{Type: "absoluteMonthly", Interval: 3}, models.RepeatUnitMonth, 3, 0},
+		{pattern{Type: "absoluteYearly", Interval: 1}, models.RepeatUnitYear, 1, 0},
+		{pattern{Type: "relativeYearly", Interval: 2}, models.RepeatUnitYear, 2, 0},
+		{pattern{Type: "daily", Interval: 0}, models.RepeatUnitDay, 1, 0},
+		{pattern{Type: "somethingNew", Interval: 1}, models.RepeatUnitNone, 0, 0},
 	}
 
 	for _, tt := range tests {
-		t.Run(fmt.Sprintf("%s every %d", tt.pattern.Type, tt.pattern.Interval), func(t *testing.T) {
-			mode, repeatAfter := convertRecurrencePattern(&tt.pattern)
-			assert.Equal(t, tt.mode, mode)
-			assert.Equal(t, tt.repeatAfter, repeatAfter)
+		t.Run(fmt.Sprintf("%s every %d on %v", tt.pattern.Type, tt.pattern.Interval, tt.pattern.DaysOfWeek), func(t *testing.T) {
+			unit, interval, weekdays := convertRecurrencePattern(&tt.pattern)
+			assert.Equal(t, tt.unit, unit)
+			assert.Equal(t, tt.interval, interval)
+			assert.Equal(t, tt.weekdays, weekdays)
 		})
 	}
 }

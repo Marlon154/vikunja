@@ -1,8 +1,15 @@
-import type {IRepeatAfter} from '@/types/IRepeatAfter'
+import type {RepeatUnit} from '@/helpers/repeat'
+
+export interface ParsedRepeat {
+	unit: Exclude<RepeatUnit, ''>,
+	interval: number,
+	// Days of a weekday repeat, bit 0 is Sunday; 0 follows the work week.
+	weekdays: number,
+}
 
 export interface repeatParsedResult {
 	textWithoutMatched: string,
-	repeats: IRepeatAfter | null,
+	repeats: ParsedRepeat | null,
 }
 
 export interface ParsedTaskText {
@@ -12,7 +19,7 @@ export interface ParsedTaskText {
 	project: string | null,
 	priority: number | null,
 	assignees: string[],
-	repeats: IRepeatAfter | null,
+	repeats: ParsedRepeat | null,
 }
 
 export interface Prefixes {

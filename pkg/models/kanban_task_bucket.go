@@ -94,6 +94,47 @@ func (b *TaskBucket) upsert(s *xorm.Session) (err error) {
 }
 
 // updateTaskBucket is internally used to actually do the update.
+// moveIntoOtherDoneBuckets puts a task that was just marked done into the done
+// bucket of every other manual kanban view of the project.
+func moveIntoOtherDoneBuckets(s *xorm.Session, view *ProjectView, taskID int64) error {
+	viewsWithDoneBucket := []*ProjectView{}
+	err := s.
+		Where("project_id = ? AND view_kind = ? AND bucket_configuration_mode = ? AND id != ? AND done_bucket_id != 0",
+			view.ProjectID, ProjectViewKindKanban, BucketConfigurationModeManual, view.ID).
+		Find(&viewsWithDoneBucket)
+	if err != nil {
+		return err
+	}
+	for _, v := range viewsWithDoneBucket {
+		newBucket := &TaskBucket{
+			TaskID:        taskID,
+			ProjectViewID: v.ID,
+			BucketID:      v.DoneBucketID,
+		}
+		if err := newBucket.upsert(s); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// repeatFromDoneBucket schedules the next occurrence of a repeating task that was
+// dropped into the done bucket. It returns how far the task moved when its
+// subtasks reopen with it, nil otherwise.
+func repeatFromDoneBucket(s *xorm.Session, task *Task) (*repeatShift, error) {
+	oldTask := *task
+	oldTask.Done = false
+	rc, err := repeatContextForCreator(s, task.CreatedByID)
+	if err != nil {
+		return nil, err
+	}
+	_, repeated := updateDone(&oldTask, task, rc)
+	if repeated == nil || !task.reopensSubtasks(rc) {
+		return nil, nil
+	}
+	return repeated, nil
+}
+
 func updateTaskBucket(s *xorm.Session, a web.Auth, b *TaskBucket) (err error) {
 	oldTaskBucket := &TaskBucket{}
 	_, err = s.
@@ -143,6 +184,8 @@ func updateTaskBucket(s *xorm.Session, a web.Auth, b *TaskBucket) (err error) {
 	}
 
 	var updateBucket = true
+	// How far a repeating task moved when it was dropped into the done bucket, if its subtasks reopen with it.
+	var reopenSubtasksAfter *repeatShift
 
 	// mark task done if moved into or out of the done bucket
 	// Only change the done state if the task's done value actually changes
@@ -152,9 +195,10 @@ func updateTaskBucket(s *xorm.Session, a web.Auth, b *TaskBucket) (err error) {
 			doneChanged = true
 			task.Done = true
 			if task.isRepeating() {
-				oldTask := *task
-				oldTask.Done = false
-				updateDone(&oldTask, task)
+				reopenSubtasksAfter, err = repeatFromDoneBucket(s, task)
+				if err != nil {
+					return err
+				}
 				// A repeating task doesn't stay in the done bucket; route
 				// it back to the view's default bucket so the user sees
 				// the next iteration waiting in the "To-Do" column.
@@ -190,6 +234,8 @@ func updateTaskBucket(s *xorm.Session, a web.Auth, b *TaskBucket) (err error) {
 				"start_date",
 				"end_date",
 				"done_at",
+				"description",
+				"repeat_anchor_day",
 			).
 			Update(task)
 		if err != nil {
@@ -201,26 +247,18 @@ func updateTaskBucket(s *xorm.Session, a web.Auth, b *TaskBucket) (err error) {
 			return
 		}
 
-		// Since the done state of the task was changed, we need to move the task into all done buckets everywhere
-		if task.Done {
-			viewsWithDoneBucket := []*ProjectView{}
-			err = s.
-				Where("project_id = ? AND view_kind = ? AND bucket_configuration_mode = ? AND id != ? AND done_bucket_id != 0",
-					view.ProjectID, ProjectViewKindKanban, BucketConfigurationModeManual, view.ID).
-				Find(&viewsWithDoneBucket)
+		if reopenSubtasksAfter != nil {
+			err = reopenSubtasks(s, a, task.ID, *reopenSubtasksAfter)
 			if err != nil {
 				return
 			}
-			for _, v := range viewsWithDoneBucket {
-				newBucket := &TaskBucket{
-					TaskID:        task.ID,
-					ProjectViewID: v.ID,
-					BucketID:      v.DoneBucketID,
-				}
-				err = newBucket.upsert(s)
-				if err != nil {
-					return
-				}
+		}
+
+		// Since the done state of the task was changed, we need to move the task into all done buckets everywhere
+		if task.Done {
+			err = moveIntoOtherDoneBuckets(s, view, task.ID)
+			if err != nil {
+				return
 			}
 		}
 	}

@@ -56,6 +56,11 @@ const writableFields = [
 	'percent_done',
 	'repeat_after',
 	'repeat_mode',
+	'repeat_unit',
+	'repeat_interval',
+	'repeat_weekdays',
+	'repeat_from_completion',
+	'repeat_subtasks',
 	'is_favorite',
 	'bucket_id',
 	'project_id',
@@ -170,6 +175,9 @@ export function updateTaskMutationOptions(optimistic = false) {
 		onSuccess: (task, input, client) => {
 			replaceTaskEverywhere(client, task)
 			reconcileDoneBuckets(client, normalizeTask({...task, id: input.id}))
+			// Sent done but still open: the task repeated, which may have reopened
+			// its subtasks. The response doesn't carry them, so fetch what is shown.
+			if (input.done && task.done === false) void invalidateTaskMembership(client, input.id, 'active')
 		},
 		onSettled: ({id}, client) => invalidateTaskMembership(client, id),
 	})

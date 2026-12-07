@@ -40,6 +40,11 @@ export type TaskResponse = Omit<TaskReadOneBody,
 	'bucket_id' |
 	'repeat_after' |
 	'repeat_mode' |
+	'repeat_unit' |
+	'repeat_interval' |
+	'repeat_weekdays' |
+	'repeat_from_completion' |
+	'repeat_anchor_day' |
 	'cover_image_attachment_id' |
 	'labels' |
 	'assignees' |
@@ -63,6 +68,11 @@ export type TaskResponse = Omit<TaskReadOneBody,
 	bucket_id: number
 	repeat_after: number
 	repeat_mode: number
+	repeat_unit: string
+	repeat_interval: number
+	repeat_weekdays: number
+	repeat_from_completion: boolean
+	readonly repeat_anchor_day: number
 	cover_image_attachment_id: number
 	labels: Label[]
 	assignees: User[]
@@ -108,6 +118,11 @@ export function normalizeTask(task: Task): TaskResponse {
 		bucket_id: task.bucket_id ?? 0,
 		repeat_after: task.repeat_after ?? 0,
 		repeat_mode: task.repeat_mode ?? 0,
+		repeat_unit: task.repeat_unit ?? '',
+		repeat_interval: task.repeat_interval ?? 0,
+		repeat_weekdays: task.repeat_weekdays ?? 0,
+		repeat_from_completion: task.repeat_from_completion ?? false,
+		repeat_anchor_day: task.repeat_anchor_day ?? 0,
 		cover_image_attachment_id: task.cover_image_attachment_id ?? 0,
 		labels: task.labels ?? [],
 		assignees: task.assignees ?? [],
