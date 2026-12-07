@@ -191,6 +191,10 @@ export type AdminUserSettingsBody = {
      */
     frontend_settings?: unknown;
     /**
+     * If true, the subtasks of repeating tasks the user creates stay done when the task repeats, instead of reopening with it. A task's own repeat_subtasks overrides this.
+     */
+    keep_subtasks_on_repeat?: boolean;
+    /**
      * The user's language.
      */
     language?: string;
@@ -2520,6 +2524,14 @@ export type Task = {
      */
     repeat_mode?: number;
     /**
+     * What happens to the task's subtasks, and theirs, when it repeats: reopen marks them undone and moves their dates along with the task's, keep leaves them as they are. Empty follows the creator's keep_subtasks_on_repeat setting; a full update that sends it empty keeps the stored value. Subtasks that repeat on their own, or that the user can't edit, are left alone.
+     */
+    repeat_subtasks?: '' | 'reopen' | 'keep';
+    /**
+     * What happens to the subtasks when repeat_subtasks is empty: the creator's setting. Set by the server.
+     */
+    readonly repeat_subtasks_default?: 'reopen' | 'keep';
+    /**
      * The time zone the repeat counts days in: the creator's, or the server's default. Set by the server.
      */
     readonly repeat_time_zone?: string;
@@ -2893,6 +2905,14 @@ export type TaskReadOneBody = {
      * How the task repeats when marked done: 0 = after repeat_after seconds, 1 = monthly (ignores repeat_after), 2 = from the current date rather than the last set date.
      */
     repeat_mode?: number;
+    /**
+     * What happens to the task's subtasks, and theirs, when it repeats: reopen marks them undone and moves their dates along with the task's, keep leaves them as they are. Empty follows the creator's keep_subtasks_on_repeat setting; a full update that sends it empty keeps the stored value. Subtasks that repeat on their own, or that the user can't edit, are left alone.
+     */
+    repeat_subtasks?: '' | 'reopen' | 'keep';
+    /**
+     * What happens to the subtasks when repeat_subtasks is empty: the creator's setting. Set by the server.
+     */
+    readonly repeat_subtasks_default?: 'reopen' | 'keep';
     /**
      * The time zone the repeat counts days in: the creator's, or the server's default. Set by the server.
      */
@@ -3650,6 +3670,14 @@ export type TrashedTask = {
      */
     repeat_mode?: number;
     /**
+     * What happens to the task's subtasks, and theirs, when it repeats: reopen marks them undone and moves their dates along with the task's, keep leaves them as they are. Empty follows the creator's keep_subtasks_on_repeat setting; a full update that sends it empty keeps the stored value. Subtasks that repeat on their own, or that the user can't edit, are left alone.
+     */
+    repeat_subtasks?: '' | 'reopen' | 'keep';
+    /**
+     * What happens to the subtasks when repeat_subtasks is empty: the creator's setting. Set by the server.
+     */
+    readonly repeat_subtasks_default?: 'reopen' | 'keep';
+    /**
      * The time zone the repeat counts days in: the creator's, or the server's default. Set by the server.
      */
     readonly repeat_time_zone?: string;
@@ -3896,6 +3924,10 @@ export type UserGeneralSettings = {
      * Arbitrary settings used only by the frontend. Any JSON value; stored and returned verbatim.
      */
     frontend_settings?: unknown;
+    /**
+     * If true, the subtasks of repeating tasks the user creates stay done when the task repeats, instead of reopening with it. A task's own repeat_subtasks overrides this.
+     */
+    keep_subtasks_on_repeat?: boolean;
     /**
      * The user's language.
      */
@@ -4343,6 +4375,10 @@ export type AdminUserSettingsBodyWritable = {
      * Arbitrary settings used only by the frontend. Any JSON value; stored and returned verbatim.
      */
     frontend_settings?: unknown;
+    /**
+     * If true, the subtasks of repeating tasks the user creates stay done when the task repeats, instead of reopening with it. A task's own repeat_subtasks overrides this.
+     */
+    keep_subtasks_on_repeat?: boolean;
     /**
      * The user's language.
      */
@@ -5378,6 +5414,10 @@ export type TaskWritable = {
      */
     repeat_mode?: number;
     /**
+     * What happens to the task's subtasks, and theirs, when it repeats: reopen marks them undone and moves their dates along with the task's, keep leaves them as they are. Empty follows the creator's keep_subtasks_on_repeat setting; a full update that sends it empty keeps the stored value. Subtasks that repeat on their own, or that the user can't edit, are left alone.
+     */
+    repeat_subtasks?: '' | 'reopen' | 'keep';
+    /**
      * The unit the task repeats by when marked done: empty (no repeat), second, minute, hour, day, week, month, year or weekday. Day-based units keep the time of day across daylight saving changes; month and year keep the day of month, using the month's last day when it is shorter. Takes precedence over repeat_after and repeat_mode, which the server keeps in sync as an approximation for older clients. A request with an empty repeat_unit is read through repeat_after and repeat_mode, so to stop a repeat also set repeat_after to 0.
      */
     repeat_unit?: string;
@@ -5494,6 +5534,10 @@ export type TaskReadOneBodyWritable = {
      * How the task repeats when marked done: 0 = after repeat_after seconds, 1 = monthly (ignores repeat_after), 2 = from the current date rather than the last set date.
      */
     repeat_mode?: number;
+    /**
+     * What happens to the task's subtasks, and theirs, when it repeats: reopen marks them undone and moves their dates along with the task's, keep leaves them as they are. Empty follows the creator's keep_subtasks_on_repeat setting; a full update that sends it empty keeps the stored value. Subtasks that repeat on their own, or that the user can't edit, are left alone.
+     */
+    repeat_subtasks?: '' | 'reopen' | 'keep';
     /**
      * The unit the task repeats by when marked done: empty (no repeat), second, minute, hour, day, week, month, year or weekday. Day-based units keep the time of day across daylight saving changes; month and year keep the day of month, using the month's last day when it is shorter. Takes precedence over repeat_after and repeat_mode, which the server keeps in sync as an approximation for older clients. A request with an empty repeat_unit is read through repeat_after and repeat_mode, so to stop a repeat also set repeat_after to 0.
      */
@@ -5768,6 +5812,10 @@ export type TrashedTaskWritable = {
      */
     repeat_mode?: number;
     /**
+     * What happens to the task's subtasks, and theirs, when it repeats: reopen marks them undone and moves their dates along with the task's, keep leaves them as they are. Empty follows the creator's keep_subtasks_on_repeat setting; a full update that sends it empty keeps the stored value. Subtasks that repeat on their own, or that the user can't edit, are left alone.
+     */
+    repeat_subtasks?: '' | 'reopen' | 'keep';
+    /**
      * The unit the task repeats by when marked done: empty (no repeat), second, minute, hour, day, week, month, year or weekday. Day-based units keep the time of day across daylight saving changes; month and year keep the day of month, using the month's last day when it is shorter. Takes precedence over repeat_after and repeat_mode, which the server keeps in sync as an approximation for older clients. A request with an empty repeat_unit is read through repeat_after and repeat_mode, so to stop a repeat also set repeat_after to 0.
      */
     repeat_unit?: string;
@@ -5894,6 +5942,10 @@ export type UserGeneralSettingsWritable = {
      * Arbitrary settings used only by the frontend. Any JSON value; stored and returned verbatim.
      */
     frontend_settings?: unknown;
+    /**
+     * If true, the subtasks of repeating tasks the user creates stay done when the task repeats, instead of reopening with it. A task's own repeat_subtasks overrides this.
+     */
+    keep_subtasks_on_repeat?: boolean;
     /**
      * The user's language.
      */

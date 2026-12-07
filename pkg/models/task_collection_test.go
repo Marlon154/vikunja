@@ -2004,6 +2004,7 @@ func TestTaskCollection_ReadAll(t *testing.T) {
 			for _, want := range tt.want {
 				want.RepeatWorkDays = DefaultWorkDays
 				want.RepeatTimeZone = config.GetTimeZone().String()
+				want.RepeatSubtasksDefault = RepeatSubtasksReopen
 			}
 			if diff, equal := messagediff.PrettyDiff(tt.want, got); !equal {
 				var is bool

@@ -27,6 +27,7 @@ type tasks20261207095036 struct {
 	RepeatWeekdays       int    `xorm:"int not null default 0"`
 	RepeatFromCompletion bool   `xorm:"bool not null default false"`
 	RepeatAnchorDay      int    `xorm:"int not null default 0"`
+	RepeatSubtasks       string `xorm:"varchar(8) not null default ''"`
 }
 
 func (tasks20261207095036) TableName() string {
@@ -34,7 +35,8 @@ func (tasks20261207095036) TableName() string {
 }
 
 type users20261207095036 struct {
-	WorkDays int `xorm:"int null"`
+	WorkDays             int  `xorm:"int null"`
+	KeepSubtasksOnRepeat bool `xorm:"bool not null default false"`
 }
 
 func (users20261207095036) TableName() string {
@@ -112,7 +114,7 @@ func addCalendarRepeat20261207095036(tx *xorm.Engine) error {
 func init() {
 	migrations = append(migrations, &xormigrate.Migration{
 		ID:          "20261207095036",
-		Description: "Add calendar repeat units to tasks and a work week to users",
+		Description: "Add calendar repeat units and subtask handling to tasks, and a work week and subtask default to users",
 		Migrate:     addCalendarRepeat20261207095036,
 		Rollback: func(tx *xorm.Engine) error {
 			return nil

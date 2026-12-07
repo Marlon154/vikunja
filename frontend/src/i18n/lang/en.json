@@ -168,6 +168,7 @@
         "weekStartSaturday": "Saturday",
         "workWeek": "Work week",
         "workWeekHelp": "Tasks that repeat every workday fall on these days.",
+        "reopenSubtasks": "Reopen subtasks when a task I created repeats",
         "language": "Language",
         "defaultProject": "Default project",
         "defaultView": "Default view",
@@ -1441,6 +1442,7 @@
         "fromCurrentDate": "{interval}, from completion date"
       },
       "fromCurrentDate": "From completion date",
+      "reopenSubtasks": "Reopen subtasks when this repeats",
       "invalidAmount": "Please enter more than 0."
     },
     "quickAddMagic": {

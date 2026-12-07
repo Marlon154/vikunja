@@ -437,3 +437,159 @@ func TestTask_RepeatCalendarFields(t *testing.T) {
 		assert.Equal(t, int64(1), duplicate.Task.RepeatInterval)
 	})
 }
+
+func TestTask_RepeatReopensSubtasks(t *testing.T) {
+	u := &user.User{ID: 1}
+	berlin, err := time.LoadLocation("Europe/Berlin")
+	require.NoError(t, err)
+	due := time.Date(2099, 1, 5, 9, 0, 0, 0, berlin)
+	childDue := due.Add(-2 * time.Hour)
+
+	relate := func(t *testing.T, s *xorm.Session, taskID, subtaskID int64) {
+		t.Helper()
+		_, err := s.Insert(&TaskRelation{TaskID: taskID, OtherTaskID: subtaskID, RelationKind: RelationKindSubtask, CreatedByID: 1})
+		require.NoError(t, err)
+	}
+	// A weekly task with a checklist of subtasks: child, and grandchild under it.
+	create := func(t *testing.T, s *xorm.Session, subtasks RepeatSubtasks) (parent, child, grandchild *Task) {
+		t.Helper()
+		setRepeatSettings(t, s, 0)
+		parent = &Task{Title: "weekly review", ProjectID: 1, DueDate: due, RepeatUnit: RepeatUnitWeek, RepeatSubtasks: subtasks}
+		require.NoError(t, parent.Create(s, u))
+		child = &Task{Title: "inbox zero", ProjectID: 1, DueDate: childDue, Done: true}
+		require.NoError(t, child.Create(s, u))
+		grandchild = &Task{Title: "archive mail", ProjectID: 1, Done: true}
+		require.NoError(t, grandchild.Create(s, u))
+		relate(t, s, parent.ID, child.ID)
+		relate(t, s, child.ID, grandchild.ID)
+		return parent, child, grandchild
+	}
+	markDone := func(t *testing.T, s *xorm.Session, task *Task) {
+		t.Helper()
+		done := &Task{ID: task.ID, Title: task.Title, ProjectID: 1, DueDate: due, Done: true, RepeatUnit: RepeatUnitWeek, RepeatSubtasks: task.RepeatSubtasks}
+		require.NoError(t, done.Update(s, u))
+		require.NoError(t, s.Commit())
+	}
+	assertSubtask := func(t *testing.T, id int64, done bool, dueDate time.Time) {
+		t.Helper()
+		s := db.NewSession()
+		defer s.Close()
+		got := &Task{}
+		exists, err := s.ID(id).Get(got)
+		require.NoError(t, err)
+		require.True(t, exists)
+		assert.Equal(t, done, got.Done, "done of task %d", id)
+		assert.True(t, dueDate.Equal(got.DueDate), "due date of task %d: want %s, got %s", id, dueDate, got.DueDate)
+	}
+
+	t.Run("subtasks reopen and move along with the task", func(t *testing.T) {
+		db.LoadAndAssertFixtures(t)
+		s := db.NewSession()
+		defer s.Close()
+
+		parent, child, grandchild := create(t, s, RepeatSubtasksDefault)
+		assert.Equal(t, RepeatSubtasksReopen, parent.RepeatSubtasksDefault)
+
+		// A subtask with a schedule of its own, and one user 1 may only read.
+		ownSchedule := &Task{Title: "water plants", ProjectID: 1, DueDate: due.AddDate(0, 0, 3), RepeatUnit: RepeatUnitDay}
+		require.NoError(t, ownSchedule.Create(s, u))
+		relate(t, s, parent.ID, ownSchedule.ID)
+		_, err := s.ID(32).Cols("done").Update(&Task{Done: true})
+		require.NoError(t, err)
+		relate(t, s, parent.ID, 32)
+
+		markDone(t, s, parent)
+
+		assertSubtask(t, parent.ID, false, due.AddDate(0, 0, 7))
+		assertSubtask(t, child.ID, false, childDue.AddDate(0, 0, 7))
+		assertSubtask(t, grandchild.ID, false, time.Time{})
+		assertSubtask(t, ownSchedule.ID, false, due.AddDate(0, 0, 3))
+		assertSubtask(t, 32, true, time.Time{})
+		// The reopened subtask left the done bucket for the default one.
+		db.AssertMissing(t, "task_buckets", map[string]interface{}{
+			"task_id":         child.ID,
+			"project_view_id": 4,
+			"bucket_id":       3,
+		})
+		db.AssertExists(t, "task_buckets", map[string]interface{}{
+			"task_id":         child.ID,
+			"project_view_id": 4,
+			"bucket_id":       1,
+		}, false)
+	})
+
+	t.Run("keep leaves the subtasks done", func(t *testing.T) {
+		db.LoadAndAssertFixtures(t)
+		s := db.NewSession()
+		defer s.Close()
+
+		parent, child, _ := create(t, s, RepeatSubtasksKeep)
+		markDone(t, s, parent)
+
+		assertSubtask(t, parent.ID, false, due.AddDate(0, 0, 7))
+		assertSubtask(t, child.ID, true, childDue)
+	})
+
+	t.Run("the creator's setting decides for a task that doesn't", func(t *testing.T) {
+		db.LoadAndAssertFixtures(t)
+		s := db.NewSession()
+		defer s.Close()
+
+		parent, child, _ := create(t, s, RepeatSubtasksDefault)
+		reopening, reopened, _ := create(t, s, RepeatSubtasksReopen)
+		_, err := s.ID(1).Cols("keep_subtasks_on_repeat").Update(&user.User{KeepSubtasksOnRepeat: true})
+		require.NoError(t, err)
+
+		read := &Task{ID: parent.ID}
+		require.NoError(t, read.ReadOne(s, u))
+		assert.Equal(t, RepeatSubtasksKeep, read.RepeatSubtasksDefault)
+
+		markDone(t, s, parent)
+		assertSubtask(t, child.ID, true, childDue)
+
+		s = db.NewSession()
+		defer s.Close()
+		markDone(t, s, reopening)
+		assertSubtask(t, reopened.ID, false, childDue.AddDate(0, 0, 7))
+	})
+
+	t.Run("moving the task into the done bucket reopens them too", func(t *testing.T) {
+		db.LoadAndAssertFixtures(t)
+		s := db.NewSession()
+		defer s.Close()
+
+		parent, child, grandchild := create(t, s, RepeatSubtasksDefault)
+		bucket := &TaskBucket{TaskID: parent.ID, BucketID: 3, ProjectViewID: 4, ProjectID: 1}
+		require.NoError(t, bucket.Update(s, u))
+		require.NoError(t, s.Commit())
+
+		assertSubtask(t, child.ID, false, childDue.AddDate(0, 0, 7))
+		assertSubtask(t, grandchild.ID, false, time.Time{})
+	})
+
+	t.Run("a client that doesn't send it keeps the choice", func(t *testing.T) {
+		db.LoadAndAssertFixtures(t)
+		s := db.NewSession()
+		defer s.Close()
+
+		parent, _, _ := create(t, s, RepeatSubtasksKeep)
+		older := &Task{ID: parent.ID, Title: "renamed", ProjectID: 1, DueDate: due, RepeatAfter: parent.RepeatAfter, RepeatMode: parent.RepeatMode}
+		require.NoError(t, older.Update(s, u))
+		require.NoError(t, s.Commit())
+
+		db.AssertExists(t, "tasks", map[string]interface{}{
+			"id":              parent.ID,
+			"title":           "renamed",
+			"repeat_subtasks": "keep",
+		}, false)
+	})
+
+	t.Run("an unknown value is rejected", func(t *testing.T) {
+		db.LoadAndAssertFixtures(t)
+		s := db.NewSession()
+		defer s.Close()
+
+		task := &Task{Title: "weekly", ProjectID: 1, DueDate: due, RepeatUnit: RepeatUnitWeek, RepeatSubtasks: "sometimes"}
+		require.ErrorAs(t, task.Create(s, u), &ErrInvalidTaskRepeatRule{})
+	})
+}

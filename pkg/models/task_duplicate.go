@@ -90,6 +90,7 @@ func (td *TaskDuplicate) Create(s *xorm.Session, doer web.Auth) (err error) {
 		RepeatInterval:       originalTask.RepeatInterval,
 		RepeatWeekdays:       originalTask.RepeatWeekdays,
 		RepeatFromCompletion: originalTask.RepeatFromCompletion,
+		RepeatSubtasks:       originalTask.RepeatSubtasks,
 		Priority:             originalTask.Priority,
 		StartDate:            originalTask.StartDate,
 		EndDate:              originalTask.EndDate,

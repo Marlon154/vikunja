@@ -23,6 +23,7 @@ import (
 
 	"code.vikunja.io/api/pkg/config"
 	"code.vikunja.io/api/pkg/user"
+	"code.vikunja.io/api/pkg/web"
 
 	"xorm.io/xorm"
 )
@@ -98,15 +99,33 @@ func (u RepeatUnit) usesAnchorDay() bool {
 	return u == RepeatUnitMonth || u == RepeatUnitYear
 }
 
-// repeatContext is where a task's repeats are computed: its creator's time zone
-// and work week.
+// RepeatSubtasks says what happens to a task's subtasks when it repeats.
+type RepeatSubtasks string
+
+const (
+	// RepeatSubtasksDefault follows the creator's keep_subtasks_on_repeat setting.
+	RepeatSubtasksDefault RepeatSubtasks = ""
+	// RepeatSubtasksReopen reopens the subtasks and moves their dates along with the task's.
+	RepeatSubtasksReopen RepeatSubtasks = "reopen"
+	// RepeatSubtasksKeep leaves the subtasks as they are.
+	RepeatSubtasksKeep RepeatSubtasks = "keep"
+)
+
+func (r RepeatSubtasks) valid() bool {
+	return r == RepeatSubtasksDefault || r == RepeatSubtasksReopen || r == RepeatSubtasksKeep
+}
+
+// repeatContext is where a task's repeats are computed: its creator's time zone,
+// work week and what their tasks do with subtasks by default.
 type repeatContext struct {
 	loc      *time.Location
 	workDays int
+	// subtasks is RepeatSubtasksReopen or RepeatSubtasksKeep.
+	subtasks RepeatSubtasks
 }
 
 func defaultRepeatContext() repeatContext {
-	return repeatContext{loc: config.GetTimeZone(), workDays: DefaultWorkDays}
+	return repeatContext{loc: config.GetTimeZone(), workDays: DefaultWorkDays, subtasks: RepeatSubtasksReopen}
 }
 
 func repeatContextForUser(u *user.User) repeatContext {
@@ -120,6 +139,9 @@ func repeatContextForUser(u *user.User) repeatContext {
 		}
 	}
 	rc.workDays = userWorkDays(u)
+	if u.KeepSubtasksOnRepeat {
+		rc.subtasks = RepeatSubtasksKeep
+	}
 	return rc
 }
 
@@ -412,7 +434,7 @@ func repeatToLegacy(unit RepeatUnit, interval int64, weekdays int, fromCompletio
 // validateRepeatRule checks the calendar repeat fields.
 func validateRepeatRule(t *Task) error {
 	invalid := ErrInvalidTaskRepeatRule{RepeatUnit: t.RepeatUnit, RepeatInterval: t.RepeatInterval, RepeatWeekdays: t.RepeatWeekdays}
-	if !t.RepeatUnit.valid() || t.RepeatInterval < 0 || t.RepeatWeekdays < 0 || t.RepeatWeekdays > WeekdayMaskAll {
+	if !t.RepeatUnit.valid() || t.RepeatInterval < 0 || t.RepeatWeekdays < 0 || t.RepeatWeekdays > WeekdayMaskAll || !t.RepeatSubtasks.valid() {
 		return invalid
 	}
 	if seconds := t.RepeatUnit.approxSeconds(); seconds > 0 && t.RepeatInterval > MaxTaskRepeatAfterSeconds/seconds {
@@ -528,12 +550,12 @@ func lazyCreatorRepeatContext(s *xorm.Session, creatorID int64) func() (repeatCo
 // reference date moves to the next occurrence and every other date and reminder
 // moves along with it. The repeat settings are read from oldTask; the new dates
 // are written to newTask.
-func scheduleNextOccurrence(oldTask, newTask *Task, rule repeatRule, now time.Time) {
+func scheduleNextOccurrence(oldTask, newTask *Task, rule repeatRule, now time.Time) repeatShift {
 	newTask.Done = false
 
 	ref := repeatReferenceDate(oldTask)
 	if ref.IsZero() {
-		return
+		return repeatShift{}
 	}
 
 	if rule.unit.usesAnchorDay() && !rule.fromCompletion && rule.anchorDay == 0 {
@@ -559,6 +581,128 @@ func scheduleNextOccurrence(oldTask, newTask *Task, rule repeatRule, now time.Ti
 	for _, r := range newTask.Reminders {
 		r.Reminder = rule.shift(r.Reminder, ref, newRef)
 	}
+	return repeatShift{rule: rule, ref: ref, newRef: newRef}
+}
+
+// repeatShift is how far a repeating task moved to its next occurrence. It is
+// zero for a task without dates, which reopens without moving.
+type repeatShift struct {
+	rule        repeatRule
+	ref, newRef time.Time
+}
+
+// apply moves at by as much as the task moved.
+func (sh repeatShift) apply(at time.Time) time.Time {
+	if sh.ref.IsZero() {
+		return at
+	}
+	return sh.rule.shift(at, sh.ref, sh.newRef)
+}
+
+// reopensSubtasks reports whether t's subtasks reopen when it repeats.
+func (t *Task) reopensSubtasks(rc repeatContext) bool {
+	if t.RepeatSubtasks != RepeatSubtasksDefault {
+		return t.RepeatSubtasks == RepeatSubtasksReopen
+	}
+	return rc.subtasks == RepeatSubtasksReopen
+}
+
+// reopenSubtasks reopens the subtasks of a task that repeated, and their
+// subtasks, so a checklist kept as subtasks starts over with each occurrence.
+// Their dates and reminders move by as much as the task's. Subtasks that repeat
+// on their own keep their own schedule, and those the doer can't edit stay as
+// they are; the subtasks of either are left alone too.
+func reopenSubtasks(s *xorm.Session, a web.Auth, taskID int64, shift repeatShift) error {
+	seen := map[int64]bool{taskID: true}
+	level := []int64{taskID}
+	for len(level) > 0 {
+		relations := []*TaskRelation{}
+		if err := s.
+			In("task_id", level).
+			And("relation_kind = ?", RelationKindSubtask).
+			Find(&relations); err != nil {
+			return err
+		}
+		ids := make([]int64, 0, len(relations))
+		for _, r := range relations {
+			if !seen[r.OtherTaskID] {
+				seen[r.OtherTaskID] = true
+				ids = append(ids, r.OtherTaskID)
+			}
+		}
+		if len(ids) == 0 {
+			return nil
+		}
+
+		subtasks, err := GetTasksSimpleByIDs(s, ids)
+		if err != nil {
+			return err
+		}
+		level = make([]int64, 0, len(subtasks))
+		for _, sub := range subtasks {
+			if sub.isRepeating() {
+				continue
+			}
+			can, err := (&Task{ID: sub.ID}).CanUpdate(s, a)
+			if err != nil {
+				return err
+			}
+			if can {
+				level = append(level, sub.ID)
+			}
+		}
+		if err := reopenTasks(s, a, level, shift); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// reopenTasks marks the tasks undone and moves their dates and reminders by shift,
+// through the regular update so buckets, events and reminders follow.
+func reopenTasks(s *xorm.Session, a web.Auth, ids []int64, shift repeatShift) error {
+	if len(ids) == 0 {
+		return nil
+	}
+	existing, views, err := lockViewsAndTasksForWrite(s, a, ids)
+	if err != nil {
+		return err
+	}
+	reminders, err := getTaskReminderMap(s, ids)
+	if err != nil {
+		return err
+	}
+	for _, id := range ids {
+		ot := existing[id]
+		nt := &Task{
+			ID:        id,
+			ProjectID: ot.ProjectID,
+			DueDate:   shift.apply(ot.DueDate),
+			StartDate: shift.apply(ot.StartDate),
+			EndDate:   shift.apply(ot.EndDate),
+			Reminders: make([]*TaskReminder, 0, len(reminders[id])),
+		}
+		changed := ot.Done ||
+			!nt.DueDate.Equal(ot.DueDate) ||
+			!nt.StartDate.Equal(ot.StartDate) ||
+			!nt.EndDate.Equal(ot.EndDate)
+		for _, r := range reminders[id] {
+			moved := *r
+			if moved.RelativeTo == "" {
+				moved.Reminder = shift.apply(moved.Reminder)
+				changed = changed || !moved.Reminder.Equal(r.Reminder)
+			}
+			nt.Reminders = append(nt.Reminders, &moved)
+		}
+		// An open subtask without dates has nothing to start over.
+		if !changed {
+			continue
+		}
+		if err := nt.updateSingleTaskInViews(s, a, []string{"done", "due_date", "start_date", "end_date", "reminders"}, ot, views); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // taskRepeatColumns are the columns a client sets a task's repeat through.
@@ -585,6 +729,7 @@ func appendMissingColumns(cols []string, add ...string) []string {
 func (t *Task) setRepeatContextFields(rc repeatContext) {
 	t.RepeatWorkDays = rc.workDays
 	t.RepeatTimeZone = rc.loc.String()
+	t.RepeatSubtasksDefault = rc.subtasks
 }
 
 // RepeatLocation is the time zone a task's repeat counts days in: its creator's,

@@ -60,6 +60,7 @@ type tasksAfter20261207095036 struct {
 	RepeatWeekdays       int
 	RepeatFromCompletion bool
 	RepeatAnchorDay      int
+	RepeatSubtasks       string
 }
 
 func (tasksAfter20261207095036) TableName() string {
@@ -67,8 +68,9 @@ func (tasksAfter20261207095036) TableName() string {
 }
 
 type usersAfter20261207095036 struct {
-	ID       int64 `xorm:"bigint autoincr not null unique pk"`
-	WorkDays int
+	ID                   int64 `xorm:"bigint autoincr not null unique pk"`
+	WorkDays             int
+	KeepSubtasksOnRepeat bool
 }
 
 func (usersAfter20261207095036) TableName() string {
@@ -149,6 +151,8 @@ func TestAddCalendarRepeat20261207095036(t *testing.T) {
 		assert.Equal(t, want.fromCompletion, task.RepeatFromCompletion, "task %d", task.ID)
 		assert.Equal(t, 0, task.RepeatWeekdays, "task %d", task.ID)
 		assert.Equal(t, 0, task.RepeatAnchorDay, "task %d", task.ID)
+		// Existing tasks follow their creator's setting, which reopens subtasks.
+		assert.Empty(t, task.RepeatSubtasks, "task %d", task.ID)
 	}
 	// The legacy fields stay as they were.
 	assert.Equal(t, int64(2*7*day), got[2].RepeatAfter)
@@ -159,6 +163,7 @@ func TestAddCalendarRepeat20261207095036(t *testing.T) {
 	require.NoError(t, err)
 	require.True(t, found)
 	assert.Equal(t, 0, user.WorkDays)
+	assert.False(t, user.KeepSubtasksOnRepeat)
 }
 
 func tableMeta20261207095036(t *testing.T, x *xorm.Engine, name string) *schemas.Table {

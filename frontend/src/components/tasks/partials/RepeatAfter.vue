@@ -88,6 +88,17 @@
 			{{ $t('task.repeat.fromCurrentDate') }}
 		</FancyCheckbox>
 
+		<FancyCheckbox
+			v-if="repeating"
+			:model-value="reopensSubtasks"
+			:disabled="disabled"
+			is-block
+			data-cy="repeatReopensSubtasks"
+			@update:modelValue="setReopensSubtasks"
+		>
+			{{ $t('task.repeat.reopenSubtasks') }}
+		</FancyCheckbox>
+
 		<p
 			v-if="repeating"
 			class="help repeat-next"
@@ -223,6 +234,18 @@ function setDays(days: number) {
 function useWorkWeek(use: boolean) {
 	weekdays.value = use ? 0 : workDays.value
 	update()
+}
+
+// A task that doesn't choose follows its creator's setting; the server reports it
+// for saved tasks, a new one is the user's own.
+const reopensSubtasks = computed(() => {
+	const ownDefault = authStore.settings.keep_subtasks_on_repeat ? 'keep' : 'reopen'
+	return (task.value.repeat_subtasks || task.value.repeat_subtasks_default || ownDefault) === 'reopen'
+})
+
+function setReopensSubtasks(reopen: boolean) {
+	task.value = {...task.value, repeat_subtasks: reopen ? 'reopen' : 'keep'}
+	emit('update:modelValue', task.value)
 }
 
 function onFromCompletionChange() {

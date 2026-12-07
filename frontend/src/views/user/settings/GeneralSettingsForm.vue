@@ -164,6 +164,13 @@
 					</p>
 				</div>
 			</div>
+			<!-- Stored the other way round, so clients that don't know it keep reopening. -->
+			<FormCheckbox
+				:model-value="!settings.keep_subtasks_on_repeat"
+				:label="$t('user.settings.general.reopenSubtasks')"
+				data-cy="reopenSubtasksCheckbox"
+				@update:modelValue="reopen => settings.keep_subtasks_on_repeat = !reopen"
+			/>
 			<FormField
 				:label="$t('user.settings.general.dateDisplay')"
 				layout="two-col"

@@ -7,6 +7,7 @@ import {setActivePinia, createPinia} from 'pinia'
 import {createI18n} from 'vue-i18n'
 import {createRouter, createMemoryHistory} from 'vue-router'
 import General from './General.vue'
+import FormCheckbox from '@/components/input/FormCheckbox.vue'
 import {AUTH_TYPES} from '@/constants/auth'
 import {removeToken, saveToken} from '@/helpers/auth'
 import testid from '@/directives/testid'
@@ -117,6 +118,23 @@ describe('General user settings', () => {
 
 		expect(sdk.patchUserSettingsRead).toHaveBeenCalledOnce()
 		expect(sdk.patchUserSettingsRead.mock.calls[0][0].body).toStrictEqual({work_days: 0b1111110})
+	})
+
+	it('saves keeping subtasks done when a task repeats', async () => {
+		seedAccount()
+		sdk.patchUserSettingsRead.mockResolvedValue({data: {}, response: {status: 200}})
+		wrapper = await mountComponent()
+		await flushPromises()
+
+		const reopen = wrapper.findAllComponents(FormCheckbox).find(box => box.attributes('data-cy') === 'reopenSubtasksCheckbox')!
+		expect(reopen.props('modelValue')).toBe(true)
+		reopen.vm.$emit('update:modelValue', false)
+		await flushPromises()
+		expect(reopen.props('modelValue')).toBe(false)
+		await wrapper.find('.sticky-save button').trigger('click')
+		await flushPromises()
+
+		expect(sdk.patchUserSettingsRead.mock.calls[0][0].body).toStrictEqual({keep_subtasks_on_repeat: true})
 	})
 
 	it('marks a non-local user as external', async () => {

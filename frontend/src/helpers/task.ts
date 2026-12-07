@@ -27,6 +27,7 @@ export function createTaskDraft(data: Partial<Task> = {}) {
 		repeat_interval: data.repeat_interval ?? 0,
 		repeat_weekdays: data.repeat_weekdays ?? 0,
 		repeat_from_completion: data.repeat_from_completion ?? false,
+		repeat_subtasks: data.repeat_subtasks ?? '',
 		percent_done: data.percent_done ?? 0,
 		hex_color: data.hex_color ?? '',
 		is_favorite: data.is_favorite ?? false,

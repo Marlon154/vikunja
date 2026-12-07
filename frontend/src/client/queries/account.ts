@@ -67,6 +67,7 @@ export function normalizeUserSettings(data: UserGeneralSettings = {}): UserSetti
 		week_start: data.week_start ?? 0,
 		// Monday to Friday, as the server reports when the user never set it.
 		work_days: data.work_days || DEFAULT_WORK_DAYS,
+		keep_subtasks_on_repeat: data.keep_subtasks_on_repeat ?? false,
 		timezone: data.timezone ?? '',
 		language: (data.language || getBrowserLanguage()) as SupportedLocale,
 		extra_settings_links: Object.fromEntries(

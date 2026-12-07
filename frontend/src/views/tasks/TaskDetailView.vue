@@ -651,6 +651,7 @@ function followServerFields(loaded: ITask) {
 	const {
 		priority, percent_done, due_date, start_date, end_date, reminders,
 		repeat_after, repeat_mode, repeat_unit, repeat_interval, repeat_weekdays, repeat_from_completion,
+		repeat_subtasks,
 	} = task.value
 	task.value = {
 		...createTaskDraft(klona(loaded)),
@@ -666,6 +667,7 @@ function followServerFields(loaded: ITask) {
 		repeat_interval,
 		repeat_weekdays,
 		repeat_from_completion,
+		repeat_subtasks,
 	}
 }
 

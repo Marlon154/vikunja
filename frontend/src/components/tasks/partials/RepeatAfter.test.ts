@@ -13,6 +13,7 @@ vi.mock('@/message', () => message)
 const settings = vi.hoisted(() => ({
 	week_start: 1,
 	work_days: 0b0111110,
+	keep_subtasks_on_repeat: false,
 	timezone: 'Europe/Berlin',
 	frontend_settings: {},
 }))
@@ -46,6 +47,7 @@ describe('RepeatAfter', () => {
 	beforeEach(() => {
 		message.error.mockClear()
 		settings.work_days = 0b0111110
+		settings.keep_subtasks_on_repeat = false
 	})
 
 	it('sets a workday repeat from its preset', async () => {
@@ -151,6 +153,47 @@ describe('RepeatAfter', () => {
 		await wrapper.find('.fancy-checkbox input[type="checkbox"]').setValue(true)
 
 		expect(wrapper.emitted('update:modelValue')).toBeUndefined()
+	})
+
+	describe('subtasks', () => {
+		const reopenBox = (wrapper: ReturnType<typeof mountEditor>) => wrapper.find('[data-cy=repeatReopensSubtasks] input')
+
+		it('only asks once the task repeats', () => {
+			expect(reopenBox(mountEditor()).exists()).toBe(false)
+		})
+
+		it('reopens them by default', () => {
+			const wrapper = mountEditor({repeat_unit: 'week', repeat_interval: 1})
+			expect((reopenBox(wrapper).element as HTMLInputElement).checked).toBe(true)
+		})
+
+		it('follows the user\'s setting on a new task', () => {
+			settings.keep_subtasks_on_repeat = true
+			const wrapper = mountEditor({repeat_unit: 'week', repeat_interval: 1})
+			expect((reopenBox(wrapper).element as HTMLInputElement).checked).toBe(false)
+		})
+
+		it('follows the creator\'s setting the server reports', () => {
+			const wrapper = mountEditor({repeat_unit: 'week', repeat_interval: 1, repeat_subtasks_default: 'keep'})
+			expect((reopenBox(wrapper).element as HTMLInputElement).checked).toBe(false)
+		})
+
+		it('shows the task\'s own choice over the default', () => {
+			const wrapper = mountEditor({repeat_unit: 'week', repeat_interval: 1, repeat_subtasks: 'reopen', repeat_subtasks_default: 'keep'})
+			expect((reopenBox(wrapper).element as HTMLInputElement).checked).toBe(true)
+		})
+
+		it('saves the choice on the task', async () => {
+			const wrapper = mountEditor({repeat_unit: 'week', repeat_interval: 1})
+			await reopenBox(wrapper).setValue(false)
+			expect(lastEmitted(wrapper)).toMatchObject({repeat_subtasks: 'keep', repeat_unit: 'week'})
+		})
+
+		it('keeps the choice when the repeat changes', async () => {
+			const wrapper = mountEditor({repeat_unit: 'week', repeat_interval: 1, repeat_subtasks: 'keep'})
+			await button(wrapper, 'Every month').trigger('click')
+			expect(lastEmitted(wrapper)).toMatchObject({repeat_subtasks: 'keep', repeat_unit: 'month'})
+		})
 	})
 
 	it('previews the next occurrence', () => {

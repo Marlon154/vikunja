@@ -60,6 +60,7 @@ const writableFields = [
 	'repeat_interval',
 	'repeat_weekdays',
 	'repeat_from_completion',
+	'repeat_subtasks',
 	'is_favorite',
 	'bucket_id',
 	'project_id',

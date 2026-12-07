@@ -122,6 +122,8 @@ type User struct {
 	Timezone   string `xorm:"varchar(255) null" json:"-"`
 	// WorkDays is a weekday bitmask (bit 0 = Sunday); 0 means Monday to Friday.
 	WorkDays int `xorm:"int null" json:"-"`
+	// KeepSubtasksOnRepeat leaves subtasks done when a repeating task the user created repeats, unless the task says otherwise.
+	KeepSubtasksOnRepeat bool `xorm:"bool not null default false" json:"-"`
 
 	// The user who created this bot. Only set for bot users.
 	BotOwner *User `xorm:"-" json:"bot_owner,omitempty" readOnly:"true" doc:"The user who created this bot. Only set for bot users."`
@@ -721,6 +723,7 @@ var baseUserUpdateColumns = [...]string{
 	"default_project_id",
 	"week_start",
 	"work_days",
+	"keep_subtasks_on_repeat",
 	"language",
 	"timezone",
 	"overdue_tasks_reminders_time",
