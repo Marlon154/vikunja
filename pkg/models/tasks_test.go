@@ -18,6 +18,7 @@ package models
 
 import (
 	"context"
+	"fmt"
 	"testing"
 	"time"
 
@@ -1561,6 +1562,55 @@ func TestErrInvalidTaskRepeatInterval(t *testing.T) {
 	httpErr := err.HTTPError()
 	assert.Equal(t, 400, httpErr.HTTPCode)
 	assert.Equal(t, ErrCodeInvalidTaskRepeatInterval, httpErr.Code)
+}
+
+func TestTask_RepeatModeValidation(t *testing.T) {
+	usr := &user.User{ID: 1, Username: "user1"}
+
+	for _, mode := range []TaskRepeatMode{-1, 3, 7} {
+		t.Run(fmt.Sprintf("create rejects repeat_mode %d", mode), func(t *testing.T) {
+			db.LoadAndAssertFixtures(t)
+			s := db.NewSession()
+			defer s.Close()
+
+			task := &Task{Title: "nope", ProjectID: 1, RepeatAfter: 3600, RepeatMode: mode}
+			err := task.Create(s, usr)
+			require.Error(t, err)
+			assert.True(t, IsErrInvalidTaskRepeatMode(err))
+		})
+	}
+
+	t.Run("update rejects an unknown repeat_mode", func(t *testing.T) {
+		db.LoadAndAssertFixtures(t)
+		s := db.NewSession()
+		defer s.Close()
+
+		task := &Task{ID: 1, RepeatAfter: 3600, RepeatMode: 5}
+		err := task.Update(s, usr)
+		require.Error(t, err)
+		assert.True(t, IsErrInvalidTaskRepeatMode(err))
+	})
+
+	t.Run("create accepts every known repeat_mode", func(t *testing.T) {
+		db.LoadAndAssertFixtures(t)
+		s := db.NewSession()
+		defer s.Close()
+
+		for _, mode := range []TaskRepeatMode{TaskRepeatModeDefault, TaskRepeatModeMonth, TaskRepeatModeFromCurrentDate} {
+			task := &Task{Title: "ok", ProjectID: 1, RepeatAfter: 3600, RepeatMode: mode}
+			require.NoError(t, task.Create(s, usr))
+		}
+		require.NoError(t, s.Commit())
+	})
+}
+
+func TestErrInvalidTaskRepeatMode(t *testing.T) {
+	err := ErrInvalidTaskRepeatMode{RepeatMode: 9}
+	assert.True(t, IsErrInvalidTaskRepeatMode(err))
+	assert.False(t, IsErrInvalidTaskRepeatMode(ErrInvalidTaskRepeatInterval{}))
+	httpErr := err.HTTPError()
+	assert.Equal(t, 400, httpErr.HTTPCode)
+	assert.Equal(t, ErrCodeInvalidTaskRepeatMode, httpErr.Code)
 }
 
 func TestUpdateDone_DoSRegression_AncientDueDate(t *testing.T) {
