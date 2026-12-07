@@ -165,14 +165,16 @@ export function buildQuickAddTask(
 		: parsed.text
 	// Without a due date, a repeating task never becomes due.
 	const dueDate = (parsed.date ?? (parsed.repeats ? getDateWithTime(new Date()) : null))?.toISOString()
+	// Only "every month" has an exact repeat mode; longer months and years fall back to a fixed interval.
+	const monthly = parsed.repeats?.type === REPEAT_TYPES.Months && parsed.repeats.amount === 1
 	return createTaskDraft({
 		...input,
 		title,
 		due_date: dueDate,
 		priority: parsed.priority ?? 0,
 		assignees: assignees.map(({match: _match, ...user}) => user),
-		repeat_after: repeatAfterToSeconds(parsed.repeats),
-		repeat_mode: parsed.repeats?.type === REPEAT_TYPES.Months && parsed.repeats.amount === 1
+		repeat_after: monthly ? 0 : repeatAfterToSeconds(parsed.repeats),
+		repeat_mode: monthly
 			? TASK_REPEAT_MODES.REPEAT_MODE_MONTH
 			: TASK_REPEAT_MODES.REPEAT_MODE_DEFAULT,
 		reminders: buildDefaultRemindersForQuickAdd(defaults, dueDate),
