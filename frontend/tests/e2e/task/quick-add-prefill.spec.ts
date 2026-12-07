@@ -112,6 +112,25 @@ test.describe('Quick add prefill', () => {
 		expect(task.title).toBe('Inbox')
 	})
 
+	test('Opens an empty quick add from the new task shortcut', async ({page, apiContext}) => {
+		const {user} = await seedUser()
+		const {token} = await login(page, apiContext, user)
+
+		await page.goto(prefillUrl({new_task: '1'}))
+
+		await expect(page).toHaveURL('/')
+		const input = page.locator('.quick-actions .action-input input')
+		await expect(input).toHaveValue('')
+		await expect(input).toBeFocused()
+		await expect(page.locator('.quick-actions .prefill-description')).toHaveCount(0)
+
+		await input.fill('From the shortcut')
+		await input.press('Enter')
+
+		const task = await createdTask(page, apiContext, token)
+		expect(task.title).toBe('From the shortcut')
+	})
+
 	test('Keeps the prefill through login', async ({page}) => {
 		const {user} = await seedUser()
 

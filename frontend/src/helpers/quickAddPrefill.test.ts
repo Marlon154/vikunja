@@ -12,6 +12,10 @@ describe('parseQuickAddPrefill', () => {
 		expect(parseQuickAddPrefill({labels: '1'})).toBeNull()
 	})
 
+	it('opens an empty quick add for new_task', () => {
+		expect(parseQuickAddPrefill({new_task: '1'})).toEqual({title: '', url: '', description: ''})
+	})
+
 	it('defaults missing params to empty strings', () => {
 		expect(parseQuickAddPrefill({title: 'Page'})).toEqual({title: 'Page', url: '', description: ''})
 	})

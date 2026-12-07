@@ -8,7 +8,8 @@ export interface QuickAddPrefill {
 	description: string
 }
 
-export const QUICK_ADD_PREFILL_PARAMS = ['title', 'url', 'description'] as const
+// new_task opens an empty quick add: the app shortcut has nothing to prefill.
+export const QUICK_ADD_PREFILL_PARAMS = ['title', 'url', 'description', 'new_task'] as const
 
 function firstString(value: LocationQuery[string]): string {
 	const first = Array.isArray(value) ? value[0] : value
@@ -20,7 +21,7 @@ export function parseQuickAddPrefill(query: LocationQuery): QuickAddPrefill | nu
 	let url = firstString(query.url)
 	let description = firstString(query.description)
 	if (title === '' && url === '' && description === '') {
-		return null
+		return query.new_task === undefined ? null : {title, url, description}
 	}
 
 	// Android share sheets put the page url into the shared text instead.

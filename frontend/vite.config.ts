@@ -206,28 +206,22 @@ function getBuildConfig(env: Record<string, string>) {
 					},
 					shortcuts: [
 						{
-							name: 'Overview',
-							url: '/',
+							name: 'New Task',
+							short_name: 'New Task',
+							url: '/?new_task=1',
 						},
 						{
-							name: 'Namespaces And Projects Overview',
-							short_name: 'Namespaces & Projects',
-							url: '/namespaces',
+							name: 'Upcoming Tasks',
+							short_name: 'Upcoming',
+							url: '/tasks/by/upcoming',
 						},
 						{
-							name: 'Tasks Next Week',
-							short_name: 'Next Week',
-							url: '/tasks/by/week',
+							name: 'Planner',
+							url: '/planner',
 						},
 						{
-							name: 'Tasks Next Month',
-							short_name: 'Next Month',
-							url: '/tasks/by/month',
-						},
-						{
-							name: 'Teams Overview',
-							short_name: 'Teams',
-							url: '/teams',
+							name: 'Projects',
+							url: '/projects',
 						},
 					],
 				},
