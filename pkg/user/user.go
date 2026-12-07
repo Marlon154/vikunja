@@ -120,6 +120,8 @@ type User struct {
 	WeekStart  int    `xorm:"null" json:"-"`
 	Language   string `xorm:"varchar(50) null" json:"-" valid:"language"`
 	Timezone   string `xorm:"varchar(255) null" json:"-"`
+	// WorkDays is a weekday bitmask (bit 0 = Sunday); 0 means Monday to Friday.
+	WorkDays int `xorm:"int null" json:"-"`
 
 	// The user who created this bot. Only set for bot users.
 	BotOwner *User `xorm:"-" json:"bot_owner,omitempty" readOnly:"true" doc:"The user who created this bot. Only set for bot users."`

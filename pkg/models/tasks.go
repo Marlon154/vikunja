@@ -124,6 +124,17 @@ type Task struct {
 	RepeatAfter int64 `xorm:"bigint INDEX null" json:"repeat_after" valid:"range(0|9223372036854775807)" doc:"The interval in seconds this task repeats. When set, marking the task done re-opens it and bumps its reminders and due date by this amount."`
 	// Can have three possible values which will trigger when the task is marked as done: 0 = repeats after the amount specified in repeat_after, 1 = repeats all dates each months (ignoring repeat_after), 2 = repeats from the current date rather than the last set date.
 	RepeatMode TaskRepeatMode `xorm:"not null default 0" json:"repeat_mode" doc:"How the task repeats when marked done: 0 = after repeat_after seconds, 1 = monthly (ignores repeat_after), 2 = from the current date rather than the last set date."`
+	// The calendar unit the task repeats by. Together with the fields below it replaces
+	// repeat_after and repeat_mode, which are kept in sync for older clients.
+	RepeatUnit RepeatUnit `xorm:"varchar(16) not null default ''" json:"repeat_unit" doc:"The unit the task repeats by when marked done: empty (no repeat), second, minute, hour, day, week, month, year or weekday. Day-based units keep the time of day across daylight saving changes; month and year keep the day of month, using the month's last day when it is shorter. Takes precedence over repeat_after and repeat_mode, which the server keeps in sync as an approximation for older clients."`
+	// Repeat every this many units.
+	RepeatInterval int64 `xorm:"bigint not null default 1" json:"repeat_interval" minimum:"0" doc:"Repeat every this many units; 0 is treated as 1. For weekday, every this many weeks (weeks start on Monday)."`
+	// The weekdays a weekday repeat lands on, as a bitmask.
+	RepeatWeekdays int `xorm:"int not null default 0" json:"repeat_weekdays" minimum:"0" maximum:"127" doc:"For repeat_unit weekday: the days the task lands on, as a bitmask with 1 = Sunday, 2 = Monday, 4 = Tuesday … 64 = Saturday. 0 follows the work week of the task's creator (Monday to Friday unless they changed it)."`
+	// Whether the next occurrence counts from the day the task was completed.
+	RepeatFromCompletion bool `xorm:"bool not null default false" json:"repeat_from_completion" doc:"If true, the next occurrence counts from when the task is marked done instead of from its dates. Day-based and longer units keep the task's time of day."`
+	// The day of month month and year repeats return to after a shorter month.
+	RepeatAnchorDay int `xorm:"int not null default 0" json:"repeat_anchor_day" readOnly:"true" doc:"The day of month a month or year repeat returns to after a shorter month clamped it (e.g. 31 after February 28). Set by the server."`
 	// The task priority. Can be anything you want, it is possible to sort by this later.
 	Priority int64 `xorm:"bigint null" json:"priority"`
 	// When this task starts.

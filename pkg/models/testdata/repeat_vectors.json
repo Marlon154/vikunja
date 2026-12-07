@@ -1,0 +1,152 @@
+[
+	{
+		"name": "daily keeps 09:00 across the spring DST change",
+		"unit": "day", "interval": 1, "tz": "Europe/Berlin",
+		"ref": "2026-03-28T09:00:00+01:00", "now": "2026-03-28T12:00:00+01:00",
+		"expected": "2026-03-29T09:00:00+02:00"
+	},
+	{
+		"name": "daily keeps 09:00 across the autumn DST change",
+		"unit": "day", "interval": 1, "tz": "America/New_York",
+		"ref": "2026-10-31T09:00:00-04:00", "now": "2026-10-31T10:00:00-04:00",
+		"expected": "2026-11-01T09:00:00-05:00"
+	},
+	{
+		"name": "every 3 days skips missed occurrences",
+		"unit": "day", "interval": 3, "tz": "Europe/Berlin",
+		"ref": "2026-12-01T09:00:00+01:00", "now": "2026-12-07T10:00:00+01:00",
+		"expected": "2026-12-10T09:00:00+01:00"
+	},
+	{
+		"name": "weekly completed before it is due moves one week",
+		"unit": "week", "interval": 1, "tz": "Europe/Berlin",
+		"ref": "2026-12-11T09:00:00+01:00", "now": "2026-12-09T10:00:00+01:00",
+		"expected": "2026-12-18T09:00:00+01:00"
+	},
+	{
+		"name": "monthly on the 31st clamps to February 28",
+		"unit": "month", "interval": 1, "anchor_day": 31, "tz": "Europe/Berlin",
+		"ref": "2027-01-31T09:00:00+01:00", "now": "2027-01-31T10:00:00+01:00",
+		"expected": "2027-02-28T09:00:00+01:00"
+	},
+	{
+		"name": "monthly returns to the 31st after a clamped month",
+		"unit": "month", "interval": 1, "anchor_day": 31, "tz": "Europe/Berlin",
+		"ref": "2027-02-28T09:00:00+01:00", "now": "2027-02-28T10:00:00+01:00",
+		"expected": "2027-03-31T09:00:00+02:00"
+	},
+	{
+		"name": "monthly without an anchor uses the date's own day",
+		"unit": "month", "interval": 1, "tz": "Europe/Berlin",
+		"ref": "2027-04-15T09:00:00+02:00", "now": "2027-04-15T10:00:00+02:00",
+		"expected": "2027-05-15T09:00:00+02:00"
+	},
+	{
+		"name": "monthly six months overdue skips to the next month after today",
+		"unit": "month", "interval": 1, "anchor_day": 15, "tz": "Europe/Berlin",
+		"ref": "2026-06-15T09:00:00+02:00", "now": "2026-12-07T10:00:00+01:00",
+		"expected": "2026-12-15T09:00:00+01:00"
+	},
+	{
+		"name": "every 3 months",
+		"unit": "month", "interval": 3, "anchor_day": 15, "tz": "Europe/Berlin",
+		"ref": "2026-01-15T09:00:00+01:00", "now": "2026-01-16T10:00:00+01:00",
+		"expected": "2026-04-15T09:00:00+02:00"
+	},
+	{
+		"name": "yearly on February 29 clamps to February 28",
+		"unit": "year", "interval": 1, "anchor_day": 29, "tz": "Europe/Berlin",
+		"ref": "2028-02-29T09:00:00+01:00", "now": "2028-03-01T10:00:00+01:00",
+		"expected": "2029-02-28T09:00:00+01:00"
+	},
+	{
+		"name": "yearly returns to February 29 in a leap year",
+		"unit": "year", "interval": 1, "anchor_day": 29, "tz": "Europe/Berlin",
+		"ref": "2031-02-28T09:00:00+01:00", "now": "2031-03-01T10:00:00+01:00",
+		"expected": "2032-02-29T09:00:00+01:00"
+	},
+	{
+		"name": "every 2 years",
+		"unit": "year", "interval": 2, "anchor_day": 7, "tz": "Europe/Berlin",
+		"ref": "2026-12-07T09:00:00+01:00", "now": "2026-12-07T10:00:00+01:00",
+		"expected": "2028-12-07T09:00:00+01:00"
+	},
+	{
+		"name": "workdays: Friday moves to Monday",
+		"unit": "weekday", "interval": 1, "weekdays": 62, "tz": "Europe/Berlin",
+		"ref": "2026-12-11T09:00:00+01:00", "now": "2026-12-11T10:00:00+01:00",
+		"expected": "2026-12-14T09:00:00+01:00"
+	},
+	{
+		"name": "workdays: overdue since Friday, completed Wednesday, moves to Thursday",
+		"unit": "weekday", "interval": 1, "weekdays": 62, "tz": "Europe/Berlin",
+		"ref": "2026-12-04T09:00:00+01:00", "now": "2026-12-09T10:00:00+01:00",
+		"expected": "2026-12-10T09:00:00+01:00"
+	},
+	{
+		"name": "workdays: completed early on its own day moves to the next workday",
+		"unit": "weekday", "interval": 1, "weekdays": 62, "tz": "Europe/Berlin",
+		"ref": "2026-12-09T09:00:00+01:00", "now": "2026-12-09T08:00:00+01:00",
+		"expected": "2026-12-10T09:00:00+01:00"
+	},
+	{
+		"name": "Sunday to Thursday work week: Thursday moves to Sunday",
+		"unit": "weekday", "interval": 1, "weekdays": 31, "tz": "Asia/Jerusalem",
+		"ref": "2026-12-10T09:00:00+02:00", "now": "2026-12-10T10:00:00+02:00",
+		"expected": "2026-12-13T09:00:00+02:00"
+	},
+	{
+		"name": "every 2 weeks on Monday",
+		"unit": "weekday", "interval": 2, "weekdays": 2, "tz": "Europe/Berlin",
+		"ref": "2026-12-07T09:00:00+01:00", "now": "2026-12-07T10:00:00+01:00",
+		"expected": "2026-12-21T09:00:00+01:00"
+	},
+	{
+		"name": "every 2 weeks on Monday and Wednesday: Wednesday of the same week",
+		"unit": "weekday", "interval": 2, "weekdays": 10, "tz": "Europe/Berlin",
+		"ref": "2026-12-07T09:00:00+01:00", "now": "2026-12-07T10:00:00+01:00",
+		"expected": "2026-12-09T09:00:00+01:00"
+	},
+	{
+		"name": "every 2 weeks on Monday and Wednesday: skips the odd week",
+		"unit": "weekday", "interval": 2, "weekdays": 10, "tz": "Europe/Berlin",
+		"ref": "2026-12-09T09:00:00+01:00", "now": "2026-12-09T10:00:00+01:00",
+		"expected": "2026-12-21T09:00:00+01:00"
+	},
+	{
+		"name": "weekdays are decided in the task's time zone, not UTC",
+		"unit": "weekday", "interval": 1, "weekdays": 2, "tz": "Europe/Berlin",
+		"ref": "2026-12-14T00:30:00+01:00", "now": "2026-12-14T01:30:00+01:00",
+		"expected": "2026-12-21T00:30:00+01:00"
+	},
+	{
+		"name": "from completion: daily counts from the completion day at the task's time",
+		"unit": "day", "interval": 1, "from_completion": true, "tz": "Europe/Berlin",
+		"ref": "2026-12-01T09:00:00+01:00", "now": "2026-12-07T15:37:00+01:00",
+		"expected": "2026-12-08T09:00:00+01:00"
+	},
+	{
+		"name": "from completion: hours count from the exact completion time",
+		"unit": "hour", "interval": 2, "from_completion": true, "tz": "Europe/Berlin",
+		"ref": "2026-12-01T09:00:00+01:00", "now": "2026-12-07T15:37:00+01:00",
+		"expected": "2026-12-07T17:37:00+01:00"
+	},
+	{
+		"name": "from completion: monthly from January 31 clamps to February 28",
+		"unit": "month", "interval": 1, "anchor_day": 10, "from_completion": true, "tz": "Europe/Berlin",
+		"ref": "2026-11-10T09:00:00+01:00", "now": "2027-01-31T15:00:00+01:00",
+		"expected": "2027-02-28T09:00:00+01:00"
+	},
+	{
+		"name": "from completion: workdays from a Friday",
+		"unit": "weekday", "interval": 1, "weekdays": 62, "from_completion": true, "tz": "Europe/Berlin",
+		"ref": "2026-12-01T09:00:00+01:00", "now": "2026-12-11T15:00:00+01:00",
+		"expected": "2026-12-14T09:00:00+01:00"
+	},
+	{
+		"name": "every 3 hours skips missed occurrences",
+		"unit": "hour", "interval": 3, "tz": "Europe/Berlin",
+		"ref": "2026-12-07T08:00:00+01:00", "now": "2026-12-07T12:30:00+01:00",
+		"expected": "2026-12-07T14:00:00+01:00"
+	}
+]
