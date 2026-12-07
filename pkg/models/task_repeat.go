@@ -580,6 +580,13 @@ func appendMissingColumns(cols []string, add ...string) []string {
 	return cols
 }
 
+// setRepeatContextFields fills in the read-only fields that tell clients which
+// work week and time zone the task's repeat follows, those of rc.
+func (t *Task) setRepeatContextFields(rc repeatContext) {
+	t.RepeatWorkDays = rc.workDays
+	t.RepeatTimeZone = rc.loc.String()
+}
+
 // RepeatLocation is the time zone a task's repeat counts days in: its creator's,
 // or the configured default when CreatedBy is not loaded or has none.
 func (t *Task) RepeatLocation() *time.Location {

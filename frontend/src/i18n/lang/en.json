@@ -1425,6 +1425,7 @@
       },
       "weekdays": "Days of the week",
       "useWorkWeek": "Use my work week",
+      "useCreatorWorkWeek": "Use the work week of {name}",
       "next": "Next: {date}",
       "needsDate": "Set a due date, start date, end date or reminder for the task to repeat on.",
       "summary": {

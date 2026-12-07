@@ -2520,6 +2520,10 @@ export type Task = {
      */
     repeat_mode?: number;
     /**
+     * The time zone the repeat counts days in: the creator's, or the server's default. Set by the server.
+     */
+    readonly repeat_time_zone?: string;
+    /**
      * The unit the task repeats by when marked done: empty (no repeat), second, minute, hour, day, week, month, year or weekday. Day-based units keep the time of day across daylight saving changes; month and year keep the day of month, using the month's last day when it is shorter. Takes precedence over repeat_after and repeat_mode, which the server keeps in sync as an approximation for older clients. A request with an empty repeat_unit is read through repeat_after and repeat_mode, so to stop a repeat also set repeat_after to 0.
      */
     repeat_unit?: string;
@@ -2527,6 +2531,10 @@ export type Task = {
      * For repeat_unit weekday: the days the task lands on, as a bitmask with 1 = Sunday, 2 = Monday, 4 = Tuesday … 64 = Saturday. 0 follows the work week of the task's creator (Monday to Friday unless they changed it).
      */
     repeat_weekdays?: number;
+    /**
+     * The work week a weekday repeat with repeat_weekdays 0 lands on: the creator's, as a weekday bitmask (bit 0 is Sunday). Set by the server.
+     */
+    readonly repeat_work_days?: number;
     start_date?: string;
     /**
      * The requesting user's subscription to this task. Read-only here; use the subscription endpoints to change it. Only present when reading a single task.
@@ -2886,6 +2894,10 @@ export type TaskReadOneBody = {
      */
     repeat_mode?: number;
     /**
+     * The time zone the repeat counts days in: the creator's, or the server's default. Set by the server.
+     */
+    readonly repeat_time_zone?: string;
+    /**
      * The unit the task repeats by when marked done: empty (no repeat), second, minute, hour, day, week, month, year or weekday. Day-based units keep the time of day across daylight saving changes; month and year keep the day of month, using the month's last day when it is shorter. Takes precedence over repeat_after and repeat_mode, which the server keeps in sync as an approximation for older clients. A request with an empty repeat_unit is read through repeat_after and repeat_mode, so to stop a repeat also set repeat_after to 0.
      */
     repeat_unit?: string;
@@ -2893,6 +2905,10 @@ export type TaskReadOneBody = {
      * For repeat_unit weekday: the days the task lands on, as a bitmask with 1 = Sunday, 2 = Monday, 4 = Tuesday … 64 = Saturday. 0 follows the work week of the task's creator (Monday to Friday unless they changed it).
      */
     repeat_weekdays?: number;
+    /**
+     * The work week a weekday repeat with repeat_weekdays 0 lands on: the creator's, as a weekday bitmask (bit 0 is Sunday). Set by the server.
+     */
+    readonly repeat_work_days?: number;
     start_date?: string;
     /**
      * The requesting user's subscription to this task. Read-only here; use the subscription endpoints to change it. Only present when reading a single task.
@@ -3634,6 +3650,10 @@ export type TrashedTask = {
      */
     repeat_mode?: number;
     /**
+     * The time zone the repeat counts days in: the creator's, or the server's default. Set by the server.
+     */
+    readonly repeat_time_zone?: string;
+    /**
      * The unit the task repeats by when marked done: empty (no repeat), second, minute, hour, day, week, month, year or weekday. Day-based units keep the time of day across daylight saving changes; month and year keep the day of month, using the month's last day when it is shorter. Takes precedence over repeat_after and repeat_mode, which the server keeps in sync as an approximation for older clients. A request with an empty repeat_unit is read through repeat_after and repeat_mode, so to stop a repeat also set repeat_after to 0.
      */
     repeat_unit?: string;
@@ -3641,6 +3661,10 @@ export type TrashedTask = {
      * For repeat_unit weekday: the days the task lands on, as a bitmask with 1 = Sunday, 2 = Monday, 4 = Tuesday … 64 = Saturday. 0 follows the work week of the task's creator (Monday to Friday unless they changed it).
      */
     repeat_weekdays?: number;
+    /**
+     * The work week a weekday repeat with repeat_weekdays 0 lands on: the creator's, as a weekday bitmask (bit 0 is Sunday). Set by the server.
+     */
+    readonly repeat_work_days?: number;
     start_date?: string;
     /**
      * The requesting user's subscription to this task. Read-only here; use the subscription endpoints to change it. Only present when reading a single task.

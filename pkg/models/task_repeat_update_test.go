@@ -387,6 +387,42 @@ func TestTask_RepeatCalendarFields(t *testing.T) {
 		}, false)
 	})
 
+	t.Run("tasks tell which work week and time zone their repeat follows", func(t *testing.T) {
+		db.LoadAndAssertFixtures(t)
+		s := db.NewSession()
+		defer s.Close()
+		// Sunday to Thursday
+		setRepeatSettings(t, s, 0b0011111)
+
+		task := createWorkdayTask(t, s)
+		assert.Equal(t, 0b0011111, task.RepeatWorkDays, "create")
+		assert.Equal(t, "Europe/Berlin", task.RepeatTimeZone, "create")
+
+		read := &Task{ID: task.ID}
+		require.NoError(t, read.ReadOne(s, u))
+		assert.Equal(t, 0b0011111, read.RepeatWorkDays, "read")
+		assert.Equal(t, "Europe/Berlin", read.RepeatTimeZone, "read")
+
+		update := &Task{ID: task.ID, Title: "renamed", ProjectID: 1, DueDate: due, RepeatUnit: RepeatUnitWeekday}
+		require.NoError(t, update.Update(s, u))
+		assert.Equal(t, 0b0011111, update.RepeatWorkDays, "update")
+		assert.Equal(t, "Europe/Berlin", update.RepeatTimeZone, "update")
+
+		// Listed tasks carry them too.
+		collection := &TaskCollection{ProjectID: 1}
+		result, _, _, err := collection.ReadAll(s, u, "", 1, 50)
+		require.NoError(t, err)
+		found := false
+		for _, listed := range result.([]*Task) {
+			if listed.ID == task.ID {
+				found = true
+				assert.Equal(t, 0b0011111, listed.RepeatWorkDays, "list")
+				assert.Equal(t, "Europe/Berlin", listed.RepeatTimeZone, "list")
+			}
+		}
+		assert.True(t, found)
+	})
+
 	t.Run("a duplicate keeps the calendar repeat", func(t *testing.T) {
 		db.LoadAndAssertFixtures(t)
 		s := db.NewSession()

@@ -75,7 +75,7 @@
 				is-block
 				@update:modelValue="useWorkWeek"
 			>
-				{{ $t('task.repeat.useWorkWeek') }}
+				{{ isCreator ? $t('task.repeat.useWorkWeek') : $t('task.repeat.useCreatorWorkWeek', {name: creatorName}) }}
 			</FancyCheckbox>
 		</template>
 
@@ -109,17 +109,17 @@ import {useAuthStore} from '@/stores/auth'
 import type {Task as ITask} from '@/client/generated'
 import {createTaskDraft} from '@/helpers/task'
 import {
-	DEFAULT_WORK_DAYS,
 	REPEAT_UNITS,
-	WEEKDAY_MASK_ALL,
 	isRepeatingTask,
 	nextOccurrence,
 	repeatReferenceDate,
 	repeatRuleFor,
 	repeatToLegacy,
 	taskRepeat,
+	taskRepeatContext,
 	type RepeatUnit,
 } from '@/helpers/repeat'
+import {getDisplayName} from '@/helpers/user'
 import {formatDateLong} from '@/helpers/time/formatDate'
 
 const props = withDefaults(defineProps<{
@@ -191,7 +191,14 @@ const unitOptions = computed<EditableUnit[]>(() => {
 	return options
 })
 
-const workDays = computed(() => (authStore.settings.work_days ?? 0) & WEEKDAY_MASK_ALL || DEFAULT_WORK_DAYS)
+// A repeat follows its creator's work week and time zone, not the viewer's.
+const repeatContext = computed(() => taskRepeatContext(task.value, {
+	timeZone: authStore.settings.timezone,
+	workDays: authStore.settings.work_days,
+}))
+const workDays = computed(() => repeatContext.value.workDays)
+const isCreator = computed(() => !task.value.created_by || task.value.created_by.id === authStore.info?.id)
+const creatorName = computed(() => task.value.created_by ? getDisplayName(task.value.created_by) : '')
 const selectedDays = computed(() => weekdays.value || workDays.value)
 
 function isActivePreset(preset: Preset) {
@@ -240,12 +247,10 @@ function update() {
 	emit('update:modelValue', task.value)
 }
 
-const timeZone = computed(() => authStore.settings.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone)
-
 // When the task would be due next if it were marked done now.
 const nextPreview = computed(() => {
 	const ref = repeatReferenceDate(task.value)
-	const rule = repeatRuleFor(task.value, {timeZone: timeZone.value, workDays: workDays.value})
+	const rule = repeatRuleFor(task.value, repeatContext.value)
 	if (!ref || !rule) return ''
 	return formatDateLong(nextOccurrence(rule, ref, new Date()))
 })

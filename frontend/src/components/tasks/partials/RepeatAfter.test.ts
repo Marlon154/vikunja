@@ -16,7 +16,7 @@ const settings = vi.hoisted(() => ({
 	timezone: 'Europe/Berlin',
 	frontend_settings: {},
 }))
-vi.mock('@/stores/auth', () => ({useAuthStore: () => ({settings})}))
+vi.mock('@/stores/auth', () => ({useAuthStore: () => ({settings, info: {id: 1}})}))
 
 import RepeatAfter from './RepeatAfter.vue'
 
@@ -87,6 +87,25 @@ describe('RepeatAfter', () => {
 		expect(chips).toHaveLength(7)
 		expect(chips[0].attributes('aria-label')).toBe('Monday')
 		expect(chips.map(chip => chip.attributes('aria-pressed'))).toEqual(['true', 'true', 'true', 'true', 'true', 'false', 'false'])
+	})
+
+	it('shows the creator\'s work week on someone else\'s task', () => {
+		const wrapper = mountEditor({
+			repeat_unit: 'weekday',
+			repeat_interval: 1,
+			// Sunday to Thursday
+			repeat_work_days: 0b0011111,
+			repeat_time_zone: 'Asia/Tokyo',
+			created_by: {id: 2, username: 'bob', name: 'Bob'},
+		})
+		const chips = wrapper.findAll('.weekday-chip')
+		expect(chips.map(chip => chip.attributes('aria-pressed'))).toEqual(['true', 'true', 'true', 'true', 'false', 'false', 'true'])
+		expect(wrapper.text()).toContain('Use the work week of Bob')
+	})
+
+	it('calls the work week the user\'s own on their task', () => {
+		const wrapper = mountEditor({repeat_unit: 'weekday', repeat_interval: 1, created_by: {id: 1, username: 'me'}})
+		expect(wrapper.text()).toContain('Use my work week')
 	})
 
 	it('turns the work week into chosen days when a chip is toggled', async () => {

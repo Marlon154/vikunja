@@ -61,6 +61,34 @@ export interface RepeatContext {
 	workDays: number
 }
 
+function validTimeZone(zone?: string | null): string | undefined {
+	if (!zone) return undefined
+	try {
+		new Intl.DateTimeFormat('en-US', {timeZone: zone})
+		return zone
+	} catch {
+		return undefined
+	}
+}
+
+/**
+ * The time zone and work week a task's repeat follows. The server sends its
+ * creator's; a task it has not seen yet is the current user's own.
+ */
+export function taskRepeatContext(
+	task: Pick<Task, 'repeat_time_zone' | 'repeat_work_days'>,
+	own: {timeZone?: string | null, workDays?: number | null},
+): RepeatContext {
+	return {
+		timeZone: validTimeZone(task.repeat_time_zone)
+			?? validTimeZone(own.timeZone)
+			?? Intl.DateTimeFormat().resolvedOptions().timeZone,
+		workDays: (task.repeat_work_days ?? 0) & WEEKDAY_MASK_ALL
+			|| (own.workDays ?? 0) & WEEKDAY_MASK_ALL
+			|| DEFAULT_WORK_DAYS,
+	}
+}
+
 /**
  * Translates the legacy repeat_after / repeat_mode pair, like repeatFromLegacy in Go.
  */

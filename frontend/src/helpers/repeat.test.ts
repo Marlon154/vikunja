@@ -12,6 +12,7 @@ import {
 	repeatRuleFor,
 	shiftDate,
 	taskRepeat,
+	taskRepeatContext,
 	weekdaysInOrder,
 	type RepeatUnit,
 } from './repeat'
@@ -162,5 +163,26 @@ describe('weekdaysInOrder', () => {
 	it('starts the week on the given day', () => {
 		expect(weekdaysInOrder(0b1000011, 1)).toEqual([1, 6, 0])
 		expect(weekdaysInOrder(0b1000011, 0)).toEqual([0, 1, 6])
+	})
+})
+
+describe('taskRepeatContext', () => {
+	const own = {timeZone: 'Europe/Berlin', workDays: 0b1111110}
+
+	it('follows what the server says about the creator', () => {
+		expect(taskRepeatContext({repeat_time_zone: 'Asia/Tokyo', repeat_work_days: 0b0011111}, own))
+			.toEqual({timeZone: 'Asia/Tokyo', workDays: 0b0011111})
+	})
+
+	it('uses the user\'s own for a task the server has not sent', () => {
+		expect(taskRepeatContext({}, own)).toEqual(own)
+	})
+
+	it('skips a time zone the browser does not know', () => {
+		expect(taskRepeatContext({repeat_time_zone: 'Mars/Olympus'}, own).timeZone).toBe('Europe/Berlin')
+	})
+
+	it('falls back to Monday to Friday', () => {
+		expect(taskRepeatContext({}, {}).workDays).toBe(DEFAULT_WORK_DAYS)
 	})
 })

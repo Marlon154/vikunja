@@ -136,6 +136,10 @@ type Task struct {
 	RepeatFromCompletion bool `xorm:"bool not null default false" json:"repeat_from_completion" doc:"If true, the next occurrence counts from when the task is marked done instead of from its dates. Day-based and longer units keep the task's time of day."`
 	// The day of month month and year repeats return to after a shorter month.
 	RepeatAnchorDay int `xorm:"int not null default 0" json:"repeat_anchor_day" readOnly:"true" doc:"The day of month a month or year repeat returns to after a shorter month clamped it (e.g. 31 after February 28). Set by the server."`
+	// RepeatWorkDays is the work week a weekday repeat without days of its own follows.
+	RepeatWorkDays int `xorm:"-" json:"repeat_work_days,omitempty" readOnly:"true" doc:"The work week a weekday repeat with repeat_weekdays 0 lands on: the creator's, as a weekday bitmask (bit 0 is Sunday). Set by the server."`
+	// RepeatTimeZone is the time zone the repeat counts days in.
+	RepeatTimeZone string `xorm:"-" json:"repeat_time_zone,omitempty" readOnly:"true" doc:"The time zone the repeat counts days in: the creator's, or the server's default. Set by the server."`
 	// The task priority. Can be anything you want, it is possible to sort by this later.
 	Priority int64 `xorm:"bigint null" json:"priority"`
 	// When this task starts.
@@ -956,6 +960,9 @@ func addMoreInfoToTasks(s *xorm.Session, taskMap map[int64]*Task, a web.Auth, vi
 		}
 	}
 
+	// Loading a time zone reads the zone database, so each creator's is loaded once.
+	repeatContexts := make(map[int64]repeatContext)
+
 	// Add all objects to their tasks
 	for _, task := range taskMap {
 
@@ -963,6 +970,12 @@ func addMoreInfoToTasks(s *xorm.Session, taskMap map[int64]*Task, a web.Auth, vi
 		if createdBy, has := users[task.CreatedByID]; has {
 			task.CreatedBy = createdBy
 		}
+		rc, has := repeatContexts[task.CreatedByID]
+		if !has {
+			rc = repeatContextForUser(task.CreatedBy)
+			repeatContexts[task.CreatedByID] = rc
+		}
+		task.setRepeatContextFields(rc)
 		if deletedBy, has := users[task.DeletedByID]; has {
 			task.DeletedBy = deletedBy
 		}
@@ -1228,7 +1241,8 @@ func createTasksInViews(s *xorm.Session, projectID int64, tasks []*Task, a web.A
 		return err
 	}
 
-	creatorContext := func() (repeatContext, error) { return repeatContextForUser(createdBy), nil }
+	createdByContext := repeatContextForUser(createdBy)
+	creatorContext := func() (repeatContext, error) { return createdByContext, nil }
 	for _, t := range tasks {
 		t.CreatedByID = createdBy.ID
 
@@ -1265,6 +1279,7 @@ func createTasksInViews(s *xorm.Session, projectID int64, tasks []*Task, a web.A
 
 	for _, t := range tasks {
 		t.CreatedBy = createdBy
+		t.setRepeatContextFields(createdByContext)
 
 		// Update the assignees
 		if updateAssignees {
@@ -1891,6 +1906,11 @@ func (t *Task) updateSingleTaskInViews(s *xorm.Session, a web.Auth, fields []str
 	if err != nil {
 		return err
 	}
+	rc, err = creatorContext()
+	if err != nil {
+		return err
+	}
+	t.setRepeatContextFields(rc)
 
 	// Get the task updated timestamp in a new struct - if we'd just try to put it into t which we already have, it
 	// would still contain the old updated date.
