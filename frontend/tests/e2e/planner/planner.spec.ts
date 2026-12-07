@@ -159,7 +159,10 @@ test.describe('Planner', () => {
 			project_id: projects[0].id,
 			start_date: todayAt(10),
 			end_date: todayAt(11),
-			repeat_after: 86400, // one day, in seconds
+			// Stored like the API stores it: the calendar fields and their legacy pair.
+			repeat_unit: 'day',
+			repeat_interval: 1,
+			repeat_after: 86400,
 		}, false)
 
 		await page.goto('/planner')
@@ -167,6 +170,31 @@ test.describe('Planner', () => {
 		await page.getByRole('button', {name: 'Next', exact: true}).click()
 
 		await expect(page.locator('.calendar-block', {hasText: 'Daily standup'}).first()).toBeVisible()
+	})
+
+	test('projects a workday task onto workdays only', async ({authenticatedPage: page}) => {
+		await TaskFactory.create(1, {
+			id: 907,
+			title: 'Workday check-in',
+			project_id: projects[0].id,
+			start_date: todayAt(10),
+			end_date: todayAt(11),
+			repeat_unit: 'weekday',
+			repeat_interval: 1,
+			repeat_after: 86400,
+		}, false)
+
+		await page.goto('/planner')
+		await page.getByRole('button', {name: 'Next', exact: true}).click()
+
+		const columns = page.locator('.day-column[data-day]')
+		await expect(columns.locator('.calendar-block', {hasText: 'Workday check-in'}).first()).toBeVisible()
+		for (const day of await columns.evaluateAll(els => els.map(el => (el as HTMLElement).dataset.day!))) {
+			const weekday = dayjs(day).day()
+			const blocks = page.locator(`.day-column[data-day="${day}"] .calendar-block`, {hasText: 'Workday check-in'})
+			// Monday to Friday, the default work week.
+			await expect(blocks, day).toHaveCount(weekday === 0 || weekday === 6 ? 0 : 1)
+		}
 	})
 
 	test('marks a timed block done from its check, and undo brings it back', async ({authenticatedPage: page}) => {

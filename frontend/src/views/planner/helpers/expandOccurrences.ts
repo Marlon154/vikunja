@@ -1,8 +1,14 @@
 import dayjs from 'dayjs'
 
 import type {TaskResponse} from '@/client/queries/tasks'
-import {TASK_REPEAT_MODES} from '@/types/IRepeatMode'
 import {parseDateOrNull} from '@/helpers/parseDateOrNull'
+import {
+	nextOccurrence,
+	repeatReferenceDate,
+	repeatRuleFor,
+	shiftDate,
+	taskRepeatContext,
+} from '@/helpers/repeat'
 import type {PlannedOccurrence} from './types'
 
 // Guard against pathological repeat intervals projecting forever. This is a
@@ -11,70 +17,54 @@ import type {PlannedOccurrence} from './types'
 // window (31 days of five-minute steps ≈ 9k occurrences).
 const MAX_OCCURRENCES = 10_000
 
-type RepeatStep =
-	| {kind: 'fixed', seconds: number}
-	| {kind: 'month'}
+const DAY_MS = 24 * 60 * 60 * 1000
 
-// Mirrors the backend's addOneMonthToDate (pkg/models/tasks.go): same day next
-// month, clamped to the month's last day — Jan 31 becomes Feb 28, and the next
-// step continues from Feb 28 — so ghosts land on the days the backend will
-// schedule. dayjs' month addition clamps the same way.
-function addOneMonth(date: dayjs.Dayjs): dayjs.Dayjs {
-	return date.add(1, 'month')
+interface Projection {
+	// The reference date of each projected occurrence, in order.
+	refs: Date[]
+	// Moves one of the task's dates to the occurrence with reference date newRef.
+	move: (date: Date, newRef: Date) => Date
 }
 
-function advance(date: dayjs.Dayjs, step: RepeatStep): dayjs.Dayjs {
-	return step.kind === 'month'
-		? addOneMonth(date)
-		// The backend adds a fixed number of seconds (not calendar units), so
-		// wall times shift across DST exactly like they will on the server.
-		: date.add(step.seconds, 'second')
-}
-
-function getRepeatStep(task: TaskResponse): RepeatStep | null {
-	// Monthly mode repeats on the same day each month regardless of repeat_after.
-	if (task.repeat_mode === TASK_REPEAT_MODES.REPEAT_MODE_MONTH) {
-		return {kind: 'month'}
-	}
-
-	// From-current-date mode computes the next occurrence from the moment the
-	// task is completed, which is unknowable ahead of time — projected ghosts
-	// would show slots the backend will never schedule, so don't project any.
-	if (task.repeat_mode === TASK_REPEAT_MODES.REPEAT_MODE_FROM_CURRENT_DATE) {
+/**
+ * The occurrences after the stored one that the server schedules when the task
+ * is done on time, from the same calculation (helpers/repeat), so ghosts land on
+ * the days the task will: workdays skip weekends, months keep their day and
+ * clamp at month end, all in the time zone and work week of the task's creator.
+ * Only those reaching [from, to] are listed; `reach` is how far the task's
+ * dates lie from its reference date.
+ */
+function project(task: TaskResponse, from: Date, to: Date, reach: number): Projection | null {
+	const rule = repeatRuleFor(task, taskRepeatContext(task, {}))
+	const ref = repeatReferenceDate(task)
+	// A repeat from the completion date restarts whenever the task is done,
+	// which is unknowable ahead of time — projected ghosts would show slots the
+	// backend will never schedule, so don't project any.
+	if (!rule || !ref || rule.fromCompletion) {
 		return null
 	}
 
-	const seconds = task.repeat_after
-	if (seconds <= 0) {
-		return null
+	// A day of margin covers daylight saving changes, as calendar repeats move
+	// the task's other dates by whole days at their own time of day.
+	const first = from.getTime() - reach - DAY_MS
+	const last = to.getTime() + reach + DAY_MS
+	const refs: Date[] = []
+	// Jumps straight to the window, so a task untouched for years costs no more.
+	let cursor = ref.getTime() > first ? ref : new Date(first)
+	for (let i = 0; i < MAX_OCCURRENCES; i++) {
+		cursor = nextOccurrence(rule, ref, cursor)
+		if (cursor.getTime() > last) {
+			break
+		}
+		refs.push(cursor)
 	}
-
-	return {kind: 'fixed', seconds}
+	return {refs, move: (date, newRef) => shiftDate(rule, date, ref, newRef)}
 }
 
-// Skip ahead to shortly before `towards` so a task whose stored start is far in
-// the past (e.g. a daily repeater untouched for years) doesn't exhaust the
-// iteration cap before reaching the visible range. `minBackoffMs` keeps enough
-// margin that an occurrence starting before the window but still overlapping it
-// isn't skipped. The caller's fine-stepping loop covers the small remainder.
-function coarseJump(
-	realStart: dayjs.Dayjs,
-	step: RepeatStep,
-	towards: dayjs.Dayjs,
-	minBackoffMs: number,
-): {cursor: dayjs.Dayjs, index: number} {
-	// Month steps depend on the previous occurrence (clamping can change the
-	// day-of-month), so they can't be jumped multiplicatively. The iteration
-	// cap still covers ~30 years of monthly steps.
-	if (step.kind === 'month') {
-		return {cursor: realStart, index: 0}
-	}
-	const stepMs = step.seconds * 1000
-	if (!realStart.isBefore(towards)) {
-		return {cursor: realStart, index: 0}
-	}
-	const jumps = Math.max(Math.floor((towards.diff(realStart) - minBackoffMs) / stepMs) - 1, 0)
-	return {cursor: realStart.add(jumps * step.seconds, 'second'), index: jumps}
+// How far a task's start and end lie from the date its repeat follows.
+function reachOf(task: TaskResponse, start: Date, end: Date): number {
+	const ref = repeatReferenceDate(task) ?? start
+	return Math.max(Math.abs(start.getTime() - ref.getTime()), Math.abs(end.getTime() - ref.getTime()))
 }
 
 /**
@@ -82,8 +72,8 @@ function coarseJump(
  *
  * The stored task itself (at its current start/end) is the only real,
  * editable instance; every projected future occurrence is a read-only ghost.
- * Projection is keyed off the task's current start so a just-completed
- * recurring task (whose start the backend has already advanced) does not draw
+ * Projection is keyed off the task's current dates so a just-completed
+ * recurring task (whose dates the backend has already advanced) does not draw
  * both the finished slot and its next occurrence.
  */
 export function expandOccurrences(task: TaskResponse, from: Date, to: Date): PlannedOccurrence[] {
@@ -93,49 +83,28 @@ export function expandOccurrences(task: TaskResponse, from: Date, to: Date): Pla
 		return []
 	}
 
-	const realStart = dayjs(start)
-	const realEnd = dayjs(end)
-	const durationMs = realEnd.diff(realStart)
-	const rangeStart = dayjs(from)
-	const rangeEnd = dayjs(to)
-
 	const occurrences: PlannedOccurrence[] = []
-	const pushIfVisible = (start: dayjs.Dayjs, isGhost: boolean, index: number) => {
-		const end = start.add(durationMs, 'millisecond')
-		if (end.isAfter(rangeStart) && start.isBefore(rangeEnd)) {
-			occurrences.push({
-				key: `${task.id}-${index}`,
-				task,
-				start: start.toDate(),
-				end: end.toDate(),
-				isGhost,
-			})
+	const pushIfVisible = (start: Date, end: Date, isGhost: boolean, key: string) => {
+		if (end > from && start < to) {
+			occurrences.push({key, task, start, end, isGhost})
 		}
 	}
 
-	pushIfVisible(realStart, false, 0)
+	pushIfVisible(start, end, false, `${task.id}-0`)
 
-	const step = getRepeatStep(task)
-	if (step === null) {
-		return occurrences
-	}
-
-	let {cursor, index} = coarseJump(realStart, step, rangeStart, durationMs)
-	for (let i = 0; i < MAX_OCCURRENCES; i++) {
-		cursor = advance(cursor, step)
-		index++
-		if (cursor.isAfter(rangeEnd)) {
-			break
+	const projection = project(task, from, to, reachOf(task, start, end))
+	if (projection) {
+		for (const newRef of projection.refs) {
+			pushIfVisible(projection.move(start, newRef), projection.move(end, newRef), true, `${task.id}-${newRef.getTime()}`)
 		}
-		pushIfVisible(cursor, true, index)
 	}
 
 	return occurrences
 }
 
 /**
- * Day keys ('YYYY-MM-DD') an all-day task covers within [from, to), following
- * its recurrence, mapped to whether the coverage is only a projected (ghost)
+ * Day keys ('YYYY-MM-DD') a task covers within [from, to), following its
+ * recurrence, mapped to whether the coverage is only a projected (ghost)
  * occurrence. All-day occurrences sit at midnight with zero duration, which
  * expandOccurrences' range test excludes, so they get their own day-granular
  * expansion here — one recurrence walk per task for the whole range.
@@ -150,13 +119,10 @@ export function allDayCoveredDays(task: TaskResponse, from: Date, to: Date): Map
 
 	const rangeStart = dayjs(from).startOf('day')
 	const rangeEnd = dayjs(to).startOf('day')
-	const realStart = dayjs(start).startOf('day')
-	const realEnd = dayjs(end).startOf('day')
-	const spanDays = Math.max(realEnd.diff(realStart, 'day'), 0)
 
-	const mark = (start: dayjs.Dayjs, isGhost: boolean) => {
-		let day = start.startOf('day')
-		const last = day.add(spanDays, 'day')
+	const mark = (start: Date, end: Date, isGhost: boolean) => {
+		let day = dayjs(start).startOf('day')
+		const last = dayjs(end).startOf('day')
 		if (day.isBefore(rangeStart)) {
 			day = rangeStart
 		}
@@ -169,22 +135,13 @@ export function allDayCoveredDays(task: TaskResponse, from: Date, to: Date): Map
 		}
 	}
 
-	mark(realStart, false)
+	mark(start, end, false)
 
-	const step = getRepeatStep(task)
-	if (step === null) {
-		return covered
-	}
-
-	// Back off by the task's span so a long all-day occurrence starting before
-	// the range but still reaching into it isn't jumped over.
-	let {cursor} = coarseJump(realStart, step, rangeStart, (spanDays + 1) * 24 * 60 * 60 * 1000)
-	for (let i = 0; i < MAX_OCCURRENCES; i++) {
-		cursor = advance(cursor, step)
-		if (cursor.startOf('day').isAfter(rangeEnd)) {
-			break
+	const projection = project(task, rangeStart.toDate(), rangeEnd.toDate(), reachOf(task, start, end))
+	if (projection) {
+		for (const newRef of projection.refs) {
+			mark(projection.move(start, newRef), projection.move(end, newRef), true)
 		}
-		mark(cursor, true)
 	}
 
 	return covered

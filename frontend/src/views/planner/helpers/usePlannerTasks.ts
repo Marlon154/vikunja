@@ -117,16 +117,14 @@ export function usePlannerTasks(
 				order_by: ['asc', 'desc'],
 				// Last clause: recurring tasks whose stored start is before the window
 				// still project occurrences into it (expandOccurrences walks forward),
-				// so fetch any repeater that started on/before the range end. Only
-				// repeat_after is filterable until feat-filterable-repeat-mode lands
-				// (see plans/feat-filterable-repeat-mode.md), so month-mode tasks with
-				// repeat_after = 0 aren't caught here — add `|| repeat_mode != 0` then.
+				// so fetch any repeater that started on/before the range end. Every
+				// repeating task has a repeat_unit; repeat_after is 0 for monthly ones.
 				filter: '(' +
 					`(start_date >= "${from}" && start_date <= "${to}") || ` +
 					`(end_date >= "${from}" && end_date <= "${to}") || ` +
 					`(due_date >= "${from}" && due_date <= "${to}") || ` +
 					`(start_date <= "${from}" && end_date >= "${to}") || ` +
-					`(start_date <= "${to}" && repeat_after > 0)` +
+					`(start_date <= "${to}" && repeat_unit != "")` +
 					')',
 				filter_include_nulls: false,
 				filter_timezone: timezone.value,
