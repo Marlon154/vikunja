@@ -21,3 +21,17 @@ export interface PlannedOccurrence {
 // drag. Provided by CalendarGrid; blocks update it during pointer drags so
 // those get the same drop-target highlight as native HTML5 drags.
 export const ALL_DAY_DROP_TARGET: InjectionKey<Ref<string | null>> = Symbol('plannerAllDayDropTarget')
+
+// Where a quick-done check sits: done tasks may stay on the grid (the "show
+// done tasks" setting) but never in the sidebar, which lists open tasks only.
+export type PlannerSurface = 'grid' | 'sidebar'
+
+// Quick "mark as done" from any planner item. Provided by PlannerView so the
+// grids and the sidebar don't thread the handler through every level.
+export interface PlannerQuickDone {
+	toggle: (task: TaskResponse) => void
+	// True while a task just marked done fades out of `surface`.
+	isLeaving: (task: TaskResponse, surface: PlannerSurface) => boolean
+}
+
+export const PLANNER_QUICK_DONE: InjectionKey<PlannerQuickDone> = Symbol('plannerQuickDone')

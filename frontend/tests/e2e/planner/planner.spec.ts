@@ -169,6 +169,51 @@ test.describe('Planner', () => {
 		await expect(page.locator('.calendar-block', {hasText: 'Daily standup'}).first()).toBeVisible()
 	})
 
+	test('marks a timed block done from its check, and undo brings it back', async ({authenticatedPage: page}) => {
+		await TaskFactory.create(1, {
+			id: 905,
+			title: 'Quick done block',
+			project_id: projects[0].id,
+			start_date: todayAt(10),
+			end_date: todayAt(11),
+		}, false)
+
+		await page.goto('/planner')
+
+		const block = page.locator('.calendar-block', {hasText: 'Quick done block'})
+		// The check only shows while its block is hovered.
+		await block.hover()
+		await block.getByRole('button', {name: 'Mark \'Quick done block\' as done'}).click()
+
+		// Done tasks are hidden by default, so the block leaves the grid.
+		await expect(block).toBeHidden()
+		await expect(page.locator('.global-notification')).toContainText('The task was successfully marked as done.')
+
+		await page.locator('.global-notification').getByRole('button', {name: 'Undo'}).click()
+		await expect(block).toBeVisible()
+	})
+
+	test('marks an unscheduled task done from the sidebar', async ({authenticatedPage: page}) => {
+		await TaskFactory.create(1, {
+			id: 906,
+			title: 'Quick done sidebar task',
+			project_id: projects[0].id,
+			start_date: null,
+			end_date: null,
+			due_date: null,
+		}, false)
+
+		await page.goto('/planner')
+
+		const row = page.locator('.planner-sidebar .sidebar-task', {hasText: 'Quick done sidebar task'})
+		await row.hover()
+		await row.getByRole('button', {name: 'Mark \'Quick done sidebar task\' as done'}).click()
+
+		await expect(page.locator('.planner-sidebar')).not.toContainText('Quick done sidebar task')
+		// A click on the check must not also open the task.
+		await expect(page).toHaveURL(/\/planner/)
+	})
+
 	test.describe('month view', () => {
 		// Anchored to the middle of the current month so these days are always on
 		// the grid, whichever day of the month the suite happens to run on.

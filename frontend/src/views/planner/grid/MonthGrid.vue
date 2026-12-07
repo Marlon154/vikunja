@@ -34,19 +34,34 @@
 				</div>
 
 				<div class="cell-items">
-					<button
+					<!-- The check is a sibling of the chip: a button can't hold another. -->
+					<div
 						v-for="item in visibleItems(day)"
 						:key="item.task.id"
-						class="month-chip"
-						:class="{'is-done': item.task.done, 'is-ghost': item.isGhost}"
+						class="month-item"
+						:class="{
+							'has-check': !item.isGhost,
+							'is-completing': quickDone?.isLeaving(item.task, 'grid'),
+						}"
 						:style="{'--chip-color': taskColor(item.task), '--chip-text': getTextColor(taskColor(item.task))}"
-						:title="chipTitle(item.task)"
-						:draggable="!item.isGhost"
-						@dragstart="onChipDragStart($event, item.task)"
-						@click="emit('openTask', item.task.id)"
 					>
-						{{ item.task.title }}
-					</button>
+						<button
+							class="month-chip"
+							:class="{'is-done': item.task.done, 'is-ghost': item.isGhost}"
+							:title="chipTitle(item.task)"
+							:draggable="!item.isGhost"
+							@dragstart="onChipDragStart($event, item.task)"
+							@click="emit('openTask', item.task.id)"
+							@keydown.t.exact.prevent="!item.isGhost && quickDone?.toggle(item.task)"
+						>
+							{{ item.task.title }}
+						</button>
+						<PlannerDoneCheck
+							v-if="!item.isGhost"
+							:task="item.task"
+							class="chip-check"
+						/>
+					</div>
 
 					<button
 						v-if="hiddenCount(day) > 0"
@@ -62,7 +77,7 @@
 </template>
 
 <script setup lang="ts">
-import {computed, nextTick, onMounted, reactive, ref, watch} from 'vue'
+import {computed, inject, nextTick, onMounted, reactive, ref, watch} from 'vue'
 import {useResizeObserver} from '@vueuse/core'
 import dayjs from 'dayjs'
 
@@ -72,6 +87,8 @@ import {useWeekDayFromDate} from '@/helpers/time/formatDate'
 import {useProjects} from '@/composables/useProjects'
 import {dayKey, monthItemsByDay, type AllDayItem} from '../helpers/dayLayout'
 import {plannerTaskColor} from '../helpers/taskColor'
+import {PLANNER_QUICK_DONE} from '../helpers/types'
+import PlannerDoneCheck from '../PlannerDoneCheck.vue'
 
 const props = defineProps<{
 	days: Date[]
@@ -87,6 +104,7 @@ const emit = defineEmits<{
 }>()
 
 const projectList = useProjects()
+const quickDone = inject(PLANNER_QUICK_DONE, null)
 const formatWeekday = useWeekDayFromDate()
 
 const itemsByDay = computed(() => monthItemsByDay(props.tasks, props.days))
@@ -198,7 +216,7 @@ function onChipDragStart(event: DragEvent, task: TaskResponse) {
 // Only an empty part of the cell creates; double-clicking a chip opens it.
 function onDblClick(event: MouseEvent, day: Date) {
 	const target = event.target
-	if (target instanceof HTMLElement && target.closest('.month-chip, .month-more')) {
+	if (target instanceof HTMLElement && target.closest('.month-item, .month-more')) {
 		return
 	}
 	emit('createAllDay', {day})
@@ -296,6 +314,35 @@ function onDblClick(event: MouseEvent, day: Date) {
 	flex-direction: column;
 	gap: .15rem;
 	overflow: hidden;
+}
+
+.month-item {
+	position: relative;
+}
+
+// Make room for the done check while it shows, so it doesn't cover the title.
+.month-item.has-check:is(:hover, :focus-within) .month-chip {
+	padding-inline-end: 1.1rem;
+}
+
+@media (hover: none) {
+	.month-item.has-check .month-chip {
+		padding-inline-end: 1.1rem;
+	}
+}
+
+// Qualified to outrank the check's own default placement.
+.month-item .chip-check {
+	inset-block-start: 0;
+	inset-inline-end: 1px;
+	inline-size: 1rem;
+	block-size: 100%;
+	color: var(--chip-text);
+
+	:deep(svg) {
+		inline-size: .8rem;
+		block-size: .8rem;
+	}
 }
 
 .month-chip {

@@ -1,4 +1,4 @@
-import {computed, watch, type Ref} from 'vue'
+import {computed, reactive, watch, type Ref} from 'vue'
 import {useQuery, useQueryClient} from '@tanstack/vue-query'
 import dayjs from 'dayjs'
 
@@ -11,6 +11,8 @@ import {parseDateOrNull} from '@/helpers/parseDateOrNull'
 import {isoToKebabDate} from '@/helpers/time/isoToKebabDate'
 import {success} from '@/message'
 import {i18n} from '@/i18n'
+import {playPopSound} from '@/helpers/playPop'
+import {TASK_REPEAT_MODES} from '@/types/IRepeatMode'
 import {isOverdue, overdueAnchor, overdueCutoff} from './overdue'
 
 export interface PlannerRange {
@@ -41,6 +43,10 @@ export const PLANNER_SIDEBAR_SORTS: PlannerSidebarSort[] = [
 // Default: no explicit sort — show the order the server returns.
 export const DEFAULT_PLANNER_SIDEBAR_SORT: PlannerSidebarSort = 'none'
 
+// How long a task just marked done stays listed after the click: long enough
+// to see the tick draw and the item fade out before the done filter drops it.
+export const QUICK_DONE_LINGER_MS = 450
+
 // Dates reach the planner as `Date`s from drag gestures; null clears the field.
 export interface PlannerTaskDates {
 	id: number
@@ -66,6 +72,10 @@ const SIDEBAR_COMPARATORS: Record<SortableSidebarSort, (a: TaskResponse, b: Task
 	'created:asc': (a, b) => createdAt(a) - createdAt(b),
 	'percent_done:desc': (a, b) => b.percent_done - a.percent_done,
 	'percent_done:asc': (a, b) => a.percent_done - b.percent_done,
+}
+
+function isRepeating(task: TaskResponse): boolean {
+	return task.repeat_after > 0 || task.repeat_mode === TASK_REPEAT_MODES.REPEAT_MODE_MONTH
 }
 
 function hasAnyDate(task: TaskResponse): boolean {
@@ -171,6 +181,14 @@ export function usePlannerTasks(
 		}
 	}))
 
+	// Tasks just marked done from the planner, kept in the lists for
+	// QUICK_DONE_LINGER_MS so they can animate out instead of vanishing.
+	const lingering = reactive(new Set<TaskResponse['id']>())
+
+	function isLingering(taskId: TaskResponse['id']): boolean {
+		return lingering.has(taskId)
+	}
+
 	// One pool for all three lists. The query cache patches an edited task inside
 	// whichever list already holds it (replaceTaskEverywhere) but never moves it
 	// between them, so partitioning the union client-side is what re-files a task
@@ -217,7 +235,7 @@ export function usePlannerTasks(
 	// Truly unscheduled = no start, end or due date. Due-only tasks already
 	// render in the all-day row, so keep them out of the sidebar.
 	const unscheduledTasks = computed(() =>
-		[...tasksById.value.values()].filter(task => !task.done && !hasAnyDate(task)),
+		[...tasksById.value.values()].filter(task => (!task.done || isLingering(task.id)) && !hasAnyDate(task)),
 	)
 
 	const sidebarTasks = computed<TaskResponse[]>(() => {
@@ -241,7 +259,7 @@ export function usePlannerTasks(
 			return []
 		}
 		return [...tasksById.value.values()]
-			.filter(task => isOverdue(task))
+			.filter(task => isOverdue(isLingering(task.id) ? {...task, done: false} : task))
 			.sort((a, b) => (overdueAnchor(a)?.getTime() ?? 0) - (overdueAnchor(b)?.getTime() ?? 0))
 	})
 
@@ -285,6 +303,36 @@ export function usePlannerTasks(
 		await patchDates({id: taskId, ...dates})
 	}
 
+	async function toggleDone(task: TaskResponse) {
+		const done = !task.done
+		// The optimistic update replaces the cached task right away; keep the
+		// state to restore on undo.
+		const before = {...task}
+		if (done) {
+			lingering.add(task.id)
+			setTimeout(() => lingering.delete(task.id), QUICK_DONE_LINGER_MS)
+		}
+
+		try {
+			await updateMutation.mutateAsync({id: task.id, done})
+		} catch {
+			// The shared mutation already rolled back and reported the error.
+			return
+		}
+
+		if (done) {
+			playPopSound()
+		}
+		success({message: i18n.global.t(done ? 'task.doneSuccess' : 'task.undoneSuccess')}, [{
+			title: i18n.global.t('task.undo'),
+			// Completing a repeating task moves its dates on instead of setting
+			// done, so undo has to put the old dates back as well.
+			callback: () => updateMutation.mutate(isRepeating(before)
+				? before
+				: {id: task.id, done: before.done}),
+		}])
+	}
+
 	// Pull the lists back from the server — needed after creating tasks, which
 	// no cached planner list contains yet.
 	async function refresh() {
@@ -299,6 +347,8 @@ export function usePlannerTasks(
 		loadError,
 		updateTask,
 		scheduleTask,
+		toggleDone,
+		isLingering,
 		refresh,
 	}
 }

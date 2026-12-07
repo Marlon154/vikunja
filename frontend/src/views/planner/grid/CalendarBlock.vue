@@ -7,6 +7,7 @@
 			'is-done': occurrence.task.done,
 			'is-dragging': isInteracting,
 			'is-moving': isMoving,
+			'is-completing': quickDone?.isLeaving(occurrence.task, 'grid'),
 		}"
 		:style="blockStyle"
 		:title="tooltip"
@@ -15,6 +16,7 @@
 		@pointerdown="onMovePointerDown"
 		@keydown.enter.prevent="emit('open', occurrence.task.id)"
 		@keydown.space.prevent="emit('open', occurrence.task.id)"
+		@keydown.t.exact.prevent="!occurrence.isGhost && quickDone?.toggle(occurrence.task)"
 	>
 		<span class="block-time">{{ timeLabel }}</span>
 		<span class="block-title">{{ occurrence.task.title }}</span>
@@ -42,6 +44,11 @@
 			<span class="grip-dot" />
 			<span class="grip-dot" />
 		</div>
+		<!-- Ghost occurrences are read-only projections, so they get no check. -->
+		<PlannerDoneCheck
+			v-if="!occurrence.isGhost"
+			:task="occurrence.task"
+		/>
 	</div>
 
 	<Teleport to="body">
@@ -64,7 +71,8 @@ import {useProjects} from '@/composables/useProjects'
 import {getTextColor} from '@/helpers/color/getTextColor'
 import {isEditorContentEmpty} from '@/helpers/editorContentEmpty'
 import PriorityLabel from '@/components/tasks/partials/PriorityLabel.vue'
-import {ALL_DAY_DROP_TARGET, type PlannedOccurrence} from '../helpers/types'
+import PlannerDoneCheck from '../PlannerDoneCheck.vue'
+import {ALL_DAY_DROP_TARGET, PLANNER_QUICK_DONE, type PlannedOccurrence} from '../helpers/types'
 import {plannerTaskColor} from '../helpers/taskColor'
 import {usePlannerTimeFormatter} from '../helpers/usePlannerTimeFormatter'
 
@@ -87,6 +95,7 @@ const emit = defineEmits<{
 const projectList = useProjects()
 const blockEl = ref<HTMLElement | null>(null)
 const allDayDropTarget = inject(ALL_DAY_DROP_TARGET, ref(null))
+const quickDone = inject(PLANNER_QUICK_DONE, null)
 
 const resizeDeltaMinutes = ref(0)
 const isInteracting = ref(false)
@@ -398,6 +407,12 @@ function onResizePointerDown(event: PointerEvent) {
 	display: block;
 	font-weight: 700;
 	opacity: .85;
+}
+
+// Room for the done check in the top corner. Only the short time row gives it
+// up, so narrow side-by-side blocks keep their full width for the title.
+.calendar-block:not(.is-ghost) .block-time {
+	padding-inline-end: 1.25rem;
 }
 
 .block-title {

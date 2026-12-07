@@ -147,7 +147,7 @@
 </template>
 
 <script setup lang="ts">
-import {computed, onMounted, ref, watch, watchEffect} from 'vue'
+import {computed, onMounted, provide, ref, watch, watchEffect} from 'vue'
 import {useRouter} from 'vue-router'
 import {useI18n} from 'vue-i18n'
 import {useStorage} from '@vueuse/core'
@@ -173,7 +173,7 @@ import type {TaskFilterParams} from '@/client/queries/tasks'
 import {useCalendarSettings} from './helpers/useCalendarSettings'
 import {usePlannerTimeFormatter} from './helpers/usePlannerTimeFormatter'
 import {usePlannerTasks, type PlannerRange, type PlannerSidebarSort, PLANNER_SIDEBAR_SORTS, DEFAULT_PLANNER_SIDEBAR_SORT} from './helpers/usePlannerTasks'
-import {PLANNER_VIEW_MODES, type PlannerViewMode} from './helpers/types'
+import {PLANNER_QUICK_DONE, PLANNER_VIEW_MODES, type PlannerViewMode} from './helpers/types'
 
 const router = useRouter()
 const {t} = useI18n({useScope: 'global'})
@@ -262,7 +262,7 @@ const rangeLabel = computed(() => {
 })
 
 const overdueEnabled = computed(() => settings.value.showOverdue)
-const {sidebarTasks, gridTasks, overdueTasks, isLoading, loadError, updateTask, scheduleTask, refresh} = usePlannerTasks(range, sidebarFilter, sidebarSort, overdueEnabled)
+const {sidebarTasks, gridTasks, overdueTasks, isLoading, loadError, updateTask, scheduleTask, toggleDone, isLingering, refresh} = usePlannerTasks(range, sidebarFilter, sidebarSort, overdueEnabled)
 
 function findTask(taskId: number): TaskResponse | undefined {
 	return gridTasks.value.get(taskId)
@@ -271,8 +271,18 @@ function findTask(taskId: number): TaskResponse | undefined {
 }
 
 const visibleGridTasks = computed(() =>
-	[...gridTasks.value.values()].filter(task => settings.value.showDone || !task.done),
+	[...gridTasks.value.values()].filter(task => settings.value.showDone || !task.done || isLingering(task.id)),
 )
+
+provide(PLANNER_QUICK_DONE, {
+	toggle: toggleDone,
+	// Only a task that is done right now fades: a repeating task comes back
+	// from the server open again, at its next occurrence. Done tasks stay on
+	// the grid when the user shows them, but never in the open-task sidebar.
+	isLeaving: (task, surface) => task.done
+		&& isLingering(task.id)
+		&& (surface === 'sidebar' || !settings.value.showDone),
+})
 
 // Guard the duration/slot inputs: a stray 0 or blank would yield NaN positions
 // and invalid dates downstream.
@@ -509,5 +519,28 @@ watchEffect(() => setTitle(t('planner.title')))
 	gap: .75rem;
 	flex: 1 1 auto;
 	min-block-size: 0;
+}
+</style>
+
+<style lang="scss">
+// An item just marked done (block, chip or sidebar row): the tick draws first,
+// then it fades out. Delay plus duration match QUICK_DONE_LINGER_MS, after
+// which the done filter removes the item. Unscoped so every surface shares it.
+.planner-view .is-completing {
+	animation: planner-complete .25s ease .2s forwards;
+	pointer-events: none;
+}
+
+@keyframes planner-complete {
+	to {
+		opacity: 0;
+		transform: scale(.94);
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.planner-view .is-completing {
+		animation: none;
+	}
 }
 </style>

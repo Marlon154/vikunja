@@ -46,19 +46,34 @@
 				@dblclick="onAllDayDblClick($event, day)"
 				@pointerdown="onAllDayPointerDown($event, day)"
 			>
-				<button
+				<!-- The check is a sibling of the chip: a button can't hold another. -->
+				<div
 					v-for="item in allDayItemsByDay.get(formatDayKey(day)) ?? []"
 					:key="item.task.id"
-					class="all-day-chip"
-					:class="{'is-done': item.task.done, 'is-ghost': item.isGhost}"
+					class="all-day-item"
+					:class="{
+						'has-check': !item.isGhost,
+						'is-completing': quickDone?.isLeaving(item.task, 'grid'),
+					}"
 					:style="{'--chip-color': taskColor(item.task), '--chip-text': getTextColor(taskColor(item.task))}"
-					:title="chipTitle(item.task)"
-					:draggable="!item.isGhost"
-					@dragstart="onChipDragStart($event, item.task)"
-					@click="emit('openTask', item.task.id)"
 				>
-					{{ item.task.title }}
-				</button>
+					<button
+						class="all-day-chip"
+						:class="{'is-done': item.task.done, 'is-ghost': item.isGhost}"
+						:title="chipTitle(item.task)"
+						:draggable="!item.isGhost"
+						@dragstart="onChipDragStart($event, item.task)"
+						@click="emit('openTask', item.task.id)"
+						@keydown.t.exact.prevent="!item.isGhost && quickDone?.toggle(item.task)"
+					>
+						{{ item.task.title }}
+					</button>
+					<PlannerDoneCheck
+						v-if="!item.isGhost"
+						:task="item.task"
+						class="chip-check"
+					/>
+				</div>
 			</div>
 		</div>
 
@@ -100,7 +115,7 @@
 </template>
 
 <script setup lang="ts">
-import {computed, nextTick, onMounted, provide, ref, watch} from 'vue'
+import {computed, inject, nextTick, onMounted, provide, ref, watch} from 'vue'
 import {useEventListener} from '@vueuse/core'
 import dayjs from 'dayjs'
 
@@ -111,8 +126,9 @@ import {TIME_FORMAT} from '@/constants/timeFormat'
 import {getTextColor} from '@/helpers/color/getTextColor'
 import {formatDate, useWeekDayFromDate} from '@/helpers/time/formatDate'
 import CalendarDayColumn from './CalendarDayColumn.vue'
+import PlannerDoneCheck from '../PlannerDoneCheck.vue'
 import {allDayItemsByDay as buildAllDayItemsByDay, timedBlocksByDay, dayKey} from '../helpers/dayLayout'
-import {ALL_DAY_DROP_TARGET} from '../helpers/types'
+import {ALL_DAY_DROP_TARGET, PLANNER_QUICK_DONE} from '../helpers/types'
 import {plannerTaskColor} from '../helpers/taskColor'
 import {useLongPress} from '../helpers/useLongPress'
 
@@ -138,6 +154,7 @@ const emit = defineEmits<{
 }>()
 
 const projectList = useProjects()
+const quickDone = inject(PLANNER_QUICK_DONE, null)
 const {store: timeFormat} = useTimeFormat()
 const bodyEl = ref<HTMLElement | null>(null)
 const scrollbarWidth = ref(0)
@@ -176,7 +193,7 @@ function onChipDragStart(event: DragEvent, task: TaskResponse) {
 }
 
 function onAllDayCell(target: EventTarget | null): boolean {
-	return !(target as HTMLElement)?.closest?.('.all-day-chip')
+	return !(target as HTMLElement)?.closest?.('.all-day-item')
 }
 
 // Desktop: double-click an empty all-day cell to create an all-day task.
@@ -396,6 +413,29 @@ $gutter-width: 3.5rem;
 	&.is-drop-target {
 		background-color: var(--grey-100);
 	}
+}
+
+.all-day-item {
+	position: relative;
+}
+
+// Make room for the done check while it shows, so it doesn't cover the title.
+.all-day-item.has-check:is(:hover, :focus-within) .all-day-chip {
+	padding-inline-end: 1.25rem;
+}
+
+@media (hover: none) {
+	.all-day-item.has-check .all-day-chip {
+		padding-inline-end: 1.25rem;
+	}
+}
+
+// Qualified to outrank the check's own default placement.
+.all-day-item .chip-check {
+	inset-block-start: 0;
+	inset-inline-end: 1px;
+	block-size: 100%;
+	color: var(--chip-text);
 }
 
 .all-day-chip {

@@ -16,6 +16,7 @@
 					v-for="task in overdueTasks"
 					:key="task.id"
 					class="sidebar-task"
+					:class="{'is-completing': quickDone?.isLeaving(task, 'sidebar')}"
 					:style="{'--task-color': taskColor(task)}"
 					draggable="true"
 					role="button"
@@ -24,8 +25,13 @@
 					@click="emit('openTask', task.id)"
 					@keydown.enter.prevent="emit('openTask', task.id)"
 					@keydown.space.prevent="emit('openTask', task.id)"
+					@keydown.t.exact.prevent="quickDone?.toggle(task)"
 				>
 					<span class="task-title">{{ task.title }}</span>
+					<PlannerDoneCheck
+						:task="task"
+						class="sidebar-check"
+					/>
 					<span class="task-meta">
 						<span class="task-overdue-date">{{ overdueDateLabel(task) }}</span>
 						<span
@@ -80,6 +86,7 @@
 				v-for="task in tasks"
 				:key="task.id"
 				class="sidebar-task"
+				:class="{'is-completing': quickDone?.isLeaving(task, 'sidebar')}"
 				:style="{'--task-color': taskColor(task)}"
 				draggable="true"
 				role="button"
@@ -88,8 +95,13 @@
 				@click="emit('openTask', task.id)"
 				@keydown.enter.prevent="emit('openTask', task.id)"
 				@keydown.space.prevent="emit('openTask', task.id)"
+				@keydown.t.exact.prevent="quickDone?.toggle(task)"
 			>
 				<span class="task-title">{{ task.title }}</span>
+				<PlannerDoneCheck
+					:task="task"
+					class="sidebar-check"
+				/>
 				<span class="task-meta">
 					<span
 						v-if="projectName(task)"
@@ -112,7 +124,7 @@
 </template>
 
 <script setup lang="ts">
-import {computed, ref} from 'vue'
+import {computed, inject, ref} from 'vue'
 
 import {useI18n} from 'vue-i18n'
 
@@ -125,6 +137,8 @@ import PriorityLabel from '@/components/tasks/partials/PriorityLabel.vue'
 import {useProjects} from '@/composables/useProjects'
 import {plannerTaskColor} from './helpers/taskColor'
 import {overdueAnchor} from './helpers/overdue'
+import {PLANNER_QUICK_DONE} from './helpers/types'
+import PlannerDoneCheck from './PlannerDoneCheck.vue'
 
 defineProps<{
 	tasks: TaskResponse[]
@@ -140,6 +154,7 @@ const filter = defineModel<TaskFilterParams>('filter', {required: true})
 const sort = defineModel<PlannerSidebarSort>('sort', {required: true})
 
 const {t} = useI18n({useScope: 'global'})
+const quickDone = inject(PLANNER_QUICK_DONE, null)
 
 // Typed Record so adding a sort to PLANNER_SIDEBAR_SORTS without a label (or
 // vice versa) fails the type check instead of silently hiding the option.
@@ -284,6 +299,7 @@ function onDragStart(event: DragEvent, task: TaskResponse) {
 }
 
 .sidebar-task {
+	position: relative;
 	cursor: grab;
 	border: 1px solid var(--grey-200);
 	border-inline-start: 3px solid var(--task-color);
@@ -305,6 +321,21 @@ function onDragStart(event: DragEvent, task: TaskResponse) {
 .task-title {
 	display: block;
 	overflow-wrap: anywhere;
+	// Kept clear for the done check, so it never covers the title.
+	padding-inline-end: 1.25rem;
+}
+
+// Grey like the list view's checkbox, primary once hovered or checked.
+.sidebar-task .sidebar-check {
+	inset-block-start: .35rem;
+	inset-inline-end: .3rem;
+	color: var(--grey-400);
+
+	&:hover,
+	&.is-checked {
+		background-color: transparent;
+		color: var(--primary);
+	}
 }
 
 .task-meta {
