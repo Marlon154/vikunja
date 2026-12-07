@@ -1510,13 +1510,6 @@
         "close": "close",
         "createsAsTyped": "creates the task as typed"
       },
-      "repeatEvery": {
-        "hours": "every hour | every {count} hours",
-        "days": "every day | every {count} days",
-        "weeks": "every week | every {count} weeks",
-        "months": "every month | every {count} months",
-        "years": "every year | every {count} years"
-      },
       "hints": {
         "intro": "Add details as you type:",
         "dates": "or write a date like “tomorrow” or “every week”"
@@ -1541,7 +1534,7 @@
         "assignee": "username or display name, several allowed",
         "priority": "1 {low} … 5 {high}",
         "due": "also Feb 17, friday at 17:00; English words only",
-        "repeat": "hours, days, weeks, months or years",
+        "repeat": "hours to years, your work week or named days",
         "subtasks": "Subtasks",
         "subtasksNote": "Indent a line under another one; Shift ↵ starts a new line.",
         "literal": "As typed",

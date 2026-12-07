@@ -130,7 +130,7 @@ const rows = computed(() => {
 		{
 			key: 'repeat',
 			name: t('task.attributes.repeat'),
-			examples: ['every day', 'every 2 weeks', 'monthly'],
+			examples: ['every 2 weeks', 'every workday', 'every mon, wed and fri'],
 			note: t('task.quickAddMagic.cheatSheet.repeat'),
 		},
 		{

@@ -49,6 +49,12 @@ describe('getQuickAddTokens', () => {
 		])
 	})
 
+	it('marks repeats on named weekdays', () => {
+		expect(tokensOf('Stand-up every mon, wed and fri')).toEqual([
+			['repeat', 'every mon, wed and fri'],
+		])
+	})
+
 	it('keeps quoted names with spaces in one token', () => {
 		expect(tokensOf('Send invoice +"Client Alpha" *\'quick win\'')).toEqual([
 			['project', '+"Client Alpha"'],
@@ -151,6 +157,7 @@ describe('getActiveToken', () => {
 		})
 		expect(at('Plan next w')?.phrases.map(p => p.phrase)).toEqual(['next week', 'next wednesday'])
 		expect(at('Water plants every 2 w')?.phrases).toEqual([{kind: 'repeat', phrase: 'every 2 weeks'}])
+		expect(at('Report every work')?.phrases).toEqual([{kind: 'repeat', phrase: 'every workday'}])
 		expect(at('Call back in 3')?.phrases.map(p => p.phrase)).toEqual([
 			'in 3 hours',
 			'in 3 days',

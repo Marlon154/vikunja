@@ -43,6 +43,7 @@ export const REPEAT_PHRASES = [
 	'every 2 weeks',
 	'every month',
 	'every year',
+	'every workday',
 	'daily',
 	'weekly',
 	'monthly',

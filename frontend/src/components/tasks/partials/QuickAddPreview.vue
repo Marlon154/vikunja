@@ -49,7 +49,7 @@ import UserAvatar from '@/components/misc/UserAvatar.vue'
 import {useLabels} from '@/composables/useLabels'
 import {useProjects} from '@/composables/useProjects'
 import {useQuickAddPrefixes} from '@/composables/useQuickAddPrefixes'
-import {PRIORITY_COLORS, PRIORITY_NAMES} from '@/composables/useQuickAddSuggestions'
+import {PRIORITY_COLORS, PRIORITY_NAMES, useRepeatDescription} from '@/composables/useQuickAddSuggestions'
 import {matchQuickAddAssignee} from '@/helpers/task'
 import {formatDateShort} from '@/helpers/time/formatDate'
 import {getDisplayName} from '@/helpers/user'
@@ -82,6 +82,7 @@ const {t} = useI18n({useScope: 'global'})
 const prefixes = useQuickAddPrefixes()
 const projectStore = useProjects()
 const {getLabelByExactTitle} = useLabels()
+const describeRepeat = useRepeatDescription()
 
 // Indention and list bullets only structure subtasks, see parseSubtasksViaIndention.
 const LINE_LEAD = /^[ \t]*((\* |\+ |- )(\[ \] )?)?/
@@ -183,7 +184,7 @@ const chips = computed<Chip[]>(() => {
 		result.push({
 			key: 'repeat',
 			kind: t('task.quickAddMagic.preview.repeats'),
-			value: t(`task.quickAddMagic.repeatEvery.${repeats.type}`, repeats.amount),
+			value: describeRepeat(repeats),
 			tone: 'neutral',
 		})
 	}

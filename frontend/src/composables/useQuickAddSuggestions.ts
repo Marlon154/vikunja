@@ -11,6 +11,7 @@ import {useQuickAddPrefixes} from '@/composables/useQuickAddPrefixes'
 import {PRIORITIES} from '@/constants/priorities'
 import {formatDateShort} from '@/helpers/time/formatDate'
 import type {TextField} from '@/helpers/textFieldMirror'
+import {repeatSummary} from '@/helpers/repeatSummary'
 import {getDisplayName} from '@/helpers/user'
 import {
 	formatTokenValue,
@@ -21,6 +22,7 @@ import {
 } from '@/modules/quickAddMagic'
 import {parseDate} from '@/modules/quickAddMagic/dateParser'
 import {getRepeats} from '@/modules/quickAddMagic/repeatParser'
+import type {ParsedRepeat} from '@/modules/quickAddMagic/types'
 import {useAuthStore} from '@/stores/auth'
 
 export interface QuickAddSuggestion {
@@ -83,14 +85,15 @@ function isCloseTo(title: string, query: string) {
 		|| lower.split(/[\s\-_/]+/).some(word => editDistance(word, query) <= limit)
 }
 
+/** Describes a parsed repeat the way the task detail does, e.g. "Every 2 weeks on Mon, Thu". */
 export function useRepeatDescription() {
 	const {t} = useI18n({useScope: 'global'})
-	return (phrase: string) => {
-		const {repeats} = getRepeats(phrase)
-		return repeats === null
-			? ''
-			: t(`task.quickAddMagic.repeatEvery.${repeats.type}`, repeats.amount)
-	}
+	const authStore = useAuthStore()
+	return (repeats: ParsedRepeat | null) => repeats === null ? '' : repeatSummary({
+		repeat_unit: repeats.unit,
+		repeat_interval: repeats.interval,
+		repeat_weekdays: repeats.weekdays,
+	}, t, authStore.settings.week_start ?? 0)
 }
 
 export interface QuickAddSuggestionsOptions {
@@ -280,7 +283,7 @@ export function useQuickAddSuggestions(options: QuickAddSuggestionsOptions) {
 			key: `${kind}-${phrase}`,
 			value: phrase,
 			title: phrase,
-			detail: kind === 'date' ? formatDateShort(date) : describeRepeat(phrase),
+			detail: kind === 'date' ? formatDateShort(date) : describeRepeat(getRepeats(phrase).repeats),
 		}
 	}))
 
