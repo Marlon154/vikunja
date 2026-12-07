@@ -25,6 +25,7 @@ import (
 	"code.vikunja.io/api/pkg/config"
 	"code.vikunja.io/api/pkg/user"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestParseTodos(t *testing.T) {
@@ -919,6 +920,10 @@ func TestRepeatRule(t *testing.T) {
 	jan31 := time.Date(2027, time.January, 31, 9, 0, 0, 0, time.UTC)
 	feb29 := time.Date(2028, time.February, 29, 9, 0, 0, 0, time.UTC)
 	jan15 := time.Date(2027, time.January, 15, 9, 0, 0, 0, time.UTC)
+	newYork, err := time.LoadLocation("America/New_York")
+	require.NoError(t, err)
+	berlin, err := time.LoadLocation("Europe/Berlin")
+	require.NoError(t, err)
 
 	tests := []struct {
 		name string
@@ -962,6 +967,47 @@ func TestRepeatRule(t *testing.T) {
 			"FREQ=MONTHLY;INTERVAL=3;BYMONTHDAY=28,29,30,31;BYSETPOS=-1",
 		},
 		{"yearly", &Todo{RepeatUnit: models.RepeatUnitYear, RepeatInterval: 1, RepeatAnchorDay: 15, DueDate: jan15}, "FREQ=YEARLY;INTERVAL=1"},
+		{
+			// Friday 20:00 in New York is Saturday 01:00 UTC, the DUE clients see.
+			"workdays in a time zone behind UTC",
+			&Todo{
+				RepeatUnit: models.RepeatUnitWeekday, RepeatInterval: 1, RepeatWeekdays: models.DefaultWorkDays,
+				DueDate: time.Date(2027, time.January, 15, 20, 0, 0, 0, newYork), RepeatLocation: newYork,
+			},
+			"FREQ=WEEKLY;INTERVAL=1;BYDAY=TU,WE,TH,FR,SA;WKST=MO",
+		},
+		{
+			"workdays starting the day before they are due",
+			&Todo{
+				RepeatUnit: models.RepeatUnitWeekday, RepeatInterval: 1, RepeatWeekdays: models.DefaultWorkDays,
+				Start: jan15.AddDate(0, 0, -1), DueDate: jan15,
+			},
+			"FREQ=WEEKLY;INTERVAL=1;BYDAY=MO,TU,WE,TH,SU;WKST=MO",
+		},
+		{
+			"monthly due on another day in UTC",
+			&Todo{
+				RepeatUnit: models.RepeatUnitMonth, RepeatInterval: 1, RepeatAnchorDay: 31,
+				DueDate: time.Date(2027, time.January, 31, 0, 30, 0, 0, berlin), RepeatLocation: berlin,
+			},
+			"FREQ=MONTHLY;INTERVAL=1",
+		},
+		{
+			"monthly in a time zone on the same day",
+			&Todo{
+				RepeatUnit: models.RepeatUnitMonth, RepeatInterval: 1, RepeatAnchorDay: 31,
+				DueDate: time.Date(2027, time.January, 31, 9, 0, 0, 0, berlin), RepeatLocation: berlin,
+			},
+			"FREQ=MONTHLY;INTERVAL=1;BYMONTHDAY=28,29,30,31;BYSETPOS=-1",
+		},
+		{
+			"yearly starting months before it is due",
+			&Todo{
+				RepeatUnit: models.RepeatUnitYear, RepeatInterval: 1, RepeatAnchorDay: 30,
+				Start: time.Date(2027, time.March, 1, 9, 0, 0, 0, time.UTC), DueDate: time.Date(2027, time.June, 30, 9, 0, 0, 0, time.UTC),
+			},
+			"FREQ=YEARLY;INTERVAL=1",
+		},
 		{
 			"yearly on February 29 falls back to February 28",
 			&Todo{RepeatUnit: models.RepeatUnitYear, RepeatInterval: 1, RepeatAnchorDay: 29, DueDate: feb29},

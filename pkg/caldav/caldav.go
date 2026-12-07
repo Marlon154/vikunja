@@ -74,7 +74,9 @@ type Todo struct {
 	// RepeatWeekdays is the resolved weekday mask of a weekday repeat.
 	RepeatWeekdays  int
 	RepeatAnchorDay int
-	Alarms          []Alarm
+	// RepeatLocation is the time zone the repeat counts days in, its creator's; nil is UTC.
+	RepeatLocation *time.Location
+	Alarms         []Alarm
 
 	Created time.Time
 	Updated time.Time // last-mod
@@ -265,8 +267,13 @@ func repeatRule(t *Todo) string {
 	case models.RepeatUnitWeek:
 		return "FREQ=WEEKLY" + interval
 	case models.RepeatUnitWeekday:
-		return "FREQ=WEEKLY" + interval + ";BYDAY=" + byDay(t.RepeatWeekdays) + ";WKST=MO"
+		return "FREQ=WEEKLY" + interval + ";BYDAY=" + byDay(shiftWeekdays(t.RepeatWeekdays, repeatDayOffset(t))) + ";WKST=MO"
 	case models.RepeatUnitMonth:
+		if repeatDayOffset(t) != 0 {
+			// The day clients expand from is another one than the repeat's; its
+			// own day of the month is the closest an RRULE gets.
+			return "FREQ=MONTHLY" + interval
+		}
 		return "FREQ=MONTHLY" + interval + byMonthDay(t.RepeatAnchorDay, todoReference(t))
 	case models.RepeatUnitYear:
 		ref := todoReference(t)
@@ -274,7 +281,7 @@ func repeatRule(t *Todo) string {
 		if day == 0 && !ref.IsZero() {
 			day = ref.Day()
 		}
-		if day <= 28 || ref.IsZero() {
+		if day <= 28 || ref.IsZero() || repeatDayOffset(t) != 0 {
 			// The date's own month and day, which RFC 5545 takes from DTSTART.
 			return "FREQ=YEARLY" + interval
 		}
@@ -285,14 +292,50 @@ func repeatRule(t *Todo) string {
 	return ""
 }
 
-// todoReference is the date a todo's repeat follows, as in models.repeatReferenceDate.
+// todoReference is the date a todo's repeat follows, as in models.repeatReferenceDate,
+// in the time zone the repeat counts days in.
 func todoReference(t *Todo) time.Time {
+	loc := t.RepeatLocation
+	if loc == nil {
+		loc = time.UTC
+	}
 	for _, d := range []time.Time{t.DueDate, t.Start, t.End} {
 		if !d.IsZero() {
-			return d
+			return d.In(loc)
 		}
 	}
 	return time.Time{}
+}
+
+// repeatDayOffset is how many days the date clients expand the RRULE from lies
+// after the repeat's reference date. Clients expand from DTSTART, or from DUE
+// without one, as written: in UTC. The BY* parts name days of the reference date
+// in the creator's time zone, which can be another day in UTC, and DTSTART can
+// be the start date while the repeat follows the due date.
+func repeatDayOffset(t *Todo) int {
+	ref := todoReference(t)
+	base := t.Start
+	if base.Unix() <= 0 {
+		base = t.DueDate
+	}
+	if ref.IsZero() || base.Unix() <= 0 {
+		return 0
+	}
+	civil := func(at time.Time) time.Time {
+		y, m, d := at.Date()
+		return time.Date(y, m, d, 0, 0, 0, 0, time.UTC)
+	}
+	return int(civil(base.UTC()).Sub(civil(ref)) / (24 * time.Hour))
+}
+
+// shiftWeekdays moves every day of a weekday mask by days, wrapping around the week.
+func shiftWeekdays(mask, days int) int {
+	mask &= models.WeekdayMaskAll
+	if mask == 0 {
+		mask = models.DefaultWorkDays
+	}
+	days = (days%7 + 7) % 7
+	return (mask<<days | mask>>(7-days)) & models.WeekdayMaskAll
 }
 
 // byMonthDay names the day of month a repeat lands on. Days after the 28th fall

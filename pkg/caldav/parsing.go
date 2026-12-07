@@ -253,6 +253,7 @@ func taskTodo(t *models.Task) *Todo {
 		RepeatInterval:  t.RepeatInterval,
 		RepeatWeekdays:  t.RepeatWeekdayMask(),
 		RepeatAnchorDay: t.RepeatAnchorDay,
+		RepeatLocation:  t.RepeatLocation(),
 	}
 }
 
