@@ -151,4 +151,55 @@ describe('monthItemsByDay', () => {
 		expect(itemsOn(items, '2026-10-27')[0].isGhost).toBe(false)
 		expect(itemsOn(items, '2026-11-03')[0].isGhost).toBe(true)
 	})
+
+	describe('repeating tasks with a single date', () => {
+		// The local time zone, which the day keys are in too.
+		const local = {repeat_interval: 1, repeat_work_days: 0b0111110}
+
+		it('repeats a due-only task onto the days it falls due', () => {
+			const task = makeTask({...local, due_date: new Date('2026-10-27T17:00:00').toISOString(), repeat_unit: 'week'})
+
+			const items = monthItemsByDay([task], days)
+
+			expect(daysWithTask(items, 1)).toEqual(['2026-10-27', '2026-11-03'])
+			expect(itemsOn(items, '2026-10-27')[0].isGhost).toBe(false)
+			expect(itemsOn(items, '2026-11-03')[0].isGhost).toBe(true)
+		})
+
+		it('keeps a due-only workday task off the weekend', () => {
+			// Friday.
+			const task = makeTask({...local, due_date: new Date('2026-10-30T17:00:00').toISOString(), repeat_unit: 'weekday'})
+
+			expect(daysWithTask(monthItemsByDay([task], days), 1)).toEqual([
+				'2026-10-30', '2026-11-02', '2026-11-03', '2026-11-04', '2026-11-05', '2026-11-06',
+			])
+		})
+
+		it('projects a due date from before the grid into it', () => {
+			const task = makeTask({...local, due_date: new Date('2026-09-05T09:00:00').toISOString(), repeat_unit: 'month'})
+
+			const items = monthItemsByDay([task], days)
+
+			expect(daysWithTask(items, 1)).toEqual(['2026-11-05'])
+			expect(itemsOn(items, '2026-11-05')[0].isGhost).toBe(true)
+		})
+
+		it('repeats a start-only task by its due date', () => {
+			// Starts Monday, due Wednesday: next week's start is Monday again.
+			const task = makeTask({
+				...local,
+				start_date: new Date('2026-10-26T08:00:00').toISOString(),
+				due_date: new Date('2026-10-28T17:00:00').toISOString(),
+				repeat_unit: 'week',
+			})
+
+			expect(daysWithTask(monthItemsByDay([task], days), 1)).toEqual(['2026-10-26', '2026-11-02'])
+		})
+
+		it('shows no ghosts for a repeat from the completion date', () => {
+			const task = makeTask({...local, due_date: new Date('2026-10-27T17:00:00').toISOString(), repeat_unit: 'day', repeat_from_completion: true})
+
+			expect(daysWithTask(monthItemsByDay([task], days), 1)).toEqual(['2026-10-27'])
+		})
+	})
 })

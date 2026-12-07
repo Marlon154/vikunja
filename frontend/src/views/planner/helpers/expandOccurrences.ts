@@ -110,13 +110,25 @@ export function expandOccurrences(task: TaskResponse, from: Date, to: Date): Pla
  * expansion here — one recurrence walk per task for the whole range.
  */
 export function allDayCoveredDays(task: TaskResponse, from: Date, to: Date): Map<string, boolean> {
-	const covered = new Map<string, boolean>()
 	const start = parseDateOrNull(task.start_date)
 	const end = parseDateOrNull(task.end_date)
 	if (!start || !end) {
-		return covered
+		return new Map()
 	}
+	return coveredDays(task, start, end, from, to)
+}
 
+/**
+ * Day keys within [from, to) a task with a single date (a due date, or only a
+ * start or end date) shows on, following its recurrence, mapped to whether the
+ * day only has a projected (ghost) occurrence.
+ */
+export function anchoredDays(task: TaskResponse, date: Date, from: Date, to: Date): Map<string, boolean> {
+	return coveredDays(task, date, date, from, to)
+}
+
+function coveredDays(task: TaskResponse, start: Date, end: Date, from: Date, to: Date): Map<string, boolean> {
+	const covered = new Map<string, boolean>()
 	const rangeStart = dayjs(from).startOf('day')
 	const rangeEnd = dayjs(to).startOf('day')
 

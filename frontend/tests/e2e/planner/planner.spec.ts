@@ -69,6 +69,29 @@ test.describe('Planner', () => {
 		await expect(page.locator('.all-day-chip')).toContainText('Due only task')
 	})
 
+	test('repeats a due-only task into next week\'s all-day row', async ({authenticatedPage: page}) => {
+		await TaskFactory.create(1, {
+			id: 908,
+			title: 'Weekly report due',
+			project_id: projects[0].id,
+			start_date: null,
+			end_date: null,
+			due_date: todayAt(17),
+			repeat_unit: 'week',
+			repeat_interval: 1,
+			repeat_after: 7 * 86400,
+		}, false)
+
+		await page.goto('/planner')
+		// Next week holds no stored instance; the task is only fetched as a repeater.
+		await page.getByRole('button', {name: 'Next', exact: true}).click()
+
+		const nextDue = dayjs().add(7, 'day').format('YYYY-MM-DD')
+		const ghosts = page.locator('.all-day-chip.is-ghost', {hasText: 'Weekly report due'})
+		await expect(ghosts).toHaveCount(1)
+		await expect(page.locator(`.all-day-cell[data-day="${nextDue}"]`)).toContainText('Weekly report due')
+	})
+
 	test('toggles between week and day views', async ({authenticatedPage: page}) => {
 		await page.goto('/planner')
 

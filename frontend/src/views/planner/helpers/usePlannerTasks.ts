@@ -115,16 +115,19 @@ export function usePlannerTasks(
 			params: {
 				sort_by: ['start_date', 'id'],
 				order_by: ['asc', 'desc'],
-				// Last clause: recurring tasks whose stored start is before the window
+				// Last clauses: recurring tasks whose stored dates are before the window
 				// still project occurrences into it (expandOccurrences walks forward),
-				// so fetch any repeater that started on/before the range end. Every
-				// repeating task has a repeat_unit; repeat_after is 0 for monthly ones.
+				// so fetch any repeater with a date on/before the range end, whichever
+				// of its dates it has. Every repeating task has a repeat_unit;
+				// repeat_after is 0 for monthly ones.
 				filter: '(' +
 					`(start_date >= "${from}" && start_date <= "${to}") || ` +
 					`(end_date >= "${from}" && end_date <= "${to}") || ` +
 					`(due_date >= "${from}" && due_date <= "${to}") || ` +
 					`(start_date <= "${from}" && end_date >= "${to}") || ` +
-					`(start_date <= "${to}" && repeat_unit != "")` +
+					`(start_date <= "${to}" && repeat_unit != "") || ` +
+					`(end_date <= "${to}" && repeat_unit != "") || ` +
+					`(due_date <= "${to}" && repeat_unit != "")` +
 					')',
 				filter_include_nulls: false,
 				filter_timezone: timezone.value,

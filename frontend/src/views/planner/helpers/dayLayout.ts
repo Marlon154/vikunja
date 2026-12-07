@@ -2,7 +2,7 @@ import dayjs from 'dayjs'
 
 import type {TaskResponse} from '@/client/queries/tasks'
 import {parseDateOrNull} from '@/helpers/parseDateOrNull'
-import {expandOccurrences, allDayCoveredDays} from './expandOccurrences'
+import {expandOccurrences, allDayCoveredDays, anchoredDays} from './expandOccurrences'
 import {packColumns} from './packColumns'
 import type {PlannedOccurrence} from './types'
 
@@ -127,12 +127,15 @@ function itemsByDay(
 			}
 		} else if (!parseDateOrNull(task.start_date) || !parseDateOrNull(task.end_date)) {
 			// Tasks with no time block (due-only, start-only or end-only) anchor
-			// to their single date so they don't vanish from the planner.
+			// to their single date so they don't vanish from the planner, and
+			// repeat onto the days their next occurrences fall on.
 			const anchor = parseDateOrNull(task.start_date)
 				?? parseDateOrNull(task.end_date)
 				?? parseDateOrNull(task.due_date)
 			if (anchor) {
-				map.get(dayKey(anchor))?.push({task, isGhost: false})
+				for (const [key, isGhost] of anchoredDays(task, anchor, from, to)) {
+					map.get(key)?.push({task, isGhost})
+				}
 			}
 		}
 	}
