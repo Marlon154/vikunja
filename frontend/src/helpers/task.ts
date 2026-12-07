@@ -25,6 +25,10 @@ export function createTaskDraft(data: Partial<Task> = {}) {
 		bucket_id: data.bucket_id ?? 0,
 		repeat_after: data.repeat_after ?? 0,
 		repeat_mode: data.repeat_mode ?? 0,
+		repeat_unit: data.repeat_unit ?? '',
+		repeat_interval: data.repeat_interval ?? 0,
+		repeat_weekdays: data.repeat_weekdays ?? 0,
+		repeat_from_completion: data.repeat_from_completion ?? false,
 		percent_done: data.percent_done ?? 0,
 		hex_color: data.hex_color ?? '',
 		is_favorite: data.is_favorite ?? false,
@@ -62,11 +66,6 @@ export function parseRepeatAfter(seconds = 0): IRepeatAfter {
 export function repeatAfterToSeconds(repeat?: number | IRepeatAfter | null): number {
 	if (typeof repeat === 'number') return repeat
 	return repeat?.amount ? periodToSeconds(repeat.amount, repeat.type) : 0
-}
-
-// Mirrors Task.isRepeating in pkg/models/tasks.go: monthly tasks repeat without an interval.
-export function isRepeatingTask(task: Pick<Task, 'repeat_after' | 'repeat_mode'>): boolean {
-	return (task.repeat_after ?? 0) > 0 || task.repeat_mode === TASK_REPEAT_MODES.REPEAT_MODE_MONTH
 }
 
 export function mergeTask(task: Task, updated: Task): Task {

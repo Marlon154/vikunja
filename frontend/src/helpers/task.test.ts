@@ -7,7 +7,6 @@ import {
 	getHexColor,
 	parseRepeatAfter,
 	repeatAfterToSeconds,
-	isRepeatingTask,
 	mergeTask,
 	mapTasksDeep,
 	removeTask,
@@ -16,6 +15,7 @@ import {
 	buildDefaultRemindersForQuickAdd,
 	buildQuickAddTask,
 } from './task'
+import {isRepeatingTask} from './repeat'
 import {parseTaskText, PREFIXES, PrefixMode, type ParsedTaskText} from '@/modules/quickAddMagic'
 import type {Bucket, Task} from '@/client/generated'
 import type {IRepeatAfter} from '@/types/IRepeatAfter'

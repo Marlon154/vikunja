@@ -218,7 +218,8 @@ const subtaskTreeKey: InjectionKey<{expandedTaskIds: Set<number>, depth: number}
 import {ref, watch, onMounted, onBeforeUnmount, computed, inject, provide} from 'vue'
 import {useI18n} from 'vue-i18n'
 
-import {getHexColor, isRepeatingTask} from '@/helpers/task'
+import {getHexColor} from '@/helpers/task'
+import {isRepeatingTask} from '@/helpers/repeat'
 import type {Task as ITask} from '@/client/generated'
 
 import PriorityLabel from '@/components/tasks/partials/PriorityLabel.vue'
