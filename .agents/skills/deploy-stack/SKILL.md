@@ -11,11 +11,11 @@ The owner deploys `prod` with a compose stack that builds straight from a pinned
 
 ## Steps
 
-1. Get the commit to deploy: the newest commit on `prod` that changes more than the README.
+1. Get the commit to deploy: the newest commit on `prod` that changes more than the README and agent files.
 
    ```bash
    git fetch origin prod
-   SHA=$(git log -1 --format=%H origin/prod -- . ':!README.md')
+   SHA=$(git log -1 --format=%H origin/prod -- . ':!README.md' ':!.agents' ':!.claude')
    ```
 
    If something the owner wants deployed is not on `prod` yet (a feature branch), say so and ask before moving `prod`. Moving `prod` needs the owner's go, as in the `sync-prod` skill.
