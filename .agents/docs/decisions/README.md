@@ -1,0 +1,91 @@
+# Fork decisions
+
+Fork-private (Marlon154/vikunja). Never contribute this directory upstream.
+
+One file per decision that makes this fork differ from upstream
+[go-vikunja/vikunja](https://github.com/go-vikunja/vikunja), or that shapes how the fork is run. Together they are the
+answer to "how is this fork different from upstream, and why?".
+
+## Rules
+
+- Every change that lands on `prod` and is not in upstream gets a record, or extends an existing one. A follow-up fix to
+  a feature goes into that feature's record, under its commits and, if it changed a decision, under the decision.
+- A record is written in the same session that merges the change into `prod`, and committed on `prod`. Feature branches
+  stay free of it, so they can still be offered upstream as they are.
+- Records are never deleted. When upstream takes a change over, or the fork drops it, set **Status** accordingly and
+  update the table below.
+- Write down only what is known. If the alternatives or the reason for an older decision were not recorded, say so
+  instead of reconstructing them.
+
+## Format
+
+File name: `NNNN-kebab-case-title.md`, numbered in the order the decisions were made.
+
+```markdown
+# NNNN: Title
+
+- **Status:** In prod | Not in prod (branch `x`) | Upstreamed (upstream PR or commit) | Dropped (date, why)
+- **Date:** YYYY-MM-DD the decision was made
+- **Branch:** the feature branch it came from
+- **Upstream:** Fork only | Offered upstream (link) | Upstream candidate, not offered
+- **Commits:** short SHAs on prod
+- **Touches:** the areas it changes; call out migrations, config keys, API fields and error codes
+
+## Context
+What was wrong or missing.
+
+## Decision
+What the fork does now.
+
+## Alternatives
+What was considered and not done, and why. Open follow-ups go here too.
+
+## Upstream impact
+What to watch for when syncing upstream into prod.
+```
+
+## Diff to upstream
+
+As of 2026-12-08: `prod` is based on upstream `main` at `d8f9e6f` (2026-12-07); upstream has 87 commits since then.
+`prod` carries 54 commits that upstream does not have (not counting the commits of this log), all listed in the records below.
+
+| Record | What | Upstream | Schema / config / API |
+|---|---|---|---|
+| [0001](0001-planner-view.md) | Cross-project planner view (`/planner`) | Offered: go-vikunja/vikunja#2957 | Frontend only |
+| [0002](0002-no-license-pro-features.md) | All pro features on when `license.key` is empty | Fork only | Changes `pkg/license/` |
+| [0003](0003-prod-branch-and-deploy.md) | `prod` branch layout, upstream sync and deploy pin | Fork only | README section, agent skills |
+| [0004](0004-repeat-fixes.md) | Repeat bug fixes | Candidate | New error code 4043 |
+| [0005](0005-calendar-repeat-units.md) | Calendar repeat units, work week, reopening subtasks | Candidate | **Migration** `20261207095036`, new task and user fields |
+| [0006](0006-quick-add-suggestions.md) | Quick add suggestions and custom magic mode | Candidate | Frontend only |
+| [0007](0007-offline-mode.md) | PWA app shell offline and a light offline mode | Candidate | Frontend only |
+| [0008](0008-start-date-moves-end-date.md) | Changing a task's start date moves its end date | Candidate | Frontend only |
+| [0009](0009-decision-log.md) | This decision log | Fork only | `.agents/docs/decisions/` |
+
+Branches with fork work that is **not** in `prod`:
+
+| Branch | What | Note |
+|---|---|---|
+| `feat-planner-keyboard` | `dccd4d8` feat(planner): add keyboard support | 2026-08-06, not merged |
+| `claude/wonderful-maxwell-9xh0yz` | `7f528a3` fix(frontend): update @intlify/unplugin-vue-i18n to 11.2.9 | 2026-12-07, not merged |
+
+### Reproduce the diff
+
+```bash
+git remote add upstream https://github.com/go-vikunja/vikunja   # once
+git fetch --depth=3000 upstream main                          # the clone may be shallow
+git fetch origin prod
+
+# Fork commits upstream does not have (patch-equivalent commits filtered out)
+git log --no-merges --cherry-pick --right-only --format='%h %cs %an | %s' upstream/main...origin/prod
+
+# What upstream has that prod does not yet
+git log --oneline --no-merges origin/prod..upstream/main
+
+# Files the fork changes, from the common base
+git diff --stat upstream/main...origin/prod
+```
+
+On a shallow clone, upstream commits that came in through a sync show up as fork commits. Fetch more history until
+only Marlon's and agent commits remain.
+
+When the table above changes (a sync into `prod`, a new record, an upstreamed change), update the "As of" line too.

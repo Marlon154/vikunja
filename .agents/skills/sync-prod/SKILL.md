@@ -37,6 +37,7 @@ Sort the new commits into: security fixes, features, fixes, deps, i18n/chore. Ca
 - **Migrations** (`pkg/migration/`): irreversible on the prod DB; the owner should back up before deploying.
 - **Config changes** (`config-raw.json`): new/renamed/removed keys.
 - **Breaking changes** (`!` in the commit type, `BREAKING` in the body, minimum DB version changes in `.agents/docs/databases.md`).
+- **Error codes**: new upstream codes in `pkg/models/error.go` that collide with fork codes (fork: 4043, see `.agents/docs/decisions/0004-repeat-fixes.md`).
 - **`pkg/license/`** changes: they may conflict with or bypass `no-license` (new features, new gates, a changed `Init`). Check whether new `Feature*` constants exist and still get enabled by `enableAllFeatures`.
 - Anything touching the planner or the shared files it edits. Get the current list with
   `git log --no-merges --author=Marlon --name-only --format= upstream/main..origin/main | sort -u`
@@ -99,3 +100,5 @@ git push origin prod
 ```
 
 Report the new `prod` SHA. If `prod` moved meanwhile, merge the candidate instead of fast-forwarding, then re-run the build. Then follow the `deploy-stack` skill to update the README and give the owner the build block.
+
+Then update `.agents/docs/decisions/README.md` in a commit on `prod`: the "As of" line (upstream base and how far upstream is ahead) and the diff-to-upstream table. When upstream took over a fork change (for example #2957 merged), set that record's **Status** to Upstreamed. When a sync conflicted with a fork change, add what happened to that record's "Upstream impact".
