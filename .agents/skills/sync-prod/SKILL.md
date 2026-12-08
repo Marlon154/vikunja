@@ -98,4 +98,4 @@ git checkout prod && git merge --ff-only prod-candidate
 git push origin prod
 ```
 
-Report the new `prod` SHA. If `prod` moved meanwhile, merge the candidate instead of fast-forwarding, then re-run the build.
+Report the new `prod` SHA. If `prod` moved meanwhile, merge the candidate instead of fast-forwarding, then re-run the build. Then follow the `deploy-stack` skill to update the README and give the owner the build block.

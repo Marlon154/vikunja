@@ -18,8 +18,26 @@ If you or your company needs admin panel, audit logs or time tracking, check out
 > For the development of Vikunja, we're using LLM-Assisted coding tools in various parts of the codebase.
 > Most contributions made @tink-bot are built that way.
 
+## Deploying this fork
+
+The `prod` branch of this fork is what gets deployed. Build it in the compose stack with this `build:` block:
+
+<!-- deploy-build-context:start -->
+```yaml
+      build:
+        context: https://github.com/Marlon154/vikunja.git#fc539dddb21c03c113d53e4bbd5bcdb732edb36a
+        dockerfile: Dockerfile
+        args:
+          RELEASE_VERSION: "fc539dd"
+```
+<!-- deploy-build-context:end -->
+
+Then rebuild and restart the stack (`docker compose up -d --build`, or "Re-pull and redeploy" in Portainer).
+The offline mode needs the app served over HTTPS. Each device has to open the app online once after a deploy.
+
 ## Table of contents
 
+- [Deploying this fork](#deploying-this-fork)
 - [Security Reports](#security-reports)
 - [Features](#features)
 - [Docs](#docs)
