@@ -315,6 +315,37 @@ describe('TaskDetailView property sidebar', () => {
 		expect(wrapper.find('.property-due-date').classes()).not.toContain('is-set')
 	})
 
+	function datePickers(wrapper: VueWrapper) {
+		const [due, start, end] = wrapper.findAllComponents(Datepicker)
+		return {due: due!, start: start!, end: end!}
+	}
+
+	it('moves the end date with the start date to keep the duration', async () => {
+		serve({start_date: '2024-01-01T10:00:00Z', end_date: '2024-01-01T12:00:00Z'})
+		const wrapper = await mountDetail()
+
+		datePickers(wrapper).start.vm.$emit('update:modelValue', new Date('2024-01-03T09:00:00Z'))
+		await flushPromises()
+		datePickers(wrapper).start.vm.$emit('update:modelValue', new Date('2024-01-03T09:30:00Z'))
+		await flushPromises()
+
+		expect(datePickers(wrapper).start.props('modelValue')).toEqual(new Date('2024-01-03T09:30:00Z'))
+		expect(datePickers(wrapper).end.props('modelValue')).toEqual(new Date('2024-01-03T11:30:00Z'))
+	})
+
+	it.each([
+		['setting a first start date', {start_date: '', end_date: '2024-01-05T10:00:00Z'}, new Date('2024-01-03T10:00:00Z')],
+		['clearing the start date', {start_date: '2024-01-01T10:00:00Z', end_date: '2024-01-05T10:00:00Z'}, null],
+	])('leaves the end date alone when %s', async (_, dates, start) => {
+		serve(dates)
+		const wrapper = await mountDetail()
+
+		datePickers(wrapper).start.vm.$emit('update:modelValue', start)
+		await flushPromises()
+
+		expect(datePickers(wrapper).end.props('modelValue')).toEqual(new Date('2024-01-05T10:00:00Z'))
+	})
+
 	it('only shows rows with a value to read-only users', async () => {
 		serve({max_permission: 0, labels: []})
 		const wrapper = await mountDetail()
