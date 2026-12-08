@@ -676,11 +676,27 @@ function seedTask(loaded: ITask) {
 	taskColor.value = task.value.hex_color ?? ''
 }
 
+// Moving the start of a task with both dates set keeps its duration, like the
+// planner and Gantt drags do. Setting a first start or clearing it leaves the
+// end alone.
+function shiftEndDateWithStart(nextStart: Date | null) {
+	const previousStart = parseDateOrNull(task.value.start_date)
+	const end = parseDateOrNull(task.value.end_date)
+	if (!previousStart || !end || !nextStart) {
+		return
+	}
+	task.value.end_date = new Date(end.getTime() + nextStart.getTime() - previousStart.getTime()).toISOString()
+}
+
 function dateInput(field: 'due_date' | 'start_date' | 'end_date') {
 	return computed({
 		get: () => parseDateOrNull(task.value[field]),
 		set: (date: Date | string | null) => {
-			task.value[field] = parseDateOrNull(date)?.toISOString() ?? ''
+			const next = parseDateOrNull(date)
+			if (field === 'start_date') {
+				shiftEndDateWithStart(next)
+			}
+			task.value[field] = next?.toISOString() ?? ''
 		},
 	})
 }
