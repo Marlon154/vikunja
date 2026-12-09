@@ -376,6 +376,8 @@ defineExpose({
 	color: var(--text);
 	box-shadow: var(--shadow-md);
 	font-size: .875rem;
+	// Modals center their content; the list reads better left-aligned.
+	text-align: start;
 
 	// Without the Popover API the box stays in the page flow, so keep it out of sight when closed.
 	&:not(.is-open) {
