@@ -28,7 +28,6 @@
 					@keydown.esc="blurTaskInput"
 				/>
 				<QuickAddAssist
-					ref="assist"
 					v-model="newTaskTitle"
 					:field="newTaskInput"
 					:project-id="currentProjectId"
@@ -53,12 +52,8 @@
 				</XButton>
 			</p>
 		</div>
-		<QuickAddHints
-			v-if="focused && newTaskTitle === ''"
-			@insert="assist?.insert($event)"
-		/>
 		<QuickAddPreview
-			v-else-if="newTaskTitle.trim() !== ''"
+			v-if="newTaskTitle.trim() !== ''"
 			:text="newTaskTitle"
 			:caret="caret"
 			:project-id="currentProjectId"
@@ -88,13 +83,11 @@ import type {Task as ITask} from '@/client/generated'
 
 import Expandable from '@/components/base/Expandable.vue'
 import QuickAddAssist from '@/components/tasks/partials/QuickAddAssist.vue'
-import QuickAddHints from '@/components/tasks/partials/QuickAddHints.vue'
 import QuickAddMagic from '@/components/tasks/partials/QuickAddMagic.vue'
 import QuickAddPreview from '@/components/tasks/partials/QuickAddPreview.vue'
 import {parseSubtasksViaIndention, type TaskWithParent} from '@/helpers/parseSubtasksViaIndention'
 import {getLabelsFromPrefix} from '@/modules/quickAddMagic'
 import {useQuickAddPrefixes} from '@/composables/useQuickAddPrefixes'
-import {useSettledFocusWithin} from '@/composables/useSettledFocusWithin'
 import {runWrites} from '@/helpers/runWrites'
 import {error} from '@/message'
 
@@ -136,9 +129,7 @@ const router = useRouter()
 
 const taskAdd = ref<HTMLElement | null>(null)
 const taskAddHovered = useElementHover(taskAdd)
-const focused = useSettledFocusWithin(taskAdd)
 
-const assist = ref<InstanceType<typeof QuickAddAssist> | null>(null)
 const caret = ref<number | null>(null)
 const prefixes = useQuickAddPrefixes()
 const taskCount = computed(() => parseSubtasksViaIndention(newTaskTitle.value, prefixes.value).length)

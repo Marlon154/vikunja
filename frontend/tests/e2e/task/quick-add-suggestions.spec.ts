@@ -60,22 +60,6 @@ test.describe('Quick add suggestions', () => {
 		await expect(input).toHaveValue('Pay +"Client Alpha" ')
 	})
 
-	test('Inserts a prefix from the hint chips', async ({authenticatedPage: page}) => {
-		await createProjects()
-		await page.goto('/projects/1/1')
-
-		const input = page.locator('.task-add textarea')
-		await input.click()
-		const hints = page.locator('.quick-add-hints')
-		await expect(hints).toBeVisible()
-		await hints.getByRole('button', {name: 'Project'}).click()
-
-		await expect(input).toHaveValue('+')
-		await expect(input).toBeFocused()
-		await expect(options(page)).toHaveCount(2)
-		await expect(hints).toBeHidden()
-	})
-
 	test('Suggests labels and closes on Escape without leaving the field', async ({authenticatedPage: page}) => {
 		await createProjects()
 		await LabelFactory.create(1, {title: 'Urgent', hex_color: 'e8445a'})
