@@ -25,10 +25,10 @@ The `prod` branch of this fork is what gets deployed. Build it in the compose st
 <!-- deploy-build-context:start -->
 ```yaml
       build:
-        context: https://github.com/Marlon154/vikunja.git#fc539dddb21c03c113d53e4bbd5bcdb732edb36a
+        context: https://github.com/Marlon154/vikunja.git#1d5cb11f6e41f6378fcab209f1235bd8cf64fbaa
         dockerfile: Dockerfile
         args:
-          RELEASE_VERSION: "fc539dd"
+          RELEASE_VERSION: "1d5cb11"
 ```
 <!-- deploy-build-context:end -->
 
