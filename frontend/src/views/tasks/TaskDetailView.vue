@@ -59,33 +59,54 @@
 						aria-label="Breadcrumb"
 						class="subtitle"
 					>
-						<template
-							v-for="p in projectList.getAncestors(project)"
-							:key="p.id"
+						<div
+							v-if="editingProject"
+							ref="projectEdit"
+							@keydown.esc.stop.prevent="editingProject = false"
 						>
-							<a
-								v-if="typeof router.options.history.state.back === 'string' && router.options.history.state.back.includes('/projects/'+p.id+'/')"
-								v-shortcut="p.id === project?.id ? SHORTCUTS.taskDetail.openProject : ''"
-								@click="router.back()"
+							<ProjectSearch
+								:filter="p => p.id !== task.project_id"
+								@update:modelValue="pickProject"
+							/>
+						</div>
+						<template v-else>
+							<template
+								v-for="p in projectList.getAncestors(project)"
+								:key="p.id"
 							>
-								{{ getProjectTitle(p) }}
-							</a>
-							<RouterLink
-								v-else
-								v-shortcut="p.id === project?.id ? SHORTCUTS.taskDetail.openProject : ''"
-								:to="{ name: 'project.index', params: { projectId: p.id } }"
+								<a
+									v-if="typeof router.options.history.state.back === 'string' && router.options.history.state.back.includes('/projects/'+p.id+'/')"
+									v-shortcut="p.id === project?.id ? SHORTCUTS.taskDetail.openProject : ''"
+									@click="router.back()"
+								>
+									{{ getProjectTitle(p) }}
+								</a>
+								<RouterLink
+									v-else
+									v-shortcut="p.id === project?.id ? SHORTCUTS.taskDetail.openProject : ''"
+									:to="{ name: 'project.index', params: { projectId: p.id } }"
+								>
+									{{ getProjectTitle(p) }}
+								</RouterLink>
+								<span
+									v-if="p.id !== project?.id"
+									class="has-text-grey-light"
+								> &gt; </span>
+							</template>
+							<BaseButton
+								v-if="canWrite"
+								v-tooltip="$t('task.detail.move')"
+								class="change-project d-print-none"
+								:aria-label="$t('task.detail.move')"
+								@click="startProjectEdit"
 							>
-								{{ getProjectTitle(p) }}
-							</RouterLink>
-							<span
-								v-if="p.id !== project?.id"
-								class="has-text-grey-light"
-							> &gt; </span>
+								<Icon icon="pencil-alt" />
+							</BaseButton>
+							<BucketSelect
+								:task="task"
+								:can-write="canWrite"
+							/>
 						</template>
-						<BucketSelect
-							:task="task"
-							:can-write="canWrite"
-						/>
 					</nav>
 
 					<ChecklistSummary :task="task" />
@@ -521,7 +542,7 @@ import {parseDateOrNull} from '@/helpers/parseDateOrNull'
 import {ref, reactive, computed, watch, nextTick, onBeforeUnmount, onMounted, useTemplateRef, type ComponentPublicInstance} from 'vue'
 import {useRouter, useRoute, type RouteLocation, onBeforeRouteLeave} from 'vue-router'
 import {useI18n} from 'vue-i18n'
-import {unrefElement, useDebounceFn, useElementSize, useIntersectionObserver, useMutationObserver} from '@vueuse/core'
+import {onClickOutside, unrefElement, useDebounceFn, useElementSize, useIntersectionObserver, useMutationObserver} from '@vueuse/core'
 import {klona} from 'klona/lite'
 
 import {useTask} from '@/composables/useTask'
@@ -1188,6 +1209,25 @@ async function changeProject(project: ProjectResponse | null) {
 	baseStore.setCurrentProject(project)
 }
 
+const editingProject = ref(false)
+const projectEdit = useTemplateRef<HTMLElement>('projectEdit')
+onClickOutside(projectEdit, () => editingProject.value = false)
+
+async function startProjectEdit() {
+	editingProject.value = true
+	await nextTick()
+	projectEdit.value?.querySelector('input')?.focus()
+}
+
+// ProjectSearch also emits null while the search is cleared; keep editing then.
+function pickProject(project: ProjectResponse | null) {
+	if (project === null) {
+		return
+	}
+	editingProject.value = false
+	changeProject(project)
+}
+
 function toggleSubscription(subscribed: boolean) {
 	if (subscriptionMutation.isPending.value) return
 	subscriptionMutation.mutate({taskId: task.value.id!, subscribed})
@@ -1295,6 +1335,17 @@ function setRelatedTasksActive() {
 
 	a {
 		color: var(--grey-800);
+	}
+}
+
+// Matches BucketSelect's pen.
+.change-project {
+	margin-inline-start: .25rem;
+	font-size: .75em;
+	color: var(--grey-400);
+
+	&:hover {
+		color: var(--primary);
 	}
 }
 
