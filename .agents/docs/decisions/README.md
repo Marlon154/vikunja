@@ -46,8 +46,8 @@ What to watch for when syncing upstream into prod.
 
 ## Diff to upstream
 
-As of 2026-12-08: `prod` is based on upstream `main` at `d8f9e6f` (2026-12-07); upstream has 87 commits since then.
-`prod` carries 54 commits that upstream does not have (not counting the commits of this log), all listed in the records below.
+As of 2026-12-10: `prod` is based on upstream `main` at `d8f9e6f` (2026-12-07); upstream has 165 commits since then.
+`prod` carries 60 commits that upstream does not have (not counting the commits of this log), all listed in the records below.
 
 | Record | What | Upstream | Schema / config / API |
 |---|---|---|---|
@@ -60,6 +60,7 @@ As of 2026-12-08: `prod` is based on upstream `main` at `d8f9e6f` (2026-12-07); 
 | [0007](0007-offline-mode.md) | PWA app shell offline and a light offline mode | Candidate | Frontend only |
 | [0008](0008-start-date-moves-end-date.md) | Changing a task's start date moves its end date | Candidate | Frontend only |
 | [0009](0009-decision-log.md) | This decision log | Fork only | `.agents/docs/decisions/` |
+| [0010](0010-task-project-pen.md) | Change a task's project from a pen in the breadcrumb | Candidate | Frontend only |
 
 Branches with fork work that is **not** in `prod`:
 
