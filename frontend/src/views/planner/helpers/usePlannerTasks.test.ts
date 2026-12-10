@@ -19,7 +19,7 @@ vi.mock('@/helpers/playPop', () => pop)
 vi.mock('@/i18n', () => ({i18n: {global: {t: (key: string) => key}}}))
 vi.mock('@/stores/auth', () => ({useAuthStore: () => ({settings: {timezone: 'UTC'}})}))
 
-import {QUICK_DONE_LINGER_MS, usePlannerTasks} from './usePlannerTasks'
+import {QUICK_DONE_LINGER_MS, plannerFetchBounds, usePlannerTasks} from './usePlannerTasks'
 
 const scheduled: Task = {
 	id: 7,
@@ -83,6 +83,36 @@ function mountPlanner() {
 function lastPatch(): JsonPatchOp[] {
 	return sdk.patchTasksRead.mock.lastCall![0].body
 }
+
+describe('plannerFetchBounds', () => {
+	// The grid's days are this browser's days. A bare date would be read by the
+	// api in the account's time zone instead, which is a different stretch of
+	// time whenever the two zones differ.
+	it('bounds the fetch by the instants of the visible local days', () => {
+		const firstDay = new Date(2026, 11, 7)
+		const lastDayEnd = new Date(2026, 11, 13, 23, 59, 59, 999)
+
+		const {from, to} = plannerFetchBounds({from: firstDay, to: lastDayEnd})
+
+		expect(new Date(from).getTime()).toBe(new Date(2026, 11, 6).getTime())
+		expect(new Date(to).getTime()).toBe(new Date(2026, 11, 14).getTime())
+		expect(from).toMatch(/T\d{2}:\d{2}:\d{2}\.\d{3}Z$/)
+		expect(to).toMatch(/T\d{2}:\d{2}:\d{2}\.\d{3}Z$/)
+	})
+
+	it('asks the api for instants, not dates', async () => {
+		server = new Map()
+		sdk.tasksList.mockReset()
+		sdk.tasksList.mockImplementation(async () => ({data: {items: [], total_pages: 1}}))
+		mountPlanner()
+		await flushPromises()
+
+		const filters = sdk.tasksList.mock.calls.map(([options]) => String(options.query?.filter ?? ''))
+		const grid = filters.find(filter => filter.includes('start_date >='))
+		expect(grid).toBeDefined()
+		expect(grid).not.toMatch(/"\d{4}-\d{2}-\d{2}"/)
+	})
+})
 
 describe('usePlannerTasks quick done', () => {
 	beforeEach(() => {

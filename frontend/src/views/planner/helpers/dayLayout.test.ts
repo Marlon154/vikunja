@@ -1,7 +1,7 @@
 import {describe, it, expect} from 'vitest'
 import dayjs from 'dayjs'
 
-import {allDayItemsByDay, monthItemsByDay, type AllDayItem} from './dayLayout'
+import {allDayItemsByDay, monthItemsByDay, timedBlocksByDay, type AllDayItem} from './dayLayout'
 import {TASK_REPEAT_MODES} from '@/types/IRepeatMode'
 import type {TaskResponse} from '@/client/queries/tasks'
 
@@ -201,5 +201,27 @@ describe('monthItemsByDay', () => {
 
 			expect(daysWithTask(monthItemsByDay([task], days), 1)).toEqual(['2026-10-27'])
 		})
+	})
+})
+
+describe('timedBlocksByDay', () => {
+	const days = daysFrom('2026-11-02', 1)
+	const block = (id: number, start: string, end: string) => makeTask({
+		id,
+		start_date: new Date(`2026-11-02T${start}:00`).toISOString(),
+		end_date: new Date(`2026-11-02T${end}:00`).toISOString(),
+	})
+	const columns = (minRendered?: number) => (timedBlocksByDay([
+		block(1, '10:00', '10:15'),
+		block(2, '10:15', '10:30'),
+	], days, minRendered).get('2026-11-02') ?? []).map(({col, cols}) => [col, cols])
+
+	it('puts short blocks side by side when one would be drawn over the next', () => {
+		// With half-hour slots a quarter-hour block is drawn half an hour tall.
+		expect(columns(30)).toEqual([[0, 2], [1, 2]])
+	})
+
+	it('keeps blocks that do not touch on screen at full width', () => {
+		expect(columns(15)).toEqual([[0, 1], [0, 1]])
 	})
 })

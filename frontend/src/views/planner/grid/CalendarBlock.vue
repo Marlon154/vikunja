@@ -14,6 +14,8 @@
 		role="button"
 		tabindex="0"
 		@pointerdown="onMovePointerDown"
+		@touchmove="onTouchMove"
+		@contextmenu="onContextMenu"
 		@keydown.enter.prevent="emit('open', occurrence.task.id)"
 		@keydown.space.prevent="emit('open', occurrence.task.id)"
 		@keydown.t.exact.prevent="!occurrence.isGhost && quickDone?.toggle(occurrence.task)"
@@ -169,12 +171,22 @@ function snap(deltaPx: number): number {
 	return Math.round(minutes / props.slotMinutes) * props.slotMinutes
 }
 
+const TOUCH_HOLD_MS = 350
+const TOUCH_SLOP_PX = 10
+
 // Track the listeners for the active move/resize gesture so an unmount mid-drag
 // (e.g. a data reload re-keys the columns) can't leave them attached to document.
 let activeMove: ((e: PointerEvent) => void) | null = null
 let activeUp: ((e: PointerEvent) => void) | null = null
 let activeCancel: (() => void) | null = null
+let activeHold: ReturnType<typeof setTimeout> | undefined
+// A finger is down on the block / has held it long enough to pick it up.
+let touchArmed = false
+let touchPickedUp = false
 function detachInteraction() {
+	clearTimeout(activeHold)
+	touchArmed = false
+	touchPickedUp = false
 	if (activeMove) {
 		document.removeEventListener('pointermove', activeMove)
 	}
@@ -220,6 +232,11 @@ function onMovePointerDown(event: PointerEvent) {
 	const startY = event.clientY
 	const startX = event.clientX
 	const startScrollTop = gridScrollTop()
+	// A finger on a block scrolls the grid, so touch picks a block up by holding it
+	// still first. Moving before that leaves the gesture to the browser, which
+	// scrolls and cancels the pointer.
+	const byTouch = event.pointerType !== 'mouse'
+	let scrolling = false
 	const rect = blockEl.value?.getBoundingClientRect()
 	grabOffset.value = {x: rect ? startX - rect.left : 0, y: rect ? startY - rect.top : 0}
 	previewSize.value = {w: rect?.width ?? 0, h: rect?.height ?? 0}
@@ -232,6 +249,13 @@ function onMovePointerDown(event: PointerEvent) {
 	let rafId: number | null = null
 
 	const onMove = (e: PointerEvent) => {
+		if (byTouch && !touchPickedUp) {
+			if (Math.abs(e.clientX - startX) > TOUCH_SLOP_PX || Math.abs(e.clientY - startY) > TOUCH_SLOP_PX) {
+				scrolling = true
+				clearTimeout(activeHold)
+			}
+			return
+		}
 		if (!moved && (Math.abs(e.clientX - startX) > 3 || Math.abs(e.clientY - startY) > 3)) {
 			moved = true
 			isInteracting.value = true
@@ -269,6 +293,10 @@ function onMovePointerDown(event: PointerEvent) {
 		endInteraction()
 
 		const taskId = props.occurrence.task.id
+		// A swipe that had nothing to scroll is not a tap.
+		if (scrolling) {
+			return
+		}
 		// A stationary click always opens the task — never reschedules it.
 		if (!moved) {
 			emit('open', taskId)
@@ -321,6 +349,31 @@ function onMovePointerDown(event: PointerEvent) {
 	}
 
 	attachInteraction(onMove, onUp, endInteraction)
+	if (byTouch) {
+		touchArmed = true
+		activeHold = setTimeout(() => {
+			touchPickedUp = true
+			isInteracting.value = true
+		}, TOUCH_HOLD_MS)
+	}
+}
+
+// Once picked up, the finger moves the block and no longer the page. Browsers
+// only honour that from a listener that was already on the element when the
+// touch began, which is why this one is bound in the template and not added
+// with the drag.
+function onTouchMove(event: TouchEvent) {
+	if (touchPickedUp && event.cancelable) {
+		event.preventDefault()
+	}
+}
+
+// Holding a finger still is also how a touch browser opens its context menu,
+// which would take the pointer away from the drag.
+function onContextMenu(event: MouseEvent) {
+	if (touchArmed) {
+		event.preventDefault()
+	}
 }
 
 function onResizePointerDown(event: PointerEvent) {
@@ -375,6 +428,8 @@ function onResizePointerDown(event: PointerEvent) {
 	color: var(--block-text);
 	cursor: grab;
 	user-select: none;
+	// Holding a block picks it up; iOS would open its callout instead.
+	-webkit-touch-callout: none;
 	font-size: .85rem;
 	line-height: 1.15;
 	box-shadow: 0 1px 2px hsla(0, 0%, 0%, .15);
@@ -489,6 +544,8 @@ function onResizePointerDown(event: PointerEvent) {
 	inset-inline: 0;
 	block-size: 9px;
 	cursor: ns-resize;
+	// The handle is for dragging only, so a finger on it never scrolls the grid.
+	touch-action: none;
 	display: flex;
 	align-items: center;
 	justify-content: center;

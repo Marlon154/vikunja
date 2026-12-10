@@ -42,7 +42,15 @@ export function isAllDayTask(task: TaskResponse): boolean {
 // Expand every task once across the whole visible range and bucket the
 // occurrences into the days they overlap — one recurrence walk per task
 // instead of one per (task, day).
-export function timedBlocksByDay(tasks: TaskResponse[], days: Date[]): Map<string, TimedBlock[]> {
+//
+// `minRenderedMinutes` is the height the grid gives the shortest block (one slot).
+// Blocks are packed by the room they take on screen, so two short blocks in a
+// row sit side by side instead of the first one covering the second.
+export function timedBlocksByDay(
+	tasks: TaskResponse[],
+	days: Date[],
+	minRenderedMinutes = MIN_BLOCK_MINUTES,
+): Map<string, TimedBlock[]> {
 	const blocks = new Map<string, TimedBlock[]>()
 	if (days.length === 0) {
 		return blocks
@@ -98,7 +106,7 @@ export function timedBlocksByDay(tasks: TaskResponse[], days: Date[]): Map<strin
 		blocks.set(key, packColumns(
 			sized,
 			s => s.topMinutes,
-			s => s.topMinutes + s.durationMinutes,
+			s => s.topMinutes + Math.max(s.durationMinutes, minRenderedMinutes),
 		).map(packed => ({...packed.item, col: packed.col, cols: packed.cols})))
 	}
 	return blocks

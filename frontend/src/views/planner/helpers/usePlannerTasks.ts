@@ -8,7 +8,6 @@ import {useUpdateTaskMutation} from '@/client/queries/taskMutations'
 
 import {useAuthStore} from '@/stores/auth'
 import {parseDateOrNull} from '@/helpers/parseDateOrNull'
-import {isoToKebabDate} from '@/helpers/time/isoToKebabDate'
 import {success} from '@/message'
 import {i18n} from '@/i18n'
 import {playPopSound} from '@/helpers/playPop'
@@ -88,6 +87,24 @@ function dateForApi(date: Date | null): string {
 	return date === null ? '' : date.toISOString()
 }
 
+/**
+ * The instants the grid's tasks are fetched between. The grid lays its days out
+ * in this browser's time zone, so the bounds are that zone's midnights sent as
+ * full timestamps: a bare date would be read in the account's time zone, and
+ * where the two differ the fetch would miss hours at one edge of the view.
+ *
+ * `from` reaches a day before the visible range. The api's comparison drops a
+ * value sitting exactly on the bound, so the first day's midnight has to be
+ * strictly inside; the day layout discards whatever falls outside the visible
+ * days.
+ */
+export function plannerFetchBounds(range: PlannerRange): {from: string, to: string} {
+	return {
+		from: dayjs(range.from).startOf('day').subtract(1, 'day').toISOString(),
+		to: dayjs(range.to).startOf('day').add(1, 'day').toISOString(),
+	}
+}
+
 export function usePlannerTasks(
 	range: Ref<PlannerRange>,
 	sidebarFilter: Ref<TaskFilterParams>,
@@ -99,17 +116,7 @@ export function usePlannerTasks(
 	const timezone = computed(() => authStore.settings.timezone)
 
 	const gridQuery = useQuery(computed(() => {
-		// Workaround for a backend bug: a date-only filter's `>=`/`=` comparison
-		// excludes a value landing exactly on the boundary instead of treating it
-		// as inclusive, so a task starting at local midnight on the first visible
-		// day gets silently dropped. Query from the day before and let the
-		// client-side day layout (which clamps to the real visible range) discard
-		// anything that doesn't belong.
-		const from = isoToKebabDate(dayjs(range.value.from).subtract(1, 'day').toISOString())
-		// The backend parses a date-only filter value as start-of-day, so a `<= to`
-		// bound on the last day's date would drop tasks later that same day. Use the
-		// day after the last visible day to keep the whole last day inclusive.
-		const to = isoToKebabDate(dayjs(range.value.to).add(1, 'day').toISOString())
+		const {from, to} = plannerFetchBounds(range.value)
 
 		return allTasksQuery({
 			params: {
@@ -163,7 +170,9 @@ export function usePlannerTasks(
 		// "overdue" definition (a schedule reaching into today or later isn't
 		// overdue) mixes the three date fields, which the filter grammar can't
 		// express, so it is applied client-side via isOverdue below.
-		const cutoff = isoToKebabDate(overdueCutoff().toISOString())
+		// An instant, not a date: a bare date would be read in the account's time
+		// zone, while isOverdue below judges by this browser's day.
+		const cutoff = overdueCutoff().toISOString()
 		return {
 			...allTasksQuery({
 				params: {

@@ -265,6 +265,72 @@ test.describe('Planner', () => {
 		await expect(page).toHaveURL(/\/planner/)
 	})
 
+	test.describe('with a finger', () => {
+		test.use({hasTouch: true})
+
+		async function seedBlock(page: Page, id: number, title: string) {
+			await TaskFactory.create(1, {
+				id,
+				title,
+				project_id: projects[0].id,
+				start_date: todayAt(10),
+				end_date: todayAt(11),
+			}, false)
+			await page.goto('/planner')
+			const block = page.locator('.calendar-block', {hasText: title})
+			await block.scrollIntoViewIfNeeded()
+			const box = (await block.boundingBox())!
+			return {block, box, x: box.x + box.width / 2, y: box.y + box.height / 2}
+		}
+
+		// What the api answered to each change of the task.
+		function reschedules(page: Page, id: number): Promise<{start_date: string}>[] {
+			const saved: Promise<{start_date: string}>[] = []
+			page.on('response', response => {
+				if (response.request().method() === 'PATCH' && response.url().includes(`/tasks/${id}`)) {
+					saved.push(response.json())
+				}
+			})
+			return saved
+		}
+
+		test('holding a block picks it up and dragging moves it', async ({authenticatedPage: page}) => {
+			const {box, x, y} = await seedBlock(page, 920, 'Finger dragged block')
+			const patches = reschedules(page, 920)
+			const touch = await page.context().newCDPSession(page)
+
+			await touch.send('Input.dispatchTouchEvent', {type: 'touchStart', touchPoints: [{x, y}]})
+			await page.waitForTimeout(500)
+			// The block is an hour tall, so its own height further down is an hour later.
+			for (let step = 1; step <= 6; step++) {
+				await touch.send('Input.dispatchTouchEvent', {type: 'touchMove', touchPoints: [{x, y: y + box.height * step / 6}]})
+			}
+			await touch.send('Input.dispatchTouchEvent', {type: 'touchEnd', touchPoints: []})
+
+			await expect.poll(() => patches.length).toBe(1)
+			const saved = await patches[0]
+			expect(dayjs(saved.start_date).diff(dayjs(todayAt(10)), 'minute')).toBe(60)
+		})
+
+		test('swiping over a block without holding it leaves it where it is', async ({authenticatedPage: page}) => {
+			const {box, x, y} = await seedBlock(page, 921, 'Finger swiped block')
+			const patches = reschedules(page, 921)
+			const touch = await page.context().newCDPSession(page)
+
+			await touch.send('Input.dispatchTouchEvent', {type: 'touchStart', touchPoints: [{x, y}]})
+			for (let step = 1; step <= 6; step++) {
+				await touch.send('Input.dispatchTouchEvent', {type: 'touchMove', touchPoints: [{x, y: y - box.height * step / 6}]})
+			}
+			await touch.send('Input.dispatchTouchEvent', {type: 'touchEnd', touchPoints: []})
+
+			await page.waitForTimeout(500)
+			expect(patches).toHaveLength(0)
+			// Nor does the swipe count as a tap that opens the task.
+			await expect(page).toHaveURL(/\/planner/)
+			await expect(page.locator('.modal-container')).toHaveCount(0)
+		})
+	})
+
 	test.describe('month view', () => {
 		// Anchored to the middle of the current month so these days are always on
 		// the grid, whichever day of the month the suite happens to run on.

@@ -256,7 +256,7 @@ const pxPerMinute = computed(() => props.pxPerHour / 60)
 // Resolve the layout maps once per render instead of per column/cell — each
 // task's recurrence is walked once for the whole visible range.
 const allDayItemsByDay = computed(() => buildAllDayItemsByDay(props.tasks, props.days))
-const timedBlocks = computed(() => timedBlocksByDay(props.tasks, props.days))
+const timedBlocks = computed(() => timedBlocksByDay(props.tasks, props.days, props.slotMinutes))
 
 // The body has a vertical scrollbar but the header/all-day rows don't; reserve
 // the same width on them so the day-column verticals line up.
