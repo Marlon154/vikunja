@@ -6,12 +6,15 @@
 - **Upstream:** Upstream candidate, not offered. Large: a migration, new API fields and a redesigned editor.
 - **Commits:** `cbee296`, `d712ace`, `dd9dc2c`, `90cfe6c`, `d92b1e3`, `b700439`, `2c3df45`, `e095ce5`, `81dbda9`,
   `762aadf`, `e6fc5a8`, `7552387`, `4aed028`, `4032d9e`, `46b29d4`, `8ea1a09`; review fixes of 2026-12-10: `9056cd6`,
-  `6c66021`, `1d3a801`
+  `6c66021`, `1d3a801`, `394e596`
 - **Touches:**
   - **Migration `pkg/migration/20261207095036.go`:** adds `repeat_unit`, `repeat_interval`, `repeat_weekdays`,
     `repeat_from_completion` and `repeat_anchor_day` to tasks and `work_days` to users, and converts existing repeats.
+  - **Migration `pkg/migration/20261210164319.go`** (`394e596`): adds `repeat_clock_shifted` to tasks, a
+    server-only column (not in the API).
   - New task fields: the five above, plus read-only `repeat_work_days`, `repeat_time_zone`, `repeat_subtasks_default`
-    and writable `repeat_subtasks`. New user settings: `work_days`, `keep_subtasks_on_repeat`.
+    and writable `repeat_subtasks`. New user settings: `work_days`, `keep_subtasks_on_repeat` (optional in requests
+    since `394e596`: a client that does not send it leaves it unchanged).
   - `repeat_unit` can be filtered and sorted on.
   - `pkg/models/task_repeat*.go`, CalDAV RRULE export, Todoist, Microsoft To Do and Kaneo importers, the repeat editor,
     quick add, general settings, `frontend/src/helpers/repeat.ts`, shared test vectors in
@@ -48,6 +51,16 @@ changes; and "every 2 months" is 60 days.
     stale copy back; lists, details and boards are fetched again after a task repeated or moved buckets.
   - `1d3a801`: the CalDAV week start of a weekday repeat moves with its days; the Todoist importer reads dates
     without a time or zone in the importing user's time zone.
+  - `394e596`:
+    - A time that falls into the hour the clocks skip in spring sits after the gap for that one occurrence and
+      returns to its own time on the next. `repeat_clock_shifted` remembers which of a task's dates were moved that
+      way; before, the time stayed an hour late for good. Absolute reminders are not covered.
+    - A subtask reopened by its parent's repeat goes back to its default bucket even when that bucket is full. The
+      bucket limit used to fail the whole completion.
+    - A settings update without `keep_subtasks_on_repeat` keeps the stored choice. Older clients reset it to off.
+    - CalDAV: a monthly or yearly repeat whose day differs between the creator's zone and UTC is exported exactly
+      where an RRULE can say it (`BYMONTHDAY` on the shifted day, or counted from the month's end). A repeat on the
+      29th to 31st seen a day off has no exact RRULE and stays the closest one that never skips a month.
 
 ## Alternatives
 
@@ -55,8 +68,9 @@ Not recorded.
 
 ## Upstream impact
 
-- **The migration is fork-only and cannot be undone by deploying plain upstream.** Back up the database before
-  deploying it. The commit says it was tested on SQLite only; MySQL and PostgreSQL still need a run.
+- **Both migrations are fork-only and cannot be undone by deploying plain upstream.** Back up the database before
+  deploying them. The first one's commit says it was tested on SQLite only; the second was run on SQLite only too.
+  MySQL and PostgreSQL still need a run.
 - Upstream migrations are ordered by their timestamp ID, so new upstream migrations run after ours; watch for upstream
   adding columns with the same names.
 - Upstream changes to `task_repeat.go`, `tasks.go`, the repeat editor or the importers conflict with this.

@@ -4,7 +4,7 @@
 - **Date:** 2026-12-07
 - **Branch:** `feat/pwa-offline`
 - **Upstream:** Upstream candidate, not offered
-- **Commits:** `e12775b`, `95f1b08`, `fc539dd`, `75f24c6` (review fixes, 2026-12-10)
+- **Commits:** `e12775b`, `95f1b08`, `fc539dd`, `75f24c6` and `e4c85d3` (review fixes, 2026-12-10)
 - **Touches:** frontend only: the service worker, the PWA manifest, the TanStack Query cache persistence, an outbox
   in `frontend/src/client/offline/`, an offline banner.
 
@@ -29,15 +29,27 @@ service worker rule kept `/api/v1` out of the cache but not `/api/v2`.
   card queue offline instead of being refused as a move; an edit made online first sends older queued changes of the
   same task and reaches a task created offline under its real id; the banner counts only the current user's changes;
   only an HTML page can become the cached app shell.
+- Second round of review fixes (`e4c85d3`), closing the gaps the first review left open:
+  - Tabs share the queue. Each queued change is its own IndexedDB record (a queue saved as one list by the earlier
+    version is taken over in its order), tabs tell each other over a `BroadcastChannel` what they queued, sent or
+    dropped, the saved queue is read again before every send, and with the Web Locks API only one tab sends at a
+    time. Before, a tab that queued a change wrote over what another tab had queued, and two tabs sent the same
+    change.
+  - The browser's online flag is no longer the last word. A request that got no answer makes the app ask the
+    server's `/info`; while that stays silent (or a login page or a proxy error answers in its place) the app counts
+    as offline, shows the banner, queues edits and asks again after 5 s, doubling up to 60 s, until the server
+    answers. The saved `/info` answer is used whenever the server itself did not turn the request down, and a token
+    refresh that got no answer from the server keeps the session instead of showing the user as logged out.
+  - Logging out keeps the saved `/info` answer and the API URL in local storage; everything else there still goes.
 
 ## Alternatives
 
 Deliberately light: only the listed edits work offline, there is no conflict resolution beyond sending the queue in
 order. Other alternatives not recorded.
 
-Known gaps, found in the review of 2026-12-10 and left open: two tabs do not coordinate the queue, so a change queued
-in one tab can be sent twice when another tab loaded it too; the browser's online flag is trusted, so a captive portal
-counts as online; logging out clears the saved `/info` answer along with everything else in local storage.
+Still open after `e4c85d3`: without the Web Locks API (plain http, old browsers) two tabs that send in the very same
+moment can still both send a change; a change that is being sent while another tab edits the same task offline loses
+that later edit.
 
 ## Upstream impact
 
