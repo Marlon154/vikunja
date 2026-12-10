@@ -212,6 +212,20 @@ export async function invalidateTaskMembership(
 	])
 }
 
+// A task that repeated may have reopened its subtasks, and theirs, and moved
+// their dates. The response carries none of them, so every cached copy of any
+// task may be out of date: what is shown is fetched again, the board included
+// (a done subtask would otherwise stay in its done bucket with its old dates),
+// and the rest is fetched when it is next shown.
+export async function invalidateAfterRepeat(client: QueryClient) {
+	await Promise.all([
+		client.invalidateQueries({queryKey: taskKeys.lists, refetchType: 'active'}),
+		client.invalidateQueries({queryKey: taskKeys.allLists, refetchType: 'active'}),
+		client.invalidateQueries({queryKey: taskKeys.details, refetchType: 'active'}),
+		client.invalidateQueries({queryKey: kanbanKeys.all, refetchType: 'active'}),
+	])
+}
+
 // The detail holds the most fields, so it wins over list and board copies.
 export function findCachedTask(client: QueryClient, id: number): TaskResponse | undefined {
 	const isTask = (task: TaskResponse | undefined): task is TaskResponse => task?.id === id

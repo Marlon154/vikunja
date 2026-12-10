@@ -28,6 +28,7 @@ import {normalizeTask, taskKeys, type PaginatedTaskResponse, type TaskResponse} 
 import {bucketKeys, kanbanKeys, normalizeBucket, type BoardData} from './kanban'
 import {
 	insertTaskIntoBoards,
+	invalidateAfterRepeat,
 	invalidateTaskMembership,
 	mapTaskEverywhere,
 	removeTaskEverywhere,
@@ -138,7 +139,7 @@ export function updateTaskMutationOptions(optimistic = false) {
 			reconcileDoneBuckets(client, normalizeTask({...task, id: input.id}))
 			// Sent done but still open: the task repeated, which may have reopened
 			// its subtasks. The response doesn't carry them, so fetch what is shown.
-			if (input.done && task.done === false) void invalidateTaskMembership(client, input.id, 'active')
+			if (input.done && task.done === false) void invalidateAfterRepeat(client)
 		},
 		onSettled: ({id}, client) => invalidateTaskMembership(client, id),
 	})
@@ -393,6 +394,9 @@ export function moveTaskMutationOptions() {
 			)
 			const id = data.task?.id ?? task.id
 			if (id !== undefined) reconcileTaskBuckets(client, {project, view, bucket: target, task: id})
+			// Dropped on the done bucket but put elsewhere: the task repeated, which
+			// may have reopened its subtasks.
+			if (target !== bucket) void invalidateAfterRepeat(client)
 		},
 		onSettled: ({task}, client) => invalidateTaskMembership(client, task.id),
 	})

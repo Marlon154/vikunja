@@ -117,6 +117,25 @@ describe('TaskDetailView draft', () => {
 		expect(wrapper.findComponent(EditLabels).props('modelValue')).toEqual([{id: 1, title: 'First'}, {id: 2, title: 'Second'}])
 	})
 
+	it('follows dates and the repeat when they change on the server and were not edited here', async () => {
+		const wrapper = await mountDetail()
+		expect(dueDatePicker(wrapper).props('modelValue')).toEqual(new Date('2024-01-01T10:00:00Z'))
+
+		// The task's parent repeated and moved it, or someone else edited it.
+		mapTaskEverywhere(queryClient, 1, task => ({...task, due_date: '2024-01-08T10:00:00Z', repeat_unit: 'week', repeat_interval: 2}))
+		await flushPromises()
+		expect(dueDatePicker(wrapper).props('modelValue')).toEqual(new Date('2024-01-08T10:00:00Z'))
+
+		wrapper.findComponent(PercentDoneSelect).vm.$emit('update:modelValue', 0.9)
+		await flushPromises()
+
+		const body = sdk.patchTasksRead.mock.lastCall![0].body as {path: string, value: unknown}[]
+		const sent = Object.fromEntries(body.map(op => [op.path, op.value]))
+		expect(sent['/due_date']).toBe('2024-01-08T10:00:00Z')
+		expect(sent['/repeat_unit']).toBe('week')
+		expect(sent['/repeat_interval']).toBe(2)
+	})
+
 	it('reseeds the draft when the task id changes', async () => {
 		const wrapper = await mountDetail()
 		dueDatePicker(wrapper).vm.$emit('update:modelValue', new Date('2024-02-02T10:00:00Z'))

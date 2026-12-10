@@ -118,7 +118,7 @@ describe('task mutations', () => {
 		expect(client.getQueryData<Task>(taskKeys.detail(1))?.title).toBe('new')
 	})
 
-	it('refetches the shown task when completing it made it repeat', async () => {
+	it('refetches what is shown when completing a task made it repeat', async () => {
 		const client = new QueryClient()
 		client.setQueryData(taskKeys.detail(1), {id: 1, done: false})
 		const invalidate = vi.spyOn(client, 'invalidateQueries')
@@ -126,7 +126,10 @@ describe('task mutations', () => {
 		await client.getMutationCache()
 			.build(client, updateTaskMutationOptions())
 			.execute({id: 1, done: true})
-		expect(invalidate).toHaveBeenCalledWith({queryKey: [...taskKeys.details, 1], refetchType: 'active'})
+		// Its subtasks may have reopened and moved, so every task copy on screen is fetched again.
+		expect(invalidate).toHaveBeenCalledWith({queryKey: taskKeys.details, refetchType: 'active'})
+		expect(invalidate).toHaveBeenCalledWith({queryKey: taskKeys.lists, refetchType: 'active'})
+		expect(invalidate).toHaveBeenCalledWith({queryKey: kanbanKeys.all, refetchType: 'active'})
 	})
 
 	it('doesn\'t refetch a task that stays done', async () => {

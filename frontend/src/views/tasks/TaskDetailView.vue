@@ -548,6 +548,7 @@ import {klona} from 'klona/lite'
 import {useTask} from '@/composables/useTask'
 import {getHexColor} from '@/helpers/task'
 import {createTaskDraft, mergeTask} from '@/helpers/task'
+import {moveEndWithStart} from '@/helpers/time/moveEndWithStart'
 import {REPEAT_UNITS, isRepeatingTask} from '@/helpers/repeat'
 import {repeatSummary} from '@/helpers/repeatSummary'
 
@@ -667,29 +668,44 @@ const taskQuery = useTask(
 )
 const task = ref(createTaskDraft())
 
-// Only fields edited here stay local; the rest follows the cache.
-function followServerFields(loaded: ITask) {
-	const {
-		priority, percent_done, due_date, start_date, end_date, reminders,
-		repeat_after, repeat_mode, repeat_unit, repeat_interval, repeat_weekdays, repeat_from_completion,
-		repeat_subtasks,
-	} = task.value
-	task.value = {
-		...createTaskDraft(klona(loaded)),
-		priority,
-		percent_done,
-		due_date,
-		start_date,
-		end_date,
-		reminders,
-		repeat_after,
-		repeat_mode,
-		repeat_unit,
-		repeat_interval,
-		repeat_weekdays,
-		repeat_from_completion,
-		repeat_subtasks,
+// Fields edited here stay local while they hold an edit that is not saved yet;
+// everything else follows the cache. A field still as it was loaded follows
+// too: dates and the repeat also change on the server, when the task or its
+// parent repeats or someone else edits it, and saving the old ones back would
+// undo that.
+const DRAFT_DATE_FIELDS = ['due_date', 'start_date', 'end_date'] as const
+const DRAFT_VALUE_FIELDS = [
+	'priority', 'percent_done',
+	'repeat_after', 'repeat_mode', 'repeat_unit', 'repeat_interval', 'repeat_weekdays', 'repeat_from_completion',
+	'repeat_subtasks',
+] as const
+
+function reminderKey(reminders: ITask['reminders']): string {
+	return JSON.stringify((reminders ?? []).map(reminder => [
+		parseDateOrNull(reminder.reminder)?.getTime() ?? null,
+		reminder.relative_period ?? 0,
+		reminder.relative_to ?? '',
+	]))
+}
+
+function followServerFields(loaded: ITask, previous: ITask) {
+	const draft = task.value
+	const before = createTaskDraft(klona(previous))
+	const next = createTaskDraft(klona(loaded))
+	for (const field of DRAFT_DATE_FIELDS) {
+		if (parseDateOrNull(draft[field])?.getTime() !== parseDateOrNull(before[field])?.getTime()) {
+			next[field] = draft[field]
+		}
 	}
+	for (const field of DRAFT_VALUE_FIELDS) {
+		if (draft[field] !== before[field]) {
+			Object.assign(next, {[field]: draft[field]})
+		}
+	}
+	if (reminderKey(draft.reminders) !== reminderKey(before.reminders)) {
+		next.reminders = draft.reminders
+	}
+	task.value = next
 }
 
 function seedTask(loaded: ITask) {
@@ -706,7 +722,7 @@ function shiftEndDateWithStart(nextStart: Date | null) {
 	if (!previousStart || !end || !nextStart) {
 		return
 	}
-	task.value.end_date = new Date(end.getTime() + nextStart.getTime() - previousStart.getTime()).toISOString()
+	task.value.end_date = moveEndWithStart(end, previousStart, nextStart).toISOString()
 }
 
 function dateInput(field: 'due_date' | 'start_date' | 'end_date') {
@@ -973,7 +989,7 @@ watch(taskQuery.task, async (loaded, previous) => {
 		seedTask(loaded)
 		resetSections()
 	} else {
-		followServerFields(loaded)
+		followServerFields(loaded, previous)
 		revealSectionsWithData()
 	}
 	if (loaded.is_unread) markTaskRead.mutateAsync(loaded.id).catch(() => {})
@@ -1217,6 +1233,9 @@ async function changeProject(project: ProjectResponse | null) {
 		project_id: project.id,
 	})
 	baseStore.setCurrentProject(project)
+	// The answer to a save carries no buckets, so the draft would keep those of
+	// the old project and the bucket row would show none for the new one.
+	await taskQuery.refetch()
 }
 
 const editingProject = ref(false)
