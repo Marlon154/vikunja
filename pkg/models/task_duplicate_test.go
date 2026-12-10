@@ -18,6 +18,7 @@ package models
 
 import (
 	"testing"
+	"time"
 
 	"code.vikunja.io/api/pkg/db"
 	"code.vikunja.io/api/pkg/files"
@@ -69,6 +70,40 @@ func TestTaskDuplicate(t *testing.T) {
 			Count(&TaskRelation{})
 		require.NoError(t, err)
 		assert.Equal(t, int64(1), relationCount)
+	})
+
+	t.Run("a repeat_mode saved before it was checked", func(t *testing.T) {
+		files.InitTestFileFixtures(t)
+		db.LoadAndAssertFixtures(t)
+		s := db.NewSession()
+		defer s.Close()
+
+		u := &user.User{ID: 1}
+		_, err := s.ID(1).Cols("repeat_mode").Update(&Task{RepeatMode: 3})
+		require.NoError(t, err)
+
+		td := &TaskDuplicate{TaskID: 1}
+		require.NoError(t, td.Create(s, u))
+		assert.Equal(t, TaskRepeatModeDefault, td.Task.RepeatMode)
+		assert.False(t, td.Task.isRepeating())
+	})
+
+	t.Run("a month repeat keeps the day it returns to", func(t *testing.T) {
+		files.InitTestFileFixtures(t)
+		db.LoadAndAssertFixtures(t)
+		s := db.NewSession()
+		defer s.Close()
+
+		u := &user.User{ID: 1}
+		// Clamped from the 31st to the last day of February.
+		_, err := s.ID(1).
+			Cols("due_date", "repeat_unit", "repeat_interval", "repeat_anchor_day").
+			Update(&Task{DueDate: time.Date(2099, 2, 28, 12, 0, 0, 0, time.UTC), RepeatUnit: RepeatUnitMonth, RepeatInterval: 1, RepeatAnchorDay: 31})
+		require.NoError(t, err)
+
+		td := &TaskDuplicate{TaskID: 1}
+		require.NoError(t, td.Create(s, u))
+		assert.Equal(t, 31, td.Task.RepeatAnchorDay)
 	})
 
 	t.Run("no permission", func(t *testing.T) {

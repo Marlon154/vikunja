@@ -90,6 +90,7 @@ func (td *TaskDuplicate) Create(s *xorm.Session, doer web.Auth) (err error) {
 		RepeatInterval:       originalTask.RepeatInterval,
 		RepeatWeekdays:       originalTask.RepeatWeekdays,
 		RepeatFromCompletion: originalTask.RepeatFromCompletion,
+		RepeatAnchorDay:      originalTask.RepeatAnchorDay,
 		RepeatSubtasks:       originalTask.RepeatSubtasks,
 		Priority:             originalTask.Priority,
 		StartDate:            originalTask.StartDate,
@@ -99,6 +100,10 @@ func (td *TaskDuplicate) Create(s *xorm.Session, doer web.Auth) (err error) {
 		Assignees:            originalTask.Assignees,
 		Reminders:            originalTask.Reminders,
 	}
+
+	// Repeat settings saved before they were checked would fail the copy; the
+	// original never repeated with them either.
+	newTask.ClearInvalidRepeat()
 
 	err = unwrapBulkCreateError(createTasksInViews(s, newTask.ProjectID, []*Task{newTask}, doer, true, true, false, views))
 	if err != nil {

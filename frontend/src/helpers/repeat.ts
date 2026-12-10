@@ -226,13 +226,23 @@ function nextByDays(rule: RepeatRule, ref: Date, base: Date): Date {
 function nextByMonths(rule: RepeatRule, anchorDay: number, ref: Date, base: Date): Date {
 	const tz = rule.timeZone
 	const step = rule.unit === REPEAT_UNITS.Year ? rule.interval * 12 : rule.interval
-	const anchor = anchorDay >= 1 && anchorDay <= 31 ? anchorDay : wallClock(ref, tz).day
+	const refClock = wallClock(ref, tz)
+	const anchor = anchorDayFits(anchorDay, refClock) ? anchorDay : refClock.day
 	let k = Math.max(Math.trunc((monthIndex(base, tz) - monthIndex(ref, tz)) / step), 1)
 	for (;;) {
 		const candidate = addMonthsClamped(ref, k * step, anchor, tz)
 		if (candidate.getTime() > base.getTime()) return candidate
 		k++
 	}
+}
+
+// Whether anchor can be the day of month the series through the date returns
+// to: the date is on that day, or on the last day of a month too short to have
+// it. Anything else is a leftover, for instance from before the creator changed
+// their time zone, and counting from it would move the task by a day.
+function anchorDayFits(anchor: number, c: WallClock): boolean {
+	if (anchor < 1 || anchor > 31) return false
+	return c.day === anchor || (c.day < anchor && c.day === daysInMonth(c.year, c.month))
 }
 
 function nextWeekday(rule: RepeatRule, ref: Date, base: Date): Date {

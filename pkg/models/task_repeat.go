@@ -281,7 +281,7 @@ func (r repeatRule) nextByMonths(ref, base time.Time) time.Time {
 	}
 	refL := ref.In(r.loc)
 	anchor := r.anchorDay
-	if anchor < 1 || anchor > 31 {
+	if !anchorDayFits(anchor, refL) {
 		anchor = refL.Day()
 	}
 	k := max((monthIndex(base.In(r.loc))-monthIndex(refL))/step, 1)
@@ -328,6 +328,19 @@ func (r repeatRule) shift(t, ref, newRef time.Time) time.Time {
 	}
 	days := civilDay(newRef.In(r.loc)) - civilDay(ref.In(r.loc))
 	return addCivilDays(t.In(r.loc), days)
+}
+
+// anchorDayFits reports whether anchor can be the day of month the series
+// through t returns to: t is on that day, or on the last day of a month too
+// short to have it. Anything else is a leftover, for instance from before the
+// creator changed their time zone and the date moved to another day with it;
+// counting from it would move the task by a day instead of a month.
+func anchorDayFits(anchor int, t time.Time) bool {
+	if anchor < 1 || anchor > 31 {
+		return false
+	}
+	day := t.Day()
+	return day == anchor || (day < anchor && day == daysInMonth(t.Year(), t.Month()))
 }
 
 // civilDay is the number of days between 1970-01-01 and t's calendar date.
@@ -447,6 +460,11 @@ func validateRepeatRule(t *Task) error {
 // 20 years, and reports whether it did. Importers use it so that one such task
 // arrives without its repeat instead of failing the whole import.
 func (t *Task) ClearInvalidRepeat() bool {
+	// What happens to the subtasks is not part of the repeat; an unknown value
+	// falls back to the default without taking the repeat with it.
+	if !t.RepeatSubtasks.valid() {
+		t.RepeatSubtasks = RepeatSubtasksDefault
+	}
 	var err error
 	if t.RepeatUnit == RepeatUnitNone {
 		err = validateRepeat(t)
@@ -507,6 +525,15 @@ func syncRepeatFields(t, stored *Task, legacy bool) error {
 	return nil
 }
 
+// sendsStoredCalendarRepeat reports whether t carries the calendar repeat fields
+// exactly as stored has them.
+func sendsStoredCalendarRepeat(t, stored *Task) bool {
+	return t.RepeatUnit == stored.RepeatUnit &&
+		t.RepeatInterval == stored.RepeatInterval &&
+		t.RepeatWeekdays == stored.RepeatWeekdays &&
+		t.RepeatFromCompletion == stored.RepeatFromCompletion
+}
+
 // repeatAnchorDay is the day of month t's month or year repeat returns to after
 // a shorter month, or 0 if it has none. The stored anchor is kept while the
 // reference date and the unit stay as they are, so a date a short month clamped
@@ -526,7 +553,13 @@ func repeatAnchorDay(t, stored *Task, context func() (repeatContext, error)) (in
 	if err != nil {
 		return 0, err
 	}
-	return ref.In(rc.loc).Day(), nil
+	refL := ref.In(rc.loc)
+	// A new task may bring its anchor along: the copy of a task a short month
+	// clamped to the 28th goes back to the 31st like the original.
+	if stored == nil && anchorDayFits(t.RepeatAnchorDay, refL) {
+		return t.RepeatAnchorDay, nil
+	}
+	return refL.Day(), nil
 }
 
 // lazyCreatorRepeatContext returns a loader for a task creator's repeat context
@@ -558,10 +591,14 @@ func scheduleNextOccurrence(oldTask, newTask *Task, rule repeatRule, now time.Ti
 		return repeatShift{}
 	}
 
-	if rule.unit.usesAnchorDay() && !rule.fromCompletion && rule.anchorDay == 0 {
-		// Tasks from before anchors existed get theirs on their first repeat.
-		rule.anchorDay = ref.In(rule.loc).Day()
-		if newTask.RepeatAnchorDay == 0 && newTask.RepeatUnit == rule.unit && !newTask.RepeatFromCompletion {
+	if rule.unit.usesAnchorDay() && !rule.fromCompletion {
+		// Tasks from before anchors existed get theirs on their first repeat, and
+		// an anchor that no longer fits the date is replaced.
+		if refL := ref.In(rule.loc); !anchorDayFits(rule.anchorDay, refL) {
+			rule.anchorDay = refL.Day()
+		}
+		// The dates below follow the stored task, so its anchor is the one to keep.
+		if newTask.RepeatUnit == rule.unit && !newTask.RepeatFromCompletion {
 			newTask.RepeatAnchorDay = rule.anchorDay
 		}
 	}
@@ -644,10 +681,10 @@ func reopenSubtasks(s *xorm.Session, a web.Auth, taskID int64, shift repeatShift
 				continue
 			}
 			can, err := (&Task{ID: sub.ID}).CanUpdate(s, a)
-			if err != nil {
+			if err != nil && !isNotEditableError(err) {
 				return err
 			}
-			if can {
+			if can && err == nil {
 				level = append(level, sub.ID)
 			}
 		}
@@ -656,6 +693,16 @@ func reopenSubtasks(s *xorm.Session, a web.Auth, taskID int64, shift repeatShift
 		}
 	}
 	return nil
+}
+
+// isNotEditableError reports whether a permission check failed because the task
+// can't be edited, rather than because the check itself went wrong: its project
+// is archived or was deleted, the task is gone, or the doer has no access.
+func isNotEditableError(err error) bool {
+	return IsErrProjectIsArchived(err) ||
+		IsErrProjectDoesNotExist(err) ||
+		IsErrTaskDoesNotExist(err) ||
+		IsErrGenericForbidden(err)
 }
 
 // reopenTasks marks the tasks undone and moves their dates and reminders by shift,

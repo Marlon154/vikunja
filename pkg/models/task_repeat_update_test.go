@@ -132,6 +132,50 @@ func TestTask_RepeatCalendarFields(t *testing.T) {
 		}, false)
 	})
 
+	t.Run("a client echoing the calendar fields can still change the legacy pair", func(t *testing.T) {
+		db.LoadAndAssertFixtures(t)
+		s := db.NewSession()
+		defer s.Close()
+
+		task := &Task{Title: "daily", ProjectID: 1, DueDate: due, RepeatUnit: RepeatUnitDay}
+		require.NoError(t, task.Create(s, u))
+		// A patch on /api/v2 and a script that edits the task it fetched both send
+		// the stored calendar fields along with the repeat_after they changed.
+		weekly := &Task{ID: task.ID, Title: "daily", ProjectID: 1, DueDate: due, RepeatUnit: RepeatUnitDay, RepeatInterval: 1, RepeatAfter: 7 * 86400}
+		require.NoError(t, weekly.Update(s, u))
+		assert.Equal(t, RepeatUnitWeek, weekly.RepeatUnit)
+		assert.Equal(t, int64(1), weekly.RepeatInterval)
+
+		stopped := &Task{ID: task.ID, Title: "daily", ProjectID: 1, DueDate: due, RepeatUnit: RepeatUnitWeek, RepeatInterval: 1}
+		require.NoError(t, stopped.Update(s, u))
+		require.NoError(t, s.Commit())
+
+		db.AssertExists(t, "tasks", map[string]interface{}{
+			"id":              task.ID,
+			"repeat_unit":     "",
+			"repeat_interval": 0,
+			"repeat_after":    0,
+		}, false)
+	})
+
+	t.Run("a client changing the calendar fields overrides the legacy pair it echoes", func(t *testing.T) {
+		db.LoadAndAssertFixtures(t)
+		s := db.NewSession()
+		defer s.Close()
+
+		task := &Task{Title: "daily", ProjectID: 1, DueDate: due, RepeatUnit: RepeatUnitDay}
+		require.NoError(t, task.Create(s, u))
+		yearly := &Task{ID: task.ID, Title: "daily", ProjectID: 1, DueDate: due, RepeatUnit: RepeatUnitYear, RepeatInterval: 1, RepeatAfter: task.RepeatAfter}
+		require.NoError(t, yearly.Update(s, u))
+		require.NoError(t, s.Commit())
+
+		db.AssertExists(t, "tasks", map[string]interface{}{
+			"id":           task.ID,
+			"repeat_unit":  "year",
+			"repeat_after": 365 * 86400,
+		}, false)
+	})
+
 	t.Run("an older client saving a repeat_mode from before it was checked", func(t *testing.T) {
 		db.LoadAndAssertFixtures(t)
 		s := db.NewSession()
@@ -513,6 +557,46 @@ func TestTask_RepeatReopensSubtasks(t *testing.T) {
 		})
 		db.AssertExists(t, "task_buckets", map[string]interface{}{
 			"task_id":         child.ID,
+			"project_view_id": 4,
+			"bucket_id":       1,
+		}, false)
+	})
+
+	t.Run("a subtask in an archived project stays as it is and does not stop the repeat", func(t *testing.T) {
+		db.LoadAndAssertFixtures(t)
+		s := db.NewSession()
+		defer s.Close()
+
+		parent, child, grandchild := create(t, s, RepeatSubtasksDefault)
+		// Project 22 is archived.
+		_, err := s.ID(child.ID).Cols("project_id").Update(&Task{ProjectID: 22})
+		require.NoError(t, err)
+
+		markDone(t, s, parent)
+
+		assertSubtask(t, parent.ID, false, due.AddDate(0, 0, 7))
+		assertSubtask(t, child.ID, true, childDue)
+		assertSubtask(t, grandchild.ID, true, time.Time{})
+	})
+
+	t.Run("moving the task to another project while marking it done moves the subtasks once", func(t *testing.T) {
+		db.LoadAndAssertFixtures(t)
+		s := db.NewSession()
+		defer s.Close()
+
+		parent, child, _ := create(t, s, RepeatSubtasksDefault)
+		// User 1 may write to project 10.
+		_, err := s.ID(parent.ID).Cols("project_id").Update(&Task{ProjectID: 10})
+		require.NoError(t, err)
+
+		// Project 1 has a kanban view with a done bucket.
+		markDone(t, s, parent)
+
+		assertSubtask(t, parent.ID, false, due.AddDate(0, 0, 7))
+		assertSubtask(t, child.ID, false, childDue.AddDate(0, 0, 7))
+		// The task repeated, so it waits in the default bucket, not the done one.
+		db.AssertExists(t, "task_buckets", map[string]interface{}{
+			"task_id":         parent.ID,
 			"project_view_id": 4,
 			"bucket_id":       1,
 		}, false)

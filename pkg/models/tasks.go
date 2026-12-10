@@ -1622,6 +1622,14 @@ func (t *Task) updateSingleTaskInViews(s *xorm.Session, a web.Auth, fields []str
 		setsLegacy := fieldSet["repeat_after"] || fieldSet["repeat_mode"]
 		legacyRepeat = !setsCalendar && (setsLegacy || legacyRepeat)
 	}
+	if len(fields) == 0 && !legacyRepeat && sendsStoredCalendarRepeat(t, &ot) &&
+		(t.RepeatAfter != ot.RepeatAfter || t.RepeatMode != ot.RepeatMode) {
+		// The calendar fields came back as they are stored and only the legacy pair
+		// changed: a client that knows just the pair edited the whole task as it
+		// received it. A patch on /api/v2 arrives like this too, merged over the
+		// stored task. Its change counts, instead of being recomputed away.
+		legacyRepeat = true
+	}
 	if len(fields) == 0 && t.RepeatSubtasks == RepeatSubtasksDefault {
 		// Clients that don't know the field send it empty with everything else.
 		t.RepeatSubtasks = ot.RepeatSubtasks
@@ -1673,6 +1681,10 @@ func (t *Task) updateSingleTaskInViews(s *xorm.Session, a web.Auth, fields []str
 		colsToUpdate = append(colsToUpdate, "index")
 	}
 
+	// updateDone reopens a repeating task for its next occurrence, going by the
+	// repeat as it was stored, so the buckets go by the same.
+	reopens := !ot.Done && t.Done && ot.isRepeating()
+
 	views := []*ProjectView{}
 	if t.Done != ot.Done || t.ProjectID != ot.ProjectID {
 		for _, view := range lockedViews {
@@ -1694,8 +1706,10 @@ func (t *Task) updateSingleTaskInViews(s *xorm.Session, a web.Auth, fields []str
 		}
 
 		for _, view := range views {
+			// A task that reopens goes to the default bucket. Putting it into the
+			// done bucket would repeat it there already, and again below.
 			var bucketID = view.DoneBucketID
-			if bucketID == 0 || !t.Done {
+			if bucketID == 0 || !t.Done || reopens {
 				bucketID, err = getDefaultBucketID(s, view)
 				if err != nil {
 					return err
@@ -1724,10 +1738,6 @@ func (t *Task) updateSingleTaskInViews(s *xorm.Session, a web.Auth, fields []str
 			}
 		}
 	}
-
-	// updateDone reopens a repeating task for its next occurrence, going by the
-	// repeat as it was stored, so the buckets go by the same.
-	reopens := !ot.Done && t.Done && ot.isRepeating()
 
 	// When a task changed its done status, make sure it is in the correct bucket
 	if t.ProjectID == ot.ProjectID && !reopens && t.Done != ot.Done {

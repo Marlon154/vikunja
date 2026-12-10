@@ -148,5 +148,17 @@
 		"unit": "hour", "interval": 3, "tz": "Europe/Berlin",
 		"ref": "2026-12-07T08:00:00+01:00", "now": "2026-12-07T12:30:00+01:00",
 		"expected": "2026-12-07T14:00:00+01:00"
+	},
+	{
+		"name": "monthly ignores an anchor the date is not on, left from another time zone",
+		"unit": "month", "interval": 1, "anchor_day": 1, "tz": "Europe/Berlin",
+		"ref": "2026-12-31T21:00:00+01:00", "now": "2026-12-31T22:00:00+01:00",
+		"expected": "2027-01-31T21:00:00+01:00"
+	},
+	{
+		"name": "yearly ignores an anchor above the date's day outside a month end",
+		"unit": "year", "interval": 1, "anchor_day": 31, "tz": "Europe/Berlin",
+		"ref": "2026-06-15T09:00:00+02:00", "now": "2026-06-15T10:00:00+02:00",
+		"expected": "2027-06-15T09:00:00+02:00"
 	}
 ]
