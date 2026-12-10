@@ -1,5 +1,5 @@
 import {computed, readonly, ref} from 'vue'
-import {createStore, del, get, set, type UseStore} from 'idb-keyval'
+import {clear, createStore, del, entries as storedEntries, set, setMany, type UseStore} from 'idb-keyval'
 import isEqual from 'fast-deep-equal'
 import type {QueryClient} from '@tanstack/vue-query'
 
@@ -49,6 +49,8 @@ type QueuedCreate = {
 	kind: 'create'
 	id: string
 	owner: string
+	// Orders the queue across tabs; see queuedAt().
+	queuedAt: number
 	// Negative until the server assigns the real id.
 	taskId: number
 	title: string
@@ -59,6 +61,7 @@ type QueuedUpdate = {
 	kind: 'update'
 	id: string
 	owner: string
+	queuedAt: number
 	taskId: number
 	title: string
 	changes: TaskWritable
@@ -66,7 +69,10 @@ type QueuedUpdate = {
 
 export type OutboxEntry = QueuedCreate | QueuedUpdate
 
-const ENTRIES_KEY = 'entries'
+// Every tab of the app shares this queue, so each change is a record of its own:
+// one tab saving must not write over what another queued. Older versions kept
+// the whole queue as a list under this key.
+const LEGACY_ENTRIES_KEY = 'entries'
 
 let idbStore: UseStore | undefined
 function store() {
@@ -82,31 +88,135 @@ const entries = ref<OutboxEntry[]>([])
 export const pendingChanges = computed(() => entries.value.length)
 export const outboxEntries = readonly(entries)
 
+function inQueueOrder(a: OutboxEntry, b: OutboxEntry): number {
+	return a.queuedAt - b.queuedAt || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
+}
+
+let lastQueuedAt = 0
+// The time, but never the same twice in one tab: changes are sent in this order.
+function queuedAt(): number {
+	lastQueuedAt = Math.max(Date.now(), lastQueuedAt + 1)
+	return lastQueuedAt
+}
+
+// Tells the other tabs that the saved queue changed, and what became of a change that was sent.
+type OutboxMessage =
+	| {type: 'changed'}
+	| {type: 'sent', entry: OutboxEntry, task: TaskResponse}
+	| {type: 'dropped', entry: OutboxEntry}
+
+let channel: BroadcastChannel | null | undefined
+function tabs(): BroadcastChannel | null {
+	if (channel === undefined) {
+		channel = isAvailable() && typeof BroadcastChannel !== 'undefined'
+			? new BroadcastChannel('vikunja-outbox')
+			: null
+	}
+	return channel
+}
+
+function announce(message: OutboxMessage) {
+	try {
+		tabs()?.postMessage(JSON.parse(JSON.stringify(message)))
+	} catch (e) {
+		console.warn('Could not tell the other tabs about the offline changes', e)
+	}
+}
+
+// Changes whose write or removal has not reached the database yet. What the
+// database says about these is older than what this tab knows.
+const unsaved = new Map<string, number>()
+// Changes another tab reported as dealt with. They leave the saved queue a moment later.
+const settledElsewhere = new Set<string>()
 let writes = Promise.resolve()
-function save(): Promise<void> {
+
+function write(id: string, run: () => Promise<void>): Promise<void> {
 	if (!isAvailable()) return Promise.resolve()
-	const snapshot = JSON.parse(JSON.stringify(entries.value)) as OutboxEntry[]
-	// Chained so an older snapshot can never land after a newer one.
+	unsaved.set(id, (unsaved.get(id) ?? 0) + 1)
+	// Chained so an older write can never land after a newer one.
 	writes = writes
-		.then(() => set(ENTRIES_KEY, snapshot, store()))
+		.then(run)
 		.catch(e => console.warn('Could not save the offline changes', e))
+		.then(() => {
+			const left = (unsaved.get(id) ?? 1) - 1
+			if (left > 0) {
+				unsaved.set(id, left)
+			} else {
+				unsaved.delete(id)
+			}
+			announce({type: 'changed'})
+		})
 	return writes
 }
 
-export async function loadOutbox(): Promise<void> {
-	if (!isAvailable()) return
+function save(entry: OutboxEntry): Promise<void> {
+	const snapshot = JSON.parse(JSON.stringify(entry)) as OutboxEntry
+	return write(entry.id, () => set(entry.id, snapshot, store()))
+}
+
+function forget(entry: OutboxEntry): Promise<void> {
+	entries.value = entries.value.filter(item => item.id !== entry.id)
+	return write(entry.id, () => del(entry.id, store()))
+}
+
+async function readSaved(): Promise<OutboxEntry[]> {
+	const saved: OutboxEntry[] = []
+	let legacy: (Omit<OutboxEntry, 'queuedAt'> & {queuedAt?: number})[] | null = null
+	for (const [key, value] of await storedEntries<IDBValidKey, OutboxEntry | OutboxEntry[]>(store())) {
+		if (key === LEGACY_ENTRIES_KEY) {
+			legacy = Array.isArray(value) ? value : []
+		} else if (!Array.isArray(value)) {
+			saved.push(value)
+		}
+	}
+	if (legacy !== null) {
+		// Their place in the list was their order, and they are older than anything queued since.
+		const moved = legacy
+			.filter(entry => !saved.some(item => item.id === entry.id))
+			.map((entry, index) => ({...entry, queuedAt: entry.queuedAt ?? index}) as OutboxEntry)
+		await setMany(moved.map(entry => [entry.id, entry]), store())
+		await del(LEGACY_ENTRIES_KEY, store())
+		saved.push(...moved)
+	}
+	return saved
+}
+
+/**
+ * Brings this tab's queue in line with the saved one, which other tabs add to
+ * and send from. Returns whether the saved queue could be read.
+ */
+async function refresh(): Promise<boolean> {
+	if (!isAvailable()) return true
 	try {
-		entries.value = await get<OutboxEntry[]>(ENTRIES_KEY, store()) ?? []
+		await writes
+		const saved = await readSaved()
+		// Whatever this tab changed while that was read is newer than what was read.
+		const mine = entries.value.filter(entry => unsaved.has(entry.id))
+		for (const id of settledElsewhere) {
+			if (!saved.some(entry => entry.id === id)) settledElsewhere.delete(id)
+		}
+		entries.value = [
+			...saved.filter(entry => !unsaved.has(entry.id) && !settledElsewhere.has(entry.id)),
+			...mine,
+		].sort(inQueueOrder)
+		return true
 	} catch (e) {
 		console.warn('Could not load the offline changes', e)
+		return false
 	}
+}
+
+export async function loadOutbox(): Promise<void> {
+	await refresh()
 }
 
 export async function clearOutbox(): Promise<void> {
 	entries.value = []
 	if (!isAvailable()) return
 	try {
-		await del(ENTRIES_KEY, store())
+		await writes
+		await clear(store())
+		announce({type: 'changed'})
 	} catch (e) {
 		console.warn('Could not clear the offline changes', e)
 	}
@@ -176,20 +286,24 @@ export function queueTaskUpdate(input: Task & {id: number}, client: QueryClient)
 	if (pending?.kind === 'create') {
 		pending.task = {...pending.task, ...changes}
 		pending.title = updated.title
+		void save(pending)
 	} else if (pending?.kind === 'update') {
 		pending.changes = {...pending.changes, ...changes}
 		pending.title = updated.title
+		void save(pending)
 	} else {
-		entries.value.push({
+		const entry: OutboxEntry = {
 			kind: 'update',
 			id: entryId(),
 			owner,
+			queuedAt: queuedAt(),
 			taskId: input.id,
 			title: updated.title,
 			changes,
-		})
+		}
+		entries.value.push(entry)
+		void save(entry)
 	}
-	void save()
 	return updated
 }
 
@@ -206,20 +320,22 @@ export function queueTaskCreates(inputs: (Task & {project_id: number})[], client
 			// Normally the server's answer; creating in the project already took write access.
 			max_permission: getCachedProject(input.project_id, client)?.max_permission ?? PERMISSIONS.READ_WRITE,
 		}
-		entries.value.push({
+		const entry: OutboxEntry = {
 			kind: 'create',
 			id: entryId(),
 			owner,
+			queuedAt: queuedAt(),
 			taskId: task.id,
 			title: task.title,
 			task: body,
-		})
+		}
+		entries.value.push(entry)
+		void save(entry)
 		seedDetails(client, task)
 		return task
 	})
 	// Back to front, so the first input ends up on top like the server orders it.
 	;[...created].reverse().forEach(task => insertTaskIntoProjectLists(client, task))
-	void save()
 	return created
 }
 
@@ -255,13 +371,9 @@ function isRetryable(cause: unknown): boolean {
 	return cause.status >= 500 || [401, 408, 429].includes(cause.status)
 }
 
-async function send(entry: OutboxEntry, client: QueryClient) {
+// What a change that reached the server means for this tab's copy of the task.
+function applySent(entry: OutboxEntry, task: TaskResponse, client: QueryClient) {
 	if (entry.kind === 'create') {
-		const {data} = await tasksCreate({
-			path: {project: entry.task.project_id},
-			body: entry.task,
-		})
-		const task = normalizeTask(data)
 		syncedIds.set(entry.taskId, task.id)
 		mapTaskEverywhere(client, entry.taskId, () => task)
 		client.removeQueries({queryKey: [...taskKeys.details, entry.taskId]})
@@ -270,25 +382,77 @@ async function send(entry: OutboxEntry, client: QueryClient) {
 		syncedListeners.forEach(listener => listener(entry.taskId, task))
 		return
 	}
+	replaceTaskEverywhere(client, task)
+}
+
+async function send(entry: OutboxEntry): Promise<TaskResponse> {
+	if (entry.kind === 'create') {
+		const {data} = await tasksCreate({
+			path: {project: entry.task.project_id},
+			body: entry.task,
+		})
+		return normalizeTask(data)
+	}
 	const {data} = await patchTasksRead({
 		path: {task: entry.taskId},
 		body: taskPatchBody(entry.changes),
 	})
-	replaceTaskEverywhere(client, normalizeTask({...data, id: entry.taskId}))
+	return normalizeTask({...data, id: entry.taskId})
 }
 
-function dropFailed(entry: OutboxEntry, cause: unknown, client: QueryClient) {
+// What a change the server refused for good means for this tab's copy of the task.
+function applyDropped(entry: OutboxEntry, client: QueryClient) {
 	if (entry.kind === 'create') {
 		removeTaskEverywhere(client, entry.taskId)
 	} else {
 		void invalidateTaskMembership(client, entry.taskId)
 	}
+}
+
+function dropFailed(entry: OutboxEntry, cause: unknown, client: QueryClient) {
+	applyDropped(entry, client)
 	error({
 		message: i18n.global.t('offline.syncFailed', {
 			title: entry.title,
 			reason: cause instanceof Error ? cause.message : String(cause),
 		}),
 	})
+}
+
+/**
+ * Follows what other tabs do with the queue: the changes they add show up as
+ * pending here, and those they send or drop leave this tab's data the way they
+ * left their own. Returns a function that stops it.
+ */
+export function followOtherTabs(client: QueryClient): () => void {
+	const other = tabs()
+	if (!other) return () => {}
+	const onMessage = (event: MessageEvent<OutboxMessage>) => {
+		const message = event.data
+		if (message.type !== 'changed') {
+			settledElsewhere.add(message.entry.id)
+			entries.value = entries.value.filter(entry => entry.id !== message.entry.id)
+		}
+		if (message.type !== 'changed' && message.entry.owner === currentOfflineOwner()) {
+			if (message.type === 'sent') {
+				applySent(message.entry, message.task, client)
+			} else {
+				applyDropped(message.entry, client)
+			}
+			void invalidateTaskMembership(client)
+		}
+		void refresh()
+	}
+	other.addEventListener('message', onMessage)
+	return () => other.removeEventListener('message', onMessage)
+}
+
+// One tab sends at a time, or two would send the same change. Browsers without
+// locks (and pages served over plain http) still check each change against the
+// saved queue right before sending it.
+function withSendLock<T>(run: () => Promise<T>): Promise<T> {
+	const locks = typeof navigator === 'undefined' ? undefined : navigator.locks
+	return locks ? locks.request('vikunja-outbox-send', run) : run()
 }
 
 let flushing: Promise<void> | null = null
@@ -298,7 +462,7 @@ let flushing: Promise<void> | null = null
  * still go through later, so nothing is sent out of order.
  */
 export function flushOutbox(client: QueryClient): Promise<void> {
-	flushing ??= runFlush(client).finally(() => {
+	flushing ??= withSendLock(() => runFlush(client)).finally(() => {
 		flushing = null
 	})
 	return flushing
@@ -309,17 +473,21 @@ async function runFlush(client: QueryClient) {
 	for (;;) {
 		const owner = currentOfflineOwner()
 		if (owner === null || isBrowserOffline()) break
+		// Another tab may have sent what this one still lists, or queued something older.
+		if (!await refresh()) break
 		const entry = entries.value.find(item => item.owner === owner)
 		if (!entry) break
 		try {
-			await send(entry, client)
+			const task = await send(entry)
+			applySent(entry, task, client)
+			announce({type: 'sent', entry, task})
 		} catch (cause) {
 			if (isRetryable(cause)) break
 			dropFailed(entry, cause, client)
+			announce({type: 'dropped', entry})
 		}
-		entries.value = entries.value.filter(item => item.id !== entry.id)
 		sent = true
-		await save()
+		await forget(entry)
 	}
 	if (sent) await invalidateTaskMembership(client)
 }

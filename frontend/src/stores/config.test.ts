@@ -1,5 +1,10 @@
 const sdk = vi.hoisted(() => ({info: vi.fn()}))
 vi.mock('@/client/generated', () => sdk)
+const network = vi.hoisted(() => ({checkServerReachable: vi.fn(async () => true)}))
+vi.mock('@/client/offline/network', async importOriginal => ({
+	...await importOriginal<typeof import('@/client/offline/network')>(),
+	checkServerReachable: network.checkServerReachable,
+}))
 
 import {describe, it, expect, beforeEach, vi} from 'vitest'
 import {setActivePinia, createPinia} from 'pinia'
@@ -7,10 +12,14 @@ import {computed} from 'vue'
 
 import {useConfigStore} from './config'
 import {InvalidApiUrlProvidedError} from '@/helpers/apiUrl'
+import {ApiError} from '@/client/problem'
 
 describe('config store', () => {
 	beforeEach(() => {
 		setActivePinia(createPinia())
+		// An earlier test's answer would stand in for a server that does not answer.
+		localStorage.clear()
+		network.checkServerReachable.mockClear()
 	})
 
 	describe('isProFeatureEnabled', () => {
@@ -178,12 +187,40 @@ describe('config store', () => {
 				await expect(useConfigStore().update()).rejects.toBe(failure)
 			})
 
-			it('does not fall back while the browser is online', async () => {
+			// The browser reports its network, not the server: behind a captive portal or with
+			// the server down it still calls itself online.
+			it('uses the last answer when the browser is online but nothing answers', async () => {
 				await cacheAnswerFrom('https://example.test')
-				const failure = new TypeError('Failed to fetch')
-				sdk.info.mockRejectedValueOnce(failure)
+				sdk.info.mockRejectedValueOnce(new TypeError('Failed to fetch'))
+				const store = useConfigStore()
 
-				await expect(useConfigStore().update()).rejects.toBe(failure)
+				await expect(store.update()).resolves.toBe(true)
+
+				expect(store.version).toBe('v-cached')
+				// Whether the server is really gone is then asked of the server.
+				expect(network.checkServerReachable).toHaveBeenCalledOnce()
+			})
+
+			it('uses the last answer when something else answers in the server\'s place', async () => {
+				await cacheAnswerFrom('https://example.test')
+				const store = useConfigStore()
+
+				// A network's login page.
+				sdk.info.mockResolvedValueOnce({data: '<html>Sign in to Wi-Fi</html>'})
+				await expect(store.update()).resolves.toBe(true)
+				// A proxy whose server is down.
+				sdk.info.mockRejectedValueOnce(new ApiError({status: 502, detail: 'Bad Gateway'}))
+				await expect(store.update()).resolves.toBe(true)
+
+				expect(store.version).toBe('v-cached')
+			})
+
+			it('does not fall back when the server itself turns the request down', async () => {
+				await cacheAnswerFrom('https://example.test')
+				sdk.info.mockRejectedValueOnce(new ApiError({status: 404, detail: 'Not Found'}))
+
+				await expect(useConfigStore().update()).rejects.toBeInstanceOf(InvalidApiUrlProvidedError)
+				expect(network.checkServerReachable).not.toHaveBeenCalled()
 			})
 		})
 

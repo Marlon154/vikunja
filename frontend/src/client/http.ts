@@ -10,7 +10,7 @@ import {normalizeProblemBody} from '@/client/problem'
 import {getToken, getTokenIdentity, refreshToken} from '@/helpers/auth'
 import {getApiBaseUrl} from '@/helpers/apiUrl'
 import {AUTH_TYPES} from '@/constants/auth'
-import {isBrowserOffline, OfflineError} from '@/client/offline/network'
+import {checkServerReachable, isBrowserOffline, OfflineError} from '@/client/offline/network'
 
 async function getProblemCode(response: Response): Promise<number | null> {
 	try {
@@ -160,5 +160,10 @@ export function configureApiClient(): void {
 		return fenceResponseBody(retryResponse, context, options)
 	})
 
-	client.interceptors.error.use((error, response) => normalizeProblemBody(error, response))
+	client.interceptors.error.use((error, response) => {
+		// fetch rejects with a TypeError when nothing answered. Whether that was this one
+		// request or the server is gone is for the server to say.
+		if (!response && error instanceof TypeError) void checkServerReachable()
+		return normalizeProblemBody(error, response)
+	})
 }

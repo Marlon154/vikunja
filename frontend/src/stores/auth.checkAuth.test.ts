@@ -370,24 +370,63 @@ describe('auth store checkAuth refresh (issue #4023)', () => {
 	})
 
 	it.each([
-		['a network error', 1, () => {
-			throw new TypeError('Failed to fetch')
-		}],
 		['a server error', 2, () => problem(503)],
 		['an empty-body proxy 502', 2, () => new Response(null, {status: 502})],
 	])('refreshes again on the next check after %s', async (_, calls, respond) => {
 		localStorage.setItem('token', STALE_JWT)
 		stubFetch(respond)
+		// What the api says to the expired token, were it asked for the user.
+		userShowMock.mockRejectedValue({status: 401})
 		const store = useAuthStore()
 
 		await store.checkAuth()
+		await flushPromises()
 
 		expect(refreshCalls()).toBe(calls)
+		// The server not answering says nothing about the session: nobody is shown as logged
+		// out, and the token is not thrown away over a user lookup that could only be refused.
+		expect(store.authenticated).toBe(true)
 		expect(localStorage.getItem('token')).toBe(STALE_JWT)
 
 		await store.checkAuth()
 
 		expect(refreshCalls()).toBe(calls * 2)
+	})
+
+	// The browser calls itself online behind a captive portal or with the server down.
+	it('keeps the session when nothing answers, and renews it once the server does', async () => {
+		window.API_URL = 'https://example.test'
+		localStorage.setItem('token', STALE_JWT)
+		stubFetch(() => {
+			throw new TypeError('Failed to fetch')
+		})
+		userShowMock.mockRejectedValue({status: 401})
+		const store = useAuthStore()
+
+		await store.checkAuth()
+		await flushPromises()
+
+		expect(refreshCalls()).toBe(1)
+		expect(localStorage.getItem('token')).toBe(STALE_JWT)
+		expect(store.authenticated).toBe(true)
+
+		// The server was asked and stayed silent, which now counts as offline: no more attempts.
+		const {checkServerReachable, isBrowserOffline, resetServerReachability} = await import('@/client/offline/network')
+		await vi.waitFor(() => expect(isBrowserOffline()).toBe(true))
+		await store.checkAuth()
+		expect(refreshCalls()).toBe(1)
+		expect(store.authenticated).toBe(true)
+
+		vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => String(input instanceof Request ? input.url : input).endsWith('/info')
+			? json(200, {version: 'v1'})
+			: json(200, {token: FRESH_JWT})))
+		userShowMock.mockResolvedValue({data: {id: 1, username: 'user1'}})
+		await expect(checkServerReachable()).resolves.toBe(true)
+		await store.checkAuth()
+
+		expect(getToken()).toBe(FRESH_JWT)
+		expect(store.authenticated).toBe(true)
+		resetServerReachability()
 	})
 
 	it('recovers within one check when a server error clears on the retry', async () => {

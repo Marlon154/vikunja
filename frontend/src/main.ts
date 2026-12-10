@@ -11,7 +11,7 @@ import {normalizeApiUrl} from './helpers/apiUrl'
 import {queryClient} from './client/queryClient'
 import {persistQueryCache, restoreQueryCache} from './client/offline/persistQueryCache'
 import {currentOfflineOwner, offlineOwner} from './client/offline/owner'
-import {flushOutbox, loadOutbox, onQueuedTaskCreated} from './client/offline/outbox'
+import {flushOutbox, followOtherTabs, loadOutbox, onQueuedTaskCreated} from './client/offline/outbox'
 import {startOfflineSync} from './client/offline/sync'
 import {useAuthStore} from './stores/auth'
 
@@ -140,6 +140,7 @@ Promise.all([
 	watch(() => auth.authenticated, authenticated => {
 		if (authenticated) void flushOutbox(queryClient)
 	}, {immediate: true})
+	followOtherTabs(queryClient)
 	onQueuedTaskCreated((tempId, task) => {
 		const route = router.currentRoute.value
 		if (route.name === 'task.detail' && Number(route.params.id) === tempId) {

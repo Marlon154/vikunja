@@ -7,7 +7,7 @@ import {info, type VikunjaInfos, type AuthInfo, type LegalLink} from '@/client/g
 import {publicClient} from '@/client/publicClient'
 import {ApiError} from '@/client/problem'
 import {captureClientRequestContext, isClientRequestContextCurrent} from '@/client/requestContext'
-import {isBrowserOffline} from '@/client/offline/network'
+import {checkServerReachable, isBrowserOffline} from '@/client/offline/network'
 
 import type {IProvider} from '@/types/IProvider'
 import type {ProFeature} from '@/constants/proFeatures'
@@ -113,6 +113,9 @@ function defaultConfig(): ConfigState {
 // The server's last /info answer, so the app can start without a connection.
 const CACHED_INFO_KEY = 'cachedServerInfo'
 
+/** What local storage holds about the server and not about an account; logging out keeps it. */
+export const SERVER_STORAGE_KEYS = ['API_URL', CACHED_INFO_KEY] as const
+
 function readCachedInfo(apiBaseUrl: string): VikunjaInfos | null {
 	try {
 		type CachedInfo = {apiBaseUrl?: string, info?: VikunjaInfos} | null
@@ -175,24 +178,35 @@ export const useConfigStore = defineStore('config', () => {
 	async function update(): Promise<boolean> {
 		const request = captureClientRequestContext()
 		const baseUrl = canonicalApiBaseUrl(getApiBaseUrl())
-		let config: VikunjaInfos
+		let config: VikunjaInfos | null = null
+		let failure: unknown
 		try {
 			const response = await info({
 				client: publicClient,
 				baseUrl,
 			})
-			config = response.data
-			if (typeof config.version !== 'undefined') writeCachedInfo(baseUrl, config)
-		} catch (e) {
-			const cached = isBrowserOffline() && !(e instanceof ApiError) ? readCachedInfo(baseUrl) : null
-			if (cached === null) {
-				throw e instanceof Error && !(e instanceof ApiError) ? e : new InvalidApiUrlProvidedError()
+			if (typeof response.data?.version === 'undefined') {
+				failure = new InvalidApiUrlProvidedError()
+			} else {
+				config = response.data
+				writeCachedInfo(baseUrl, config)
 			}
-			config = cached
+		} catch (e) {
+			failure = e
 		}
 
-		if (typeof config.version === 'undefined') {
-			throw new InvalidApiUrlProvidedError()
+		if (config === null) {
+			// The server itself turning the request down means the url is wrong. Anything else
+			// (no connection, a login page of the network, a proxy without its server) says
+			// nothing about a server that answered here before, so its last answer stands in.
+			// Not only when the browser reports itself offline: it reports its network, not the server.
+			const refused = failure instanceof ApiError && failure.status < 500
+			const cached = refused ? null : readCachedInfo(baseUrl)
+			if (cached === null) {
+				throw failure instanceof Error && !(failure instanceof ApiError) ? failure : new InvalidApiUrlProvidedError()
+			}
+			config = cached
+			if (!isBrowserOffline()) void checkServerReachable()
 		}
 
 		// A newer probe already owns window.API_URL; writing this answer would stomp it.

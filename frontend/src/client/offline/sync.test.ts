@@ -4,6 +4,7 @@ vi.mock('./outbox', () => outbox)
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
 import {onlineManager, QueryClient} from '@tanstack/vue-query'
 
+import {checkServerReachable, resetServerReachability} from './network'
 import {startOfflineSync} from './sync'
 
 function setBrowserOnline(online: boolean) {
@@ -17,6 +18,8 @@ describe('startOfflineSync', () => {
 	})
 
 	afterEach(() => {
+		resetServerReachability()
+		vi.unstubAllGlobals()
 		vi.restoreAllMocks()
 	})
 
@@ -69,5 +72,33 @@ describe('startOfflineSync', () => {
 
 		expect(onlineManager.isOnline()).toBe(false)
 		expect(renewSession).not.toHaveBeenCalled()
+	})
+
+	// The browser reports its network, not the server: a captive portal or a server that is down.
+	it('treats a server that stopped answering like a lost connection, and reconnects when it answers', async () => {
+		window.API_URL = 'https://example.test'
+		outbox.flushOutbox.mockResolvedValue(undefined)
+		const renewSession = vi.fn()
+		const fetchMock = vi.fn().mockRejectedValue(new TypeError('Failed to fetch'))
+		vi.stubGlobal('fetch', fetchMock)
+		startOfflineSync(new QueryClient(), renewSession)
+		expect(onlineManager.isOnline()).toBe(true)
+
+		await checkServerReachable()
+		expect(onlineManager.isOnline()).toBe(false)
+
+		// The network coming back is no answer from the server: it is asked, nothing is sent yet.
+		window.dispatchEvent(new Event('online'))
+		await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2))
+		await new Promise(resolve => setTimeout(resolve, 0))
+		expect(outbox.flushOutbox).not.toHaveBeenCalled()
+		expect(onlineManager.isOnline()).toBe(false)
+
+		fetchMock.mockResolvedValue(new Response('{"version":"v1"}', {status: 200}))
+		await checkServerReachable()
+
+		await vi.waitFor(() => expect(renewSession).toHaveBeenCalled())
+		expect(outbox.flushOutbox).toHaveBeenCalledOnce()
+		expect(onlineManager.isOnline()).toBe(true)
 	})
 })

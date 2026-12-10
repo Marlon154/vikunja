@@ -46,10 +46,10 @@ import {
 } from '@/constants/auth'
 
 import router from '@/router'
-import {navigableUrl, useConfigStore} from '@/stores/config'
+import {navigableUrl, SERVER_STORAGE_KEYS, useConfigStore} from '@/stores/config'
 import type {IProvider} from '@/types/IProvider'
 import {queryClient} from '@/client/queryClient'
-import {isBrowserOffline} from '@/client/offline/network'
+import {checkServerReachable, isBrowserOffline} from '@/client/offline/network'
 import {clearPersistedQueryCache} from '@/client/offline/persistQueryCache'
 import {clearOutbox} from '@/client/offline/outbox'
 import {ownsRestoredCache} from '@/client/offline/owner'
@@ -428,6 +428,8 @@ export const useAuthStore = defineStore('auth', () => {
 
 		const jwt = getToken()
 		let isAuthenticated = false
+		// Kept although expired, because the server could not be asked.
+		let unconfirmed = false
 		let jwtUserType: number | undefined
 		if (jwt) {
 			try {
@@ -487,13 +489,27 @@ export const useAuthStore = defineStore('auth', () => {
 						if (rejected401 && localStorage.getItem('token') === jwt) {
 							removeToken()
 						}
+						// No answer, or none from the server itself, says nothing about the session:
+						// the browser calls itself online behind a captive portal or with the server
+						// down too. As when offline, saved data stays readable and nothing is thrown
+						// away; the next check tries again.
+						if (failure?.kind === 'network' || failure?.kind === 'server') {
+							isAuthenticated = true
+							unconfirmed = true
+							setSession(payload)
+						}
+						if (failure?.kind === 'network') {
+							void checkServerReachable()
+						}
 					}
 				}
 			} catch (_) {
 				logout()
 			}
 
-			if (isAuthenticated && jwtUserType !== AUTH_TYPES.LINK_SHARE) {
+			// With a session the server could not confirm, asking for the user would only fail,
+			// and a 401 for the expired token would log out for good.
+			if (isAuthenticated && jwtUserType !== AUTH_TYPES.LINK_SHARE && !unconfirmed) {
 				const user = await refreshUserInfo()
 				if (!user) {
 					// refreshUserInfo() bailed (logout, cancelled query or vanished token) — don't override the auth state it left behind.
@@ -621,7 +637,14 @@ export const useAuthStore = defineStore('auth', () => {
 		lastUserInfoRefresh.value = null
 		setAuthenticated(false)
 		setSession(null)
-		window.localStorage.clear() // Clear all settings and history we might have saved in local storage.
+		// Clear all settings and history we might have saved in local storage. Where the server
+		// is and what it last said about itself is not the account's, and without it the next
+		// start could not happen offline.
+		const aboutServer = SERVER_STORAGE_KEYS.map(key => [key, localStorage.getItem(key)] as const)
+		window.localStorage.clear()
+		for (const [key, value] of aboutServer) {
+			if (value !== null) localStorage.setItem(key, value)
+		}
 		await Promise.all([
 			clearPersistedQueryCache(),
 			clearOutbox(),

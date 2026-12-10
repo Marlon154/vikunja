@@ -63,6 +63,19 @@ describe('auth store OIDC logout redirect', () => {
 		expect(routerPushMock).not.toHaveBeenCalled()
 	})
 
+	it('keeps what is known about the server, which the next offline start needs', async () => {
+		authLogoutMock.mockResolvedValue({data: {}})
+		localStorage.setItem('API_URL', 'https://example.test')
+		localStorage.setItem('cachedServerInfo', '{"apiBaseUrl":"https://example.test/api/v2","info":{"version":"v1"}}')
+		localStorage.setItem('loggedInViaProvider', 'x')
+
+		await useAuthStore().logout()
+
+		expect(localStorage.getItem('API_URL')).toBe('https://example.test')
+		expect(localStorage.getItem('cachedServerInfo')).toContain('"version":"v1"')
+		expect(localStorage.getItem('loggedInViaProvider')).toBeNull()
+	})
+
 	it('does not navigate to a javascript: oidc_logout_url', async () => {
 		authLogoutMock.mockResolvedValue({data: {oidc_logout_url: 'javascript:alert(document.domain)//?client_id=x'}})
 
