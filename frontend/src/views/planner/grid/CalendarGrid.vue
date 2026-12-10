@@ -62,7 +62,7 @@
 						:class="{'is-done': item.task.done, 'is-ghost': item.isGhost}"
 						:title="chipTitle(item.task)"
 						:draggable="!item.isGhost"
-						@dragstart="onChipDragStart($event, item.task)"
+						@dragstart="onChipDragStart($event, item.task, day)"
 						@click="emit('openTask', item.task.id)"
 						@keydown.t.exact.prevent="!item.isGhost && quickDone?.toggle(item.task)"
 					>
@@ -128,7 +128,7 @@ import {formatDate, useWeekDayFromDate} from '@/helpers/time/formatDate'
 import CalendarDayColumn from './CalendarDayColumn.vue'
 import PlannerDoneCheck from '../PlannerDoneCheck.vue'
 import {allDayItemsByDay as buildAllDayItemsByDay, timedBlocksByDay, dayKey} from '../helpers/dayLayout'
-import {ALL_DAY_DROP_TARGET, PLANNER_QUICK_DONE} from '../helpers/types'
+import {ALL_DAY_DROP_TARGET, PLANNER_DRAG_FROM_DAY, PLANNER_QUICK_DONE} from '../helpers/types'
 import {plannerTaskColor} from '../helpers/taskColor'
 import {useLongPress} from '../helpers/useLongPress'
 
@@ -146,7 +146,7 @@ const emit = defineEmits<{
 	openTask: [taskId: number]
 	updateBlock: [payload: {taskId: number, start: Date | null, end: Date | null}]
 	dropTask: [payload: {taskId: number, minutes: number, day: Date}]
-	dropAllDay: [payload: {taskId: number, day: Date}]
+	dropAllDay: [payload: {taskId: number, day: Date, fromDay?: Date}]
 	createTask: [payload: {day: Date, startMinutes: number, endMinutes: number | null}]
 	createAllDay: [payload: {day: Date}]
 	navigate: [delta: number]
@@ -167,7 +167,8 @@ function onAllDayDrop(event: DragEvent, day: Date) {
 	allDayDropDay.value = null
 	const taskId = Number(event.dataTransfer?.getData('text/plain'))
 	if (taskId) {
-		emit('dropAllDay', {taskId, day})
+		const fromDay = event.dataTransfer?.getData(PLANNER_DRAG_FROM_DAY)
+		emit('dropAllDay', {taskId, day, fromDay: fromDay ? dayjs(fromDay).toDate() : undefined})
 	}
 }
 
@@ -185,8 +186,9 @@ function onAllDayDragLeave(event: DragEvent, day: Date) {
 	}
 }
 
-function onChipDragStart(event: DragEvent, task: TaskResponse) {
+function onChipDragStart(event: DragEvent, task: TaskResponse, day: Date) {
 	event.dataTransfer?.setData('text/plain', String(task.id))
+	event.dataTransfer?.setData(PLANNER_DRAG_FROM_DAY, formatDayKey(day))
 	if (event.dataTransfer) {
 		event.dataTransfer.effectAllowed = 'move'
 	}

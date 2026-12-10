@@ -4,6 +4,7 @@ import type {TaskResponse} from '@/client/queries/tasks'
 import {parseDateOrNull} from '@/helpers/parseDateOrNull'
 import {expandOccurrences, allDayCoveredDays, anchoredDays} from './expandOccurrences'
 import {packColumns} from './packColumns'
+import {minutesOfDay} from './plannerDates'
 import type {PlannedOccurrence} from './types'
 
 export interface AllDayItem {
@@ -68,7 +69,7 @@ export function timedBlocksByDay(tasks: TaskResponse[], days: Date[]): Map<strin
 				const day = occStart.startOf('day')
 				sizedByDay.get(dayKey(day))?.push({
 					occurrence,
-					topMinutes: occStart.diff(day, 'minute'),
+					topMinutes: minutesOfDay(occStart),
 					durationMinutes: MIN_BLOCK_MINUTES,
 				})
 				continue
@@ -79,13 +80,15 @@ export function timedBlocksByDay(tasks: TaskResponse[], days: Date[]): Map<strin
 				day = rangeStart
 			}
 			for (; day.isBefore(rangeEnd) && day.isBefore(occEnd); day = day.add(1, 'day')) {
+				// Clock minutes, not elapsed ones: the column always shows 24 hours,
+				// also on the days the clocks change.
 				const dayEnd = day.add(1, 'day')
-				const start = occStart.isBefore(day) ? day : occStart
-				const end = occEnd.isAfter(dayEnd) ? dayEnd : occEnd
+				const topMinutes = occStart.isBefore(day) ? 0 : minutesOfDay(occStart)
+				const endMinutes = occEnd.isBefore(dayEnd) ? minutesOfDay(occEnd) : 24 * 60
 				sizedByDay.get(dayKey(day))?.push({
 					occurrence,
-					topMinutes: start.diff(day, 'minute'),
-					durationMinutes: Math.max(end.diff(start, 'minute'), MIN_BLOCK_MINUTES),
+					topMinutes,
+					durationMinutes: Math.max(endMinutes - topMinutes, MIN_BLOCK_MINUTES),
 				})
 			}
 		}

@@ -282,7 +282,12 @@ export function usePlannerTasks(
 				payload[field] = dateForApi(date)
 			}
 		}
-		await updateMutation.mutateAsync(payload)
+		try {
+			await updateMutation.mutateAsync(payload)
+		} catch {
+			// The shared mutation already rolled back and reported the error.
+			return
+		}
 		success({message: i18n.global.t('planner.saved')})
 	}
 
@@ -300,7 +305,16 @@ export function usePlannerTasks(
 		await patchDates({id: taskId, ...dates})
 	}
 
+	// Tasks with a done toggle on its way. A second toggle before the first one
+	// answers (a held key, a double click) would act on the stale task, and
+	// would move a repeating task on by two occurrences.
+	const toggling = new Set<TaskResponse['id']>()
+
 	async function toggleDone(task: TaskResponse) {
+		if (toggling.has(task.id)) {
+			return
+		}
+		toggling.add(task.id)
 		const done = !task.done
 		// The optimistic update replaces the cached task right away; keep the
 		// state to restore on undo.
@@ -315,6 +329,8 @@ export function usePlannerTasks(
 		} catch {
 			// The shared mutation already rolled back and reported the error.
 			return
+		} finally {
+			toggling.delete(task.id)
 		}
 
 		if (done) {
@@ -322,10 +338,19 @@ export function usePlannerTasks(
 		}
 		success({message: i18n.global.t(done ? 'task.doneSuccess' : 'task.undoneSuccess')}, [{
 			title: i18n.global.t('task.undo'),
-			// Completing a repeating task moves its dates on instead of setting
-			// done, so undo has to put the old dates back as well.
+			// Completing a repeating task moves its dates and reminders on and
+			// unchecks its checklist instead of setting done, so undo has to put
+			// those back as well. Only those: the rest may have changed since.
 			callback: () => updateMutation.mutate(isRepeatingTask(before)
-				? before
+				? {
+					id: task.id,
+					done: before.done,
+					due_date: before.due_date,
+					start_date: before.start_date,
+					end_date: before.end_date,
+					reminders: before.reminders,
+					description: before.description,
+				}
 				: {id: task.id, done: before.done}),
 		}])
 	}

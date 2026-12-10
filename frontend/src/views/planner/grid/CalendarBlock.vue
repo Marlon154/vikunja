@@ -75,6 +75,7 @@ import PlannerDoneCheck from '../PlannerDoneCheck.vue'
 import {ALL_DAY_DROP_TARGET, PLANNER_QUICK_DONE, type PlannedOccurrence} from '../helpers/types'
 import {plannerTaskColor} from '../helpers/taskColor'
 import {usePlannerTimeFormatter} from '../helpers/usePlannerTimeFormatter'
+import {atMinutesOfDay, daysBetween, minutesOfDay} from '../helpers/plannerDates'
 
 const props = defineProps<{
 	occurrence: PlannedOccurrence
@@ -198,7 +199,18 @@ function attachInteraction(onMove: (e: PointerEvent) => void, onUp: (e: PointerE
 	document.addEventListener('pointercancel', onCancel)
 }
 
+// The grid scrolls under a drag (wheel, trackpad) without the pointer moving,
+// so a drag's vertical distance is the pointer's plus what the grid scrolled.
+function gridScrollTop(): number {
+	return blockEl.value?.closest('.grid-body')?.scrollTop ?? 0
+}
+
 function onMovePointerDown(event: PointerEvent) {
+	// Only the primary button drags or opens. A right click that opens the
+	// context menu never sends its pointerup, which left the drag armed.
+	if (event.button !== 0) {
+		return
+	}
 	if (props.occurrence.isGhost) {
 		// Ghosts are read-only, but still let the user open the underlying task.
 		emit('open', props.occurrence.task.id)
@@ -207,6 +219,7 @@ function onMovePointerDown(event: PointerEvent) {
 
 	const startY = event.clientY
 	const startX = event.clientX
+	const startScrollTop = gridScrollTop()
 	const rect = blockEl.value?.getBoundingClientRect()
 	grabOffset.value = {x: rect ? startX - rect.left : 0, y: rect ? startY - rect.top : 0}
 	previewSize.value = {w: rect?.width ?? 0, h: rect?.height ?? 0}
@@ -289,16 +302,16 @@ function onMovePointerDown(event: PointerEvent) {
 			// change (relative to the day this segment is rendered in, which for a
 			// clipped multi-day block is not the start's day) plus snapped minutes.
 			// The real duration is preserved — the rendered height may be clipped.
+			// Clock minutes, so the block lands on the line it was dropped at on
+			// days the clocks change too.
 			const origStart = dayjs(props.occurrence.start)
-			const dayDelta = targetDay
-				? dayjs(targetDay).startOf('day').diff(dayjs(props.day).startOf('day'), 'day')
-				: 0
-			const minutesFromMidnight = origStart.diff(origStart.startOf('day'), 'minute')
+			const dayDelta = targetDay ? daysBetween(props.day, dayjs(targetDay)) : 0
+			const draggedPx = e.clientY - startY + gridScrollTop() - startScrollTop
 			const newMinutes = Math.min(
-				Math.max(minutesFromMidnight + snap(e.clientY - startY), 0),
+				Math.max(minutesOfDay(origStart) + snap(draggedPx), 0),
 				24 * 60 - props.slotMinutes,
 			)
-			const newStart = origStart.startOf('day').add(dayDelta, 'day').add(newMinutes, 'minute')
+			const newStart = atMinutesOfDay(origStart.add(dayDelta, 'day'), newMinutes)
 			emit('update', {
 				taskId,
 				start: newStart.toDate(),
@@ -311,11 +324,15 @@ function onMovePointerDown(event: PointerEvent) {
 }
 
 function onResizePointerDown(event: PointerEvent) {
+	if (event.button !== 0) {
+		return
+	}
 	const startY = event.clientY
+	const startScrollTop = gridScrollTop()
 
 	const onMove = (e: PointerEvent) => {
 		isInteracting.value = true
-		resizeDeltaMinutes.value = snap(e.clientY - startY)
+		resizeDeltaMinutes.value = snap(e.clientY - startY + gridScrollTop() - startScrollTop)
 	}
 
 	const onCancel = () => {
@@ -334,8 +351,7 @@ function onResizePointerDown(event: PointerEvent) {
 		// The user drags the visible bottom edge, so the new end is anchored to
 		// this day's rendered extent (a multi-day block is clipped to the day),
 		// while the real start is kept.
-		const dayStart = dayjs(props.day).startOf('day')
-		const visibleEnd = dayStart.add(props.topMinutes + Math.max(props.durationMinutes + delta, props.slotMinutes), 'minute')
+		const visibleEnd = atMinutesOfDay(props.day, props.topMinutes + Math.max(props.durationMinutes + delta, props.slotMinutes))
 		const minEnd = dayjs(props.occurrence.start).add(props.slotMinutes, 'minute')
 		emit('update', {
 			taskId: props.occurrence.task.id,

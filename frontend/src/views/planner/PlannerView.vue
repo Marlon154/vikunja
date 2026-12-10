@@ -174,6 +174,7 @@ import {useCalendarSettings} from './helpers/useCalendarSettings'
 import {usePlannerTimeFormatter} from './helpers/usePlannerTimeFormatter'
 import {usePlannerTasks, type PlannerRange, type PlannerSidebarSort, PLANNER_SIDEBAR_SORTS, DEFAULT_PLANNER_SIDEBAR_SORT} from './helpers/usePlannerTasks'
 import {PLANNER_QUICK_DONE, PLANNER_VIEW_MODES, type PlannerViewMode} from './helpers/types'
+import {atMinutesOfDay, daysBetween, monthGridDays, moveTaskByDays} from './helpers/plannerDates'
 
 const router = useRouter()
 const {t} = useI18n({useScope: 'global'})
@@ -221,16 +222,11 @@ function startOfWeek(date: Date): dayjs.Dayjs {
 	return day.subtract(diff, 'day')
 }
 
-// The month grid always renders whole weeks, so it runs from the week holding
-// the 1st to the week holding the last day — 4 to 6 rows depending on the month.
 const monthStart = computed(() => dayjs(anchor.value).startOf('month'))
 
 const days = computed<Date[]>(() => {
 	if (viewMode.value === 'month') {
-		const start = startOfWeek(monthStart.value.toDate())
-		const endOfMonth = monthStart.value.endOf('month')
-		const weeks = Math.ceil(endOfMonth.diff(start, 'day') / 7)
-		return Array.from({length: weeks * 7}, (_, i) => start.add(i, 'day').toDate())
+		return monthGridDays(monthStart.value, authStore.settings.week_start ?? 0)
 	}
 	if (viewMode.value === 'day') {
 		return [dayjs(anchor.value).startOf('day').toDate()]
@@ -332,7 +328,7 @@ function hasPastDue(task: TaskResponse | undefined): boolean {
 }
 
 function onDropTask({taskId, minutes, day}: {taskId: number, minutes: number, day: Date}) {
-	const start = dayjs(day).startOf('day').add(minutes, 'minute')
+	const start = atMinutesOfDay(day, minutes)
 	const end = start.add(defaultDurationMinutes.value, 'minute')
 	const partial: Parameters<typeof updateTask>[0] = {id: taskId, start_date: start.toDate(), end_date: end.toDate()}
 	// Rescheduling an overdue task also defers its missed deadline — otherwise
@@ -364,9 +360,24 @@ function onUpdateBlock({taskId, start, end}: {taskId: number, start: Date | null
 	updateTask({id: taskId, start_date: start, end_date: end})
 }
 
-function onDropAllDay({taskId, day}: {taskId: number, day: Date}) {
+function onDropAllDay({taskId, day, fromDay}: {taskId: number, day: Date, fromDay?: Date}) {
 	const midnight = dayjs(day).startOf('day').toDate()
 	const task = findTask(taskId)
+	// A chip dragged from one day to another moves by that many days: a timed
+	// task keeps its time, a task over several days its length.
+	if (task && fromDay) {
+		const days = daysBetween(fromDay, day)
+		const moved = moveTaskByDays(task, days)
+		if (days === 0 || Object.keys(moved).length === 0) {
+			return
+		}
+		const partial: Parameters<typeof updateTask>[0] = {id: taskId, ...moved}
+		if (!moved.due_date && hasPastDue(task)) {
+			partial.due_date = moved.end_date ?? moved.start_date
+		}
+		updateTask(partial)
+		return
+	}
 	// A due-only task dropped on a day keeps its due-only nature: the drag
 	// moves the deadline instead of converting it to an all-day span.
 	if (task && !parseDateOrNull(task.start_date) && !parseDateOrNull(task.end_date) && parseDateOrNull(task.due_date)) {
@@ -388,10 +399,9 @@ const formatTime = usePlannerTimeFormatter()
 const createCtx = ref<{startDate: Date, endDate: Date, label: string} | null>(null)
 
 function onCreateTask({day, startMinutes, endMinutes}: {day: Date, startMinutes: number, endMinutes: number | null}) {
-	const base = dayjs(day).startOf('day')
-	const start = base.add(startMinutes, 'minute')
+	const start = atMinutesOfDay(day, startMinutes)
 	const end = endMinutes !== null
-		? base.add(endMinutes, 'minute')
+		? atMinutesOfDay(day, endMinutes)
 		: start.add(defaultDurationMinutes.value, 'minute')
 	createCtx.value = {
 		startDate: start.toDate(),

@@ -50,7 +50,7 @@
 							:class="{'is-done': item.task.done, 'is-ghost': item.isGhost}"
 							:title="chipTitle(item.task)"
 							:draggable="!item.isGhost"
-							@dragstart="onChipDragStart($event, item.task)"
+							@dragstart="onChipDragStart($event, item.task, day)"
 							@click="emit('openTask', item.task.id)"
 							@keydown.t.exact.prevent="!item.isGhost && quickDone?.toggle(item.task)"
 						>
@@ -87,7 +87,7 @@ import {useWeekDayFromDate} from '@/helpers/time/formatDate'
 import {useProjects} from '@/composables/useProjects'
 import {dayKey, monthItemsByDay, type AllDayItem} from '../helpers/dayLayout'
 import {plannerTaskColor} from '../helpers/taskColor'
-import {PLANNER_QUICK_DONE} from '../helpers/types'
+import {PLANNER_DRAG_FROM_DAY, PLANNER_QUICK_DONE} from '../helpers/types'
 import PlannerDoneCheck from '../PlannerDoneCheck.vue'
 
 const props = defineProps<{
@@ -99,7 +99,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{
 	openTask: [taskId: number]
-	dropAllDay: [payload: {taskId: number, day: Date}]
+	dropAllDay: [payload: {taskId: number, day: Date, fromDay?: Date}]
 	createAllDay: [payload: {day: Date}]
 }>()
 
@@ -202,12 +202,14 @@ function onDrop(event: DragEvent, day: Date) {
 	dropDay.value = null
 	const taskId = Number(event.dataTransfer?.getData('text/plain'))
 	if (taskId) {
-		emit('dropAllDay', {taskId, day})
+		const fromDay = event.dataTransfer?.getData(PLANNER_DRAG_FROM_DAY)
+		emit('dropAllDay', {taskId, day, fromDay: fromDay ? dayjs(fromDay).toDate() : undefined})
 	}
 }
 
-function onChipDragStart(event: DragEvent, task: TaskResponse) {
+function onChipDragStart(event: DragEvent, task: TaskResponse, day: Date) {
 	event.dataTransfer?.setData('text/plain', String(task.id))
+	event.dataTransfer?.setData(PLANNER_DRAG_FROM_DAY, dayKey(day))
 	if (event.dataTransfer) {
 		event.dataTransfer.effectAllowed = 'move'
 	}

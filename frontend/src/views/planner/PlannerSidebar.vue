@@ -2,7 +2,7 @@
 	<aside
 		class="planner-sidebar"
 		:class="{'is-drop-target': isDropTarget}"
-		@dragover.prevent="isDropTarget = true"
+		@dragover="onDragOver"
 		@dragleave="onDragLeave"
 		@drop="onDrop"
 	>
@@ -137,7 +137,7 @@ import PriorityLabel from '@/components/tasks/partials/PriorityLabel.vue'
 import {useProjects} from '@/composables/useProjects'
 import {plannerTaskColor} from './helpers/taskColor'
 import {overdueAnchor} from './helpers/overdue'
-import {PLANNER_QUICK_DONE} from './helpers/types'
+import {PLANNER_DRAG_FROM_SIDEBAR, PLANNER_QUICK_DONE} from './helpers/types'
 import PlannerDoneCheck from './PlannerDoneCheck.vue'
 
 defineProps<{
@@ -188,8 +188,25 @@ function onDragLeave(event: DragEvent) {
 	isDropTarget.value = false
 }
 
+// The sidebar's own rows are no drop for it: an overdue row released a few
+// pixels from where it was picked up would otherwise lose all its dates.
+function isOwnDrag(event: DragEvent): boolean {
+	return event.dataTransfer?.types.includes(PLANNER_DRAG_FROM_SIDEBAR) ?? false
+}
+
+function onDragOver(event: DragEvent) {
+	if (isOwnDrag(event)) {
+		return
+	}
+	event.preventDefault()
+	isDropTarget.value = true
+}
+
 function onDrop(event: DragEvent) {
 	isDropTarget.value = false
+	if (isOwnDrag(event)) {
+		return
+	}
 	const taskId = Number(event.dataTransfer?.getData('text/plain'))
 	if (taskId) {
 		emit('unschedule', taskId)
@@ -213,6 +230,7 @@ function overdueDateLabel(task: TaskResponse): string {
 
 function onDragStart(event: DragEvent, task: TaskResponse) {
 	event.dataTransfer?.setData('text/plain', String(task.id))
+	event.dataTransfer?.setData(PLANNER_DRAG_FROM_SIDEBAR, '1')
 	if (event.dataTransfer) {
 		event.dataTransfer.effectAllowed = 'move'
 	}

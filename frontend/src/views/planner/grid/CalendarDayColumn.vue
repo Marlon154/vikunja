@@ -60,6 +60,7 @@ import dayjs from 'dayjs'
 import CalendarBlock from './CalendarBlock.vue'
 import type {TimedBlock} from '../helpers/dayLayout'
 import {useLongPress} from '../helpers/useLongPress'
+import {minutesOfDay} from '../helpers/plannerDates'
 
 const props = defineProps<{
 	day: Date
@@ -85,7 +86,7 @@ const selEnd = ref<number | null>(null)
 
 const dayKey = computed(() => dayjs(props.day).format('YYYY-MM-DD'))
 const isToday = computed(() => dayjs(props.day).isSame(now.value, 'day'))
-const nowMinutes = computed(() => dayjs(now.value).diff(dayjs(now.value).startOf('day'), 'minute'))
+const nowMinutes = computed(() => minutesOfDay(now.value))
 
 // Listeners for an in-flight paint gesture, torn down on unmount so a mid-drag
 // re-render can't leak them onto document.

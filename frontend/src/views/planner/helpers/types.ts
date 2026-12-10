@@ -35,3 +35,10 @@ export interface PlannerQuickDone {
 }
 
 export const PLANNER_QUICK_DONE: InjectionKey<PlannerQuickDone> = Symbol('plannerQuickDone')
+
+// Extra drag data next to the task id in text/plain. Browsers lowercase the type.
+// The day (YYYY-MM-DD) of the cell a chip was picked up from, so a drop on
+// another day can move the task by the difference instead of resetting its time.
+export const PLANNER_DRAG_FROM_DAY = 'application/x-vikunja-planner-day'
+// Marks a drag that started on a sidebar row.
+export const PLANNER_DRAG_FROM_SIDEBAR = 'application/x-vikunja-planner-sidebar'

@@ -158,6 +158,38 @@ describe('usePlannerTasks quick done', () => {
 		expect(server.get(9)!.start_date).toBe('2026-12-07T08:00:00Z')
 	})
 
+	it('leaves what the repeat did not touch alone when a repeating task is undone', async () => {
+		const api = mountPlanner()
+		await flushPromises()
+
+		await api.toggleDone(api.gridTasks.value.get(9)!)
+		await flushPromises()
+		message.success.mock.lastCall![1][0].callback()
+		await flushPromises()
+
+		const paths = lastPatch().map(op => op.path)
+		expect(paths).not.toContain('/title')
+		expect(paths).not.toContain('/project_id')
+		expect(paths).not.toContain('/bucket_id')
+		expect(paths).not.toContain('/repeat_after')
+	})
+
+	it('ignores a second toggle while the first one is on its way', async () => {
+		const api = mountPlanner()
+		await flushPromises()
+
+		const task = api.gridTasks.value.get(9)!
+		await Promise.all([api.toggleDone(task), api.toggleDone(task)])
+		await flushPromises()
+
+		expect(sdk.patchTasksRead).toHaveBeenCalledOnce()
+		expect(server.get(9)!.start_date).toBe('2026-12-08T08:00:00Z')
+
+		// Once it has answered, the task can be toggled again.
+		await api.toggleDone(api.gridTasks.value.get(9)!)
+		expect(sdk.patchTasksRead).toHaveBeenCalledTimes(2)
+	})
+
 	it('re-opens a done task without the pop sound', async () => {
 		server.set(7, {...scheduled, done: true})
 		const api = mountPlanner()
