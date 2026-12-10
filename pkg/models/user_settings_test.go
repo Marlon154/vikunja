@@ -104,3 +104,32 @@ func TestUserGeneralSettings_WorkDays(t *testing.T) {
 	db.AssertExists(t, "users", map[string]any{"id": 1, "work_days": 0b0011111}, false)
 	assert.Equal(t, 0b0011111, NewUserGeneralSettings(u).WorkDays)
 }
+
+func TestUserGeneralSettings_KeepSubtasksOnRepeat(t *testing.T) {
+	db.LoadAndAssertFixtures(t)
+
+	update := func(t *testing.T, keep *bool) *user.User {
+		t.Helper()
+		s := db.NewSession()
+		defer s.Close()
+		u, err := user.GetUserWithEmail(s, &user.User{ID: 1})
+		require.NoError(t, err)
+		settings := NewUserGeneralSettings(u)
+		settings.KeepSubtasksOnRepeat = keep
+		require.NoError(t, UpdateUserGeneralSettings(s, u, settings))
+		require.NoError(t, s.Commit())
+		return u
+	}
+
+	yes, no := true, false
+	update(t, &yes)
+	db.AssertExists(t, "users", map[string]any{"id": 1, "keep_subtasks_on_repeat": true}, false)
+
+	// Clients that don't know the field leave it out.
+	u := update(t, nil)
+	db.AssertExists(t, "users", map[string]any{"id": 1, "keep_subtasks_on_repeat": true}, false)
+	assert.True(t, *NewUserGeneralSettings(u).KeepSubtasksOnRepeat)
+
+	update(t, &no)
+	db.AssertExists(t, "users", map[string]any{"id": 1, "keep_subtasks_on_repeat": false}, false)
+}

@@ -182,6 +182,10 @@ type repeatRule struct {
 	anchorDay      int
 	fromCompletion bool
 	loc            *time.Location
+	// refClockShifted says the reference date is where a clock change left it; see Task.RepeatClockShifted.
+	refClockShifted bool
+	// clock is the time of day occurrences land on. Set by next.
+	clock wallClock
 }
 
 // repeatRuleFor resolves a task's repeat settings. Tasks that only carry the
@@ -231,9 +235,12 @@ func (r repeatRule) next(ref, now time.Time) time.Time {
 		return addRepeatIntervalToTime(now, ref, step)
 	}
 
+	// The time of day the series keeps, which is not ref's own on a day a clock change moved it.
+	r.clock = intendedClock(ref.In(r.loc), r.refClockShifted)
+
 	base := ref
 	if r.fromCompletion {
-		ref = atTimeOf(now.In(r.loc), ref.In(r.loc))
+		ref = r.clock.on(now.In(r.loc))
 		base = ref
 		r.anchorDay = 0
 	} else if now.After(base) {
@@ -263,7 +270,7 @@ func (r repeatRule) nextByDays(ref, base time.Time) time.Time {
 	refL := ref.In(r.loc)
 	k := max((civilDay(base.In(r.loc))-civilDay(refL))/step, 1)
 	for {
-		c := addCivilDays(refL, k*step)
+		c := r.clock.on(addCivilDays(atNoon(refL), k*step))
 		if c.After(base) {
 			return c
 		}
@@ -286,7 +293,7 @@ func (r repeatRule) nextByMonths(ref, base time.Time) time.Time {
 	}
 	k := max((monthIndex(base.In(r.loc))-monthIndex(refL))/step, 1)
 	for {
-		c := addMonthsClamped(refL, k*step, anchor)
+		c := r.clock.on(addMonthsClamped(atNoon(refL), k*step, anchor))
 		if c.After(base) {
 			return c
 		}
@@ -300,11 +307,11 @@ func (r repeatRule) nextByMonths(ref, base time.Time) time.Time {
 func (r repeatRule) nextWeekday(ref, base time.Time) time.Time {
 	refL := ref.In(r.loc)
 	refWeek := weekIndex(refL)
-	first := atTimeOf(base.In(r.loc), refL)
+	first := atNoon(base.In(r.loc))
 	// The next matching week starts at most interval weeks after base's week.
 	limit := 7 * (r.interval + 1)
 	for i := int64(0); i < limit; i++ {
-		c := addCivilDays(first, i)
+		c := r.clock.on(addCivilDays(first, i))
 		if !c.After(base) || r.weekdays&(1<<int(c.Weekday())) == 0 {
 			continue
 		}
@@ -313,21 +320,102 @@ func (r repeatRule) nextWeekday(ref, base time.Time) time.Time {
 		}
 	}
 	// Unreachable while weekdays is non-zero.
-	return addCivilDays(first, 7*r.interval)
+	return r.clock.on(addCivilDays(first, 7*r.interval))
 }
 
 // shift moves another of the task's dates by as much as the reference date moved
 // from ref to newRef. Calendar units move it by whole days and keep its own time
 // of day; fixed units move it by the same duration.
 func (r repeatRule) shift(t, ref, newRef time.Time) time.Time {
+	moved, _ := r.shiftClocked(t, false, ref, newRef)
+	return moved
+}
+
+// shiftClocked is shift for a date that may sit where a clock change left it
+// (clockShifted, see Task.RepeatClockShifted): it goes back to its own time of
+// day. The second result says whether a clock change moved the new date.
+func (r repeatRule) shiftClocked(t time.Time, clockShifted bool, ref, newRef time.Time) (time.Time, bool) {
 	if t.IsZero() {
-		return t
+		return t, false
 	}
 	if _, fixed := r.unit.fixedDuration(); fixed {
-		return shiftTime(t, ref, newRef)
+		return shiftTime(t, ref, newRef), false
 	}
+	tL := t.In(r.loc)
+	clock := intendedClock(tL, clockShifted)
 	days := civilDay(newRef.In(r.loc)) - civilDay(ref.In(r.loc))
-	return addCivilDays(t.In(r.loc), days)
+	moved := clock.on(addCivilDays(atNoon(tL), days))
+	return moved, clockOf(moved) != clock
+}
+
+// Bits of Task.RepeatClockShifted.
+const (
+	clockShiftedDueDate = 1 << iota
+	clockShiftedStartDate
+	clockShiftedEndDate
+)
+
+// wallClock is a time of day as a clock shows it.
+type wallClock struct {
+	hour, minute, second, nanosecond int
+}
+
+func clockOf(t time.Time) wallClock {
+	return wallClock{t.Hour(), t.Minute(), t.Second(), t.Nanosecond()}
+}
+
+// on returns day's calendar date at this time of day, in day's location. A time
+// the clocks skip that day comes out after the gap, by as much as they skip.
+func (c wallClock) on(day time.Time) time.Time {
+	return time.Date(day.Year(), day.Month(), day.Day(), c.hour, c.minute, c.second, c.nanosecond, day.Location())
+}
+
+func (c wallClock) seconds() int {
+	return c.hour*3600 + c.minute*60 + c.second
+}
+
+// intendedClock is the time of day the series through t keeps. That is t's own,
+// unless a clock change moved t (clockShifted) and the time it was moved from
+// still leads to t: then it is that time. A date edited since no longer matches
+// and counts as it stands.
+func intendedClock(t time.Time, clockShifted bool) wallClock {
+	clock := clockOf(t)
+	if !clockShifted {
+		return clock
+	}
+	// Clocks never skip more than a few hours, so half a day earlier is before the change.
+	_, after := t.Zone()
+	_, before := t.Add(-12 * time.Hour).Zone()
+	seconds := clock.seconds() - (after - before)
+	if after <= before || seconds < 0 {
+		return clock
+	}
+	intended := wallClock{seconds / 3600, seconds / 60 % 60, seconds % 60, clock.nanosecond}
+	if !intended.on(t).Equal(t) {
+		return clock
+	}
+	return intended
+}
+
+// atNoon is t's calendar date at noon, a time no clock change skips, to count days from.
+func atNoon(t time.Time) time.Time {
+	return time.Date(t.Year(), t.Month(), t.Day(), 12, 0, 0, 0, t.Location())
+}
+
+// keptClockShifts is the RepeatClockShifted of a task being saved: the stored
+// marks of the dates the save leaves where they are.
+func keptClockShifts(t, stored *Task) int {
+	kept := stored.RepeatClockShifted
+	if !t.DueDate.Equal(stored.DueDate) {
+		kept &^= clockShiftedDueDate
+	}
+	if !t.StartDate.Equal(stored.StartDate) {
+		kept &^= clockShiftedStartDate
+	}
+	if !t.EndDate.Equal(stored.EndDate) {
+		kept &^= clockShiftedEndDate
+	}
+	return kept
 }
 
 // anchorDayFits reports whether anchor can be the day of month the series
@@ -381,11 +469,6 @@ func addMonthsClamped(t time.Time, months int64, day int) time.Time {
 
 func daysInMonth(year int, month time.Month) int {
 	return time.Date(year, month+1, 0, 0, 0, 0, 0, time.UTC).Day()
-}
-
-// atTimeOf returns day's calendar date at clock's time of day, in day's location.
-func atTimeOf(day, clock time.Time) time.Time {
-	return time.Date(day.Year(), day.Month(), day.Day(), clock.Hour(), clock.Minute(), clock.Second(), clock.Nanosecond(), day.Location())
 }
 
 // repeatFromLegacy translates the legacy repeat_after / repeat_mode pair.
@@ -603,22 +686,27 @@ func scheduleNextOccurrence(oldTask, newTask *Task, rule repeatRule, now time.Ti
 		}
 	}
 
-	newRef := rule.next(ref, now)
-
-	if !oldTask.DueDate.IsZero() {
-		newTask.DueDate = rule.shift(oldTask.DueDate, ref, newRef)
-	}
-	if !oldTask.StartDate.IsZero() {
-		newTask.StartDate = rule.shift(oldTask.StartDate, ref, newRef)
-	}
-	if !oldTask.EndDate.IsZero() {
-		newTask.EndDate = rule.shift(oldTask.EndDate, ref, newRef)
-	}
+	rule.refClockShifted = oldTask.RepeatClockShifted&referenceClockBit(oldTask) != 0
+	shift := repeatShift{rule: rule, ref: ref, newRef: rule.next(ref, now)}
+	newTask.DueDate, newTask.StartDate, newTask.EndDate, newTask.RepeatClockShifted = shift.applyToDates(oldTask)
 	newTask.Reminders = oldTask.Reminders
 	for _, r := range newTask.Reminders {
-		r.Reminder = rule.shift(r.Reminder, ref, newRef)
+		r.Reminder = shift.apply(r.Reminder)
 	}
-	return repeatShift{rule: rule, ref: ref, newRef: newRef}
+	return shift
+}
+
+// referenceClockBit is the RepeatClockShifted bit of the date repeatReferenceDate picks, 0 for a reminder.
+func referenceClockBit(t *Task) int {
+	switch {
+	case !t.DueDate.IsZero():
+		return clockShiftedDueDate
+	case !t.StartDate.IsZero():
+		return clockShiftedStartDate
+	case !t.EndDate.IsZero():
+		return clockShiftedEndDate
+	}
+	return 0
 }
 
 // repeatShift is how far a repeating task moved to its next occurrence. It is
@@ -634,6 +722,26 @@ func (sh repeatShift) apply(at time.Time) time.Time {
 		return at
 	}
 	return sh.rule.shift(at, sh.ref, sh.newRef)
+}
+
+// applyToDates moves t's dates by as much as the task moved. Dates a clock
+// change moved earlier go back to their own time of day, and the last result
+// marks the ones a clock change moved now, as Task.RepeatClockShifted.
+func (sh repeatShift) applyToDates(t *Task) (due, start, end time.Time, clockShifted int) {
+	if sh.ref.IsZero() {
+		return t.DueDate, t.StartDate, t.EndDate, t.RepeatClockShifted
+	}
+	move := func(at time.Time, bit int) time.Time {
+		moved, shifted := sh.rule.shiftClocked(at, t.RepeatClockShifted&bit != 0, sh.ref, sh.newRef)
+		if shifted {
+			clockShifted |= bit
+		}
+		return moved
+	}
+	due = move(t.DueDate, clockShiftedDueDate)
+	start = move(t.StartDate, clockShiftedStartDate)
+	end = move(t.EndDate, clockShiftedEndDate)
+	return due, start, end, clockShifted
 }
 
 // reopensSubtasks reports whether t's subtasks reopen when it repeats.
@@ -722,13 +830,12 @@ func reopenTasks(s *xorm.Session, a web.Auth, ids []int64, shift repeatShift) er
 	for _, id := range ids {
 		ot := existing[id]
 		nt := &Task{
-			ID:        id,
-			ProjectID: ot.ProjectID,
-			DueDate:   shift.apply(ot.DueDate),
-			StartDate: shift.apply(ot.StartDate),
-			EndDate:   shift.apply(ot.EndDate),
-			Reminders: make([]*TaskReminder, 0, len(reminders[id])),
+			ID:               id,
+			ProjectID:        ot.ProjectID,
+			reopenedByRepeat: true,
+			Reminders:        make([]*TaskReminder, 0, len(reminders[id])),
 		}
+		nt.DueDate, nt.StartDate, nt.EndDate, nt.RepeatClockShifted = shift.applyToDates(&ot)
 		changed := ot.Done ||
 			!nt.DueDate.Equal(ot.DueDate) ||
 			!nt.StartDate.Equal(ot.StartDate) ||

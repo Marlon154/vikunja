@@ -140,6 +140,17 @@ type Task struct {
 	RepeatSubtasks RepeatSubtasks `xorm:"varchar(8) not null default ''" json:"repeat_subtasks" enum:",reopen,keep" doc:"What happens to the task's subtasks, and theirs, when it repeats: reopen marks them undone and moves their dates along with the task's, keep leaves them as they are. Empty follows the creator's keep_subtasks_on_repeat setting; a full update that sends it empty keeps the stored value. Subtasks that repeat on their own, or that the user can't edit, are left alone."`
 	// RepeatSubtasksDefault is what an empty RepeatSubtasks does, from the creator's settings.
 	RepeatSubtasksDefault RepeatSubtasks `xorm:"-" json:"repeat_subtasks_default,omitempty" readOnly:"true" enum:"reopen,keep" doc:"What happens to the subtasks when repeat_subtasks is empty: the creator's setting. Set by the server."`
+	// RepeatClockShifted marks the dates a clock change moved when the task last repeated.
+	// Their time of day does not exist on that day (02:30 in the night the clocks go forward),
+	// so they sit after the gap, and return to their own time with the next occurrence.
+	// A bitmask of the clockShifted* constants, kept by the server alone.
+	RepeatClockShifted int `xorm:"int not null default 0" json:"-"`
+
+	// reopenedByRepeat marks the update that reopens a subtask of a repeating task. Nobody
+	// dragged it into its bucket, so a full bucket must not keep the parent from repeating,
+	// and its RepeatClockShifted was worked out together with its new dates.
+	reopenedByRepeat bool
+
 	// RepeatWorkDays is the work week a weekday repeat without days of its own follows.
 	RepeatWorkDays int `xorm:"-" json:"repeat_work_days,omitempty" readOnly:"true" doc:"The work week a weekday repeat with repeat_weekdays 0 lands on: the creator's, as a weekday bitmask (bit 0 is Sunday). Set by the server."`
 	// RepeatTimeZone is the time zone the repeat counts days in.
@@ -1642,6 +1653,9 @@ func (t *Task) updateSingleTaskInViews(s *xorm.Session, a web.Auth, fields []str
 	if err != nil {
 		return err
 	}
+	if !t.reopenedByRepeat {
+		t.RepeatClockShifted = keptClockShifts(t, &ot)
+	}
 	if len(fields) > 0 {
 		// Both descriptions of the repeat are written whenever either one is.
 		for _, f := range taskRepeatColumns {
@@ -1794,6 +1808,9 @@ func (t *Task) updateSingleTaskInViews(s *xorm.Session, a web.Auth, fields []str
 	if len(fields) == 0 || t.RepeatAnchorDay != ot.RepeatAnchorDay {
 		colsToUpdate = append(colsToUpdate, "repeat_anchor_day")
 	}
+	if t.RepeatClockShifted != ot.RepeatClockShifted {
+		colsToUpdate = append(colsToUpdate, "repeat_clock_shifted")
+	}
 
 	// Update the reminders
 	if err := ot.updateReminders(s, t); err != nil {
@@ -1913,6 +1930,7 @@ func (t *Task) updateSingleTaskInViews(s *xorm.Session, a web.Auth, fields []str
 	ot.RepeatWeekdays = t.RepeatWeekdays
 	ot.RepeatFromCompletion = t.RepeatFromCompletion
 	ot.RepeatAnchorDay = t.RepeatAnchorDay
+	ot.RepeatClockShifted = t.RepeatClockShifted
 	ot.RepeatSubtasks = t.RepeatSubtasks
 	// Is Favorite
 	if !t.IsFavorite {
@@ -2028,6 +2046,7 @@ func (t *Task) moveTaskToDoneBuckets(s *xorm.Session, a web.Auth, views []*Proje
 			TaskID:        t.ID,
 			ProjectViewID: view.ID,
 			ProjectID:     t.ProjectID,
+			ignoreLimit:   t.reopenedByRepeat,
 		}
 		err = updateTaskBucket(s, a, tb)
 		if err != nil {

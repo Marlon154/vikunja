@@ -191,7 +191,7 @@ export type AdminUserSettingsBody = {
      */
     frontend_settings?: unknown;
     /**
-     * If true, the subtasks of repeating tasks the user creates stay done when the task repeats, instead of reopening with it. A task's own repeat_subtasks overrides this.
+     * If true, the subtasks of repeating tasks the user creates stay done when the task repeats, instead of reopening with it. A task's own repeat_subtasks overrides this. Leaving it out keeps the current choice, so clients that don't know this field leave it alone.
      */
     keep_subtasks_on_repeat?: boolean;
     /**
@@ -3925,7 +3925,7 @@ export type UserGeneralSettings = {
      */
     frontend_settings?: unknown;
     /**
-     * If true, the subtasks of repeating tasks the user creates stay done when the task repeats, instead of reopening with it. A task's own repeat_subtasks overrides this.
+     * If true, the subtasks of repeating tasks the user creates stay done when the task repeats, instead of reopening with it. A task's own repeat_subtasks overrides this. Leaving it out keeps the current choice, so clients that don't know this field leave it alone.
      */
     keep_subtasks_on_repeat?: boolean;
     /**
@@ -4376,7 +4376,7 @@ export type AdminUserSettingsBodyWritable = {
      */
     frontend_settings?: unknown;
     /**
-     * If true, the subtasks of repeating tasks the user creates stay done when the task repeats, instead of reopening with it. A task's own repeat_subtasks overrides this.
+     * If true, the subtasks of repeating tasks the user creates stay done when the task repeats, instead of reopening with it. A task's own repeat_subtasks overrides this. Leaving it out keeps the current choice, so clients that don't know this field leave it alone.
      */
     keep_subtasks_on_repeat?: boolean;
     /**
@@ -5943,7 +5943,7 @@ export type UserGeneralSettingsWritable = {
      */
     frontend_settings?: unknown;
     /**
-     * If true, the subtasks of repeating tasks the user creates stay done when the task repeats, instead of reopening with it. A task's own repeat_subtasks overrides this.
+     * If true, the subtasks of repeating tasks the user creates stay done when the task repeats, instead of reopening with it. A task's own repeat_subtasks overrides this. Leaving it out keeps the current choice, so clients that don't know this field leave it alone.
      */
     keep_subtasks_on_repeat?: boolean;
     /**

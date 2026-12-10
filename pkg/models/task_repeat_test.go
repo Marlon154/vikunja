@@ -253,3 +253,82 @@ func TestTask_ClearInvalidRepeat(t *testing.T) {
 		})
 	}
 }
+
+func TestScheduleNextOccurrence_ClockChange(t *testing.T) {
+	berlin, err := time.LoadLocation("Europe/Berlin")
+	require.NoError(t, err)
+	at := func(day, hour, minute int) time.Time {
+		return time.Date(2026, time.March, day, hour, minute, 0, 0, berlin)
+	}
+	rule := repeatRule{unit: RepeatUnitDay, interval: 1, loc: berlin}
+	assertTime := func(t *testing.T, want, got time.Time) {
+		t.Helper()
+		assert.True(t, want.Equal(got), "want %s, got %s", want, got.In(berlin))
+	}
+
+	// The clocks go from 02:00 to 03:00 on March 29. A block from 02:00 to 03:30, due 02:30.
+	saturday := &Task{StartDate: at(28, 2, 0), DueDate: at(28, 2, 30), EndDate: at(28, 3, 30)}
+
+	t.Run("dates in the skipped hour sit after it for a day and then return", func(t *testing.T) {
+		sunday := &Task{}
+		scheduleNextOccurrence(saturday, sunday, rule, at(28, 10, 0))
+		assertTime(t, at(29, 3, 0), sunday.StartDate)
+		assertTime(t, at(29, 3, 30), sunday.DueDate)
+		assertTime(t, at(29, 3, 30), sunday.EndDate)
+		// The end date is at its own time; only the other two were moved.
+		assert.Equal(t, clockShiftedDueDate|clockShiftedStartDate, sunday.RepeatClockShifted)
+
+		monday := &Task{}
+		scheduleNextOccurrence(sunday, monday, rule, at(29, 10, 0))
+		assertTime(t, at(30, 2, 0), monday.StartDate)
+		assertTime(t, at(30, 2, 30), monday.DueDate)
+		assertTime(t, at(30, 3, 30), monday.EndDate)
+		assert.Equal(t, 0, monday.RepeatClockShifted)
+	})
+
+	t.Run("a missed occurrence returns to its time too", func(t *testing.T) {
+		sunday := &Task{}
+		scheduleNextOccurrence(saturday, sunday, rule, at(28, 10, 0))
+		wednesday := &Task{}
+		scheduleNextOccurrence(sunday, wednesday, rule, at(31, 10, 0))
+		assertTime(t, time.Date(2026, time.April, 1, 2, 30, 0, 0, berlin), wednesday.DueDate)
+	})
+
+	t.Run("a date edited since keeps the time it was given", func(t *testing.T) {
+		sunday := &Task{}
+		scheduleNextOccurrence(saturday, sunday, rule, at(28, 10, 0))
+		edited := *sunday
+		edited.DueDate = at(29, 3, 45)
+		edited.RepeatClockShifted = keptClockShifts(&edited, sunday)
+		assert.Equal(t, clockShiftedStartDate, edited.RepeatClockShifted)
+
+		monday := &Task{}
+		scheduleNextOccurrence(&edited, monday, rule, at(29, 10, 0))
+		assertTime(t, at(30, 3, 45), monday.DueDate)
+		assertTime(t, at(30, 2, 0), monday.StartDate)
+	})
+
+	t.Run("a time that exists is never taken for a moved one", func(t *testing.T) {
+		// 03:30 on the day of the change, without the mark: it stays 03:30.
+		sunday := &Task{DueDate: at(29, 3, 30)}
+		monday := &Task{}
+		scheduleNextOccurrence(sunday, monday, rule, at(29, 10, 0))
+		assertTime(t, at(30, 3, 30), monday.DueDate)
+		// A stale mark on a day without a clock change changes nothing either.
+		stale := &Task{DueDate: at(30, 3, 30), RepeatClockShifted: clockShiftedDueDate}
+		tuesday := &Task{}
+		scheduleNextOccurrence(stale, tuesday, rule, at(30, 10, 0))
+		assertTime(t, at(31, 3, 30), tuesday.DueDate)
+	})
+
+	t.Run("weekly, monthly and weekday repeats return as well", func(t *testing.T) {
+		for _, unit := range []RepeatUnit{RepeatUnitWeek, RepeatUnitMonth, RepeatUnitWeekday} {
+			rule := repeatRule{unit: unit, interval: 1, loc: berlin, weekdays: WeekdayMaskAll}
+			moved := &Task{DueDate: at(29, 3, 30), RepeatClockShifted: clockShiftedDueDate}
+			next := &Task{}
+			scheduleNextOccurrence(moved, next, rule, at(29, 10, 0))
+			got := next.DueDate.In(berlin)
+			assert.Equal(t, "02:30", got.Format("15:04"), "unit %s: %s", unit, got)
+		}
+	})
+}

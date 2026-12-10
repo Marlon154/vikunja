@@ -40,7 +40,9 @@ type TaskBucket struct {
 	// unique index.
 	ProjectViewID int64 `xorm:"bigint not null index unique(task_view)" json:"project_view_id" param:"view" doc:"The view the bucket belongs to. On /api/v2 this is taken from the URL; a value in the body is ignored."`
 	ProjectID     int64 `xorm:"-" json:"-" param:"project"`
-	Task          *Task `xorm:"-" json:"task" readOnly:"true" doc:"The task as it stands after the move, reflecting any done-state change."`
+	// ignoreLimit skips the bucket limit; see Task.reopenedByRepeat.
+	ignoreLimit bool
+	Task        *Task `xorm:"-" json:"task" readOnly:"true" doc:"The task as it stands after the move, reflecting any done-state change."`
 
 	web.Permissions `xorm:"-" json:"-"`
 	web.CRUDable    `xorm:"-" json:"-"`
@@ -175,7 +177,7 @@ func updateTaskBucket(s *xorm.Session, a web.Auth, b *TaskBucket) (err error) {
 
 	// Check the bucket limit
 	// Only check the bucket limit if the task is being moved between buckets, allow reordering the task within a bucket
-	if b.BucketID != 0 && b.BucketID != oldTaskBucket.BucketID {
+	if !b.ignoreLimit && b.BucketID != 0 && b.BucketID != oldTaskBucket.BucketID {
 		taskCount, err := checkBucketLimit(s, a, task, bucket, view, 0)
 		if err != nil {
 			return err
@@ -236,6 +238,7 @@ func updateTaskBucket(s *xorm.Session, a web.Auth, b *TaskBucket) (err error) {
 				"done_at",
 				"description",
 				"repeat_anchor_day",
+				"repeat_clock_shifted",
 			).
 			Update(task)
 		if err != nil {

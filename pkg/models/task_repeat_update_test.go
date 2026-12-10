@@ -361,6 +361,45 @@ func TestTask_RepeatCalendarFields(t *testing.T) {
 		}, false)
 	})
 
+	t.Run("a time the clocks skip sits after the gap for one occurrence and then returns", func(t *testing.T) {
+		db.LoadAndAssertFixtures(t)
+		s := db.NewSession()
+		defer s.Close()
+		setRepeatSettings(t, s, 0)
+
+		// In Berlin the clocks go from 02:00 to 03:00 on 2099-03-29.
+		task := &Task{
+			Title:      "night shift handover",
+			ProjectID:  1,
+			DueDate:    time.Date(2099, 3, 28, 2, 30, 0, 0, berlin),
+			RepeatUnit: RepeatUnitDay,
+		}
+		require.NoError(t, task.Create(s, u))
+		markDone := func() *Task {
+			done := &Task{ID: task.ID, Title: task.Title, ProjectID: 1, DueDate: task.DueDate, Done: true, RepeatUnit: RepeatUnitDay}
+			require.NoError(t, done.Update(s, u))
+			stored := &Task{}
+			_, err := s.ID(task.ID).Get(stored)
+			require.NoError(t, err)
+			task.DueDate = stored.DueDate
+			return stored
+		}
+
+		moved := markDone()
+		assert.True(t, time.Date(2099, 3, 29, 3, 30, 0, 0, berlin).Equal(moved.DueDate), "got %s", moved.DueDate)
+		assert.Equal(t, clockShiftedDueDate, moved.RepeatClockShifted)
+
+		// Saving something else leaves the mark alone.
+		rename := &Task{ID: task.ID, Title: "handover", ProjectID: 1, DueDate: moved.DueDate, RepeatUnit: RepeatUnitDay}
+		require.NoError(t, rename.Update(s, u))
+		task.Title = "handover"
+
+		back := markDone()
+		assert.True(t, time.Date(2099, 3, 30, 2, 30, 0, 0, berlin).Equal(back.DueDate), "got %s", back.DueDate.In(berlin))
+		assert.Equal(t, 0, back.RepeatClockShifted)
+		require.NoError(t, s.Commit())
+	})
+
 	t.Run("tasks from before anchors get one when they first repeat", func(t *testing.T) {
 		db.LoadAndAssertFixtures(t)
 		s := db.NewSession()
@@ -577,6 +616,27 @@ func TestTask_RepeatReopensSubtasks(t *testing.T) {
 		assertSubtask(t, parent.ID, false, due.AddDate(0, 0, 7))
 		assertSubtask(t, child.ID, true, childDue)
 		assertSubtask(t, grandchild.ID, true, time.Time{})
+	})
+
+	t.Run("a full default bucket does not stop the repeat", func(t *testing.T) {
+		db.LoadAndAssertFixtures(t)
+		s := db.NewSession()
+		defer s.Close()
+
+		parent, child, _ := create(t, s, RepeatSubtasksDefault)
+		// The done child sits in the done bucket; reopening it moves it to the default one, which is full.
+		_, err := s.ID(1).Cols("limit").Update(&Bucket{Limit: 1})
+		require.NoError(t, err)
+
+		markDone(t, s, parent)
+
+		assertSubtask(t, parent.ID, false, due.AddDate(0, 0, 7))
+		assertSubtask(t, child.ID, false, childDue.AddDate(0, 0, 7))
+		db.AssertExists(t, "task_buckets", map[string]interface{}{
+			"task_id":         child.ID,
+			"project_view_id": 4,
+			"bucket_id":       1,
+		}, false)
 	})
 
 	t.Run("moving the task to another project while marking it done moves the subtasks once", func(t *testing.T) {

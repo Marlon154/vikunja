@@ -43,7 +43,7 @@ type UserGeneralSettings struct {
 	DefaultProjectID             int64  `json:"default_project_id" doc:"Project a task is filed under when created without an explicit project."`
 	WeekStart                    int    `json:"week_start" valid:"range(0|6)" minimum:"0" maximum:"6" doc:"The day the week starts on: 0=sunday, 1=monday, … 6=saturday."`
 	WorkDays                     int    `json:"work_days" valid:"range(0|127)" minimum:"0" maximum:"127" doc:"The user's work week as a weekday bitmask: 1 = Sunday, 2 = Monday, 4 = Tuesday … 64 = Saturday. Tasks they create that repeat on workdays land on these days. Monday to Friday (62) unless changed; 0 keeps the current work week, so clients that don't know this field leave it alone."`
-	KeepSubtasksOnRepeat         bool   `json:"keep_subtasks_on_repeat" doc:"If true, the subtasks of repeating tasks the user creates stay done when the task repeats, instead of reopening with it. A task's own repeat_subtasks overrides this."`
+	KeepSubtasksOnRepeat         *bool  `json:"keep_subtasks_on_repeat,omitempty" doc:"If true, the subtasks of repeating tasks the user creates stay done when the task repeats, instead of reopening with it. A task's own repeat_subtasks overrides this. Leaving it out keeps the current choice, so clients that don't know this field leave it alone."`
 	Language                     string `json:"language" doc:"The user's language."`
 	Timezone                     string `json:"timezone" doc:"The user's time zone, used to send task reminders in their local time."`
 	FrontendSettings             any    `json:"frontend_settings" doc:"Arbitrary settings used only by the frontend. Any JSON value; stored and returned verbatim."`
@@ -54,6 +54,7 @@ type UserGeneralSettings struct {
 // NewUserGeneralSettings projects a user's stored settings into the shared wire
 // struct for GET /user. Used by both the v1 and v2 user-show handlers.
 func NewUserGeneralSettings(u *user.User) *UserGeneralSettings {
+	keepSubtasks := u.KeepSubtasksOnRepeat
 	return &UserGeneralSettings{
 		Name:                         u.Name,
 		EmailRemindersEnabled:        u.EmailRemindersEnabled,
@@ -64,7 +65,7 @@ func NewUserGeneralSettings(u *user.User) *UserGeneralSettings {
 		DefaultProjectID:             u.DefaultProjectID,
 		WeekStart:                    u.WeekStart,
 		WorkDays:                     userWorkDays(u),
-		KeepSubtasksOnRepeat:         u.KeepSubtasksOnRepeat,
+		KeepSubtasksOnRepeat:         &keepSubtasks,
 		Language:                     u.Language,
 		Timezone:                     u.Timezone,
 		FrontendSettings:             u.FrontendSettings,
@@ -130,7 +131,9 @@ func UpdateUserGeneralSettings(s *xorm.Session, u *user.User, settings *UserGene
 	if workDays := settings.WorkDays & WeekdayMaskAll; workDays != 0 {
 		u.WorkDays = workDays
 	}
-	u.KeepSubtasksOnRepeat = settings.KeepSubtasksOnRepeat
+	if settings.KeepSubtasksOnRepeat != nil {
+		u.KeepSubtasksOnRepeat = *settings.KeepSubtasksOnRepeat
+	}
 	u.Language = settings.Language
 	u.Timezone = settings.Timezone
 	u.OverdueTasksRemindersTime = settings.OverdueTasksRemindersTime

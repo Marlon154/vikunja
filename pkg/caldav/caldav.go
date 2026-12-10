@@ -272,19 +272,25 @@ func repeatRule(t *Todo) string {
 		weekStart := icalWeekdays[((1+offset)%7+7)%7]
 		return "FREQ=WEEKLY" + interval + ";BYDAY=" + byDay(shiftWeekdays(t.RepeatWeekdays, offset)) + ";WKST=" + weekStart
 	case models.RepeatUnitMonth:
-		if repeatDayOffset(t) != 0 {
-			// The day clients expand from is another one than the repeat's; its
-			// own day of the month is the closest an RRULE gets.
-			return "FREQ=MONTHLY" + interval
+		ref := todoReference(t)
+		if offset := repeatDayOffset(t); offset != 0 {
+			_, byDay := shiftedMonthDay(repeatDay(t, ref), offset, repeatBase(t).UTC())
+			return "FREQ=MONTHLY" + interval + byDay
 		}
-		return "FREQ=MONTHLY" + interval + byMonthDay(t.RepeatAnchorDay, todoReference(t))
+		return "FREQ=MONTHLY" + interval + byMonthDay(t.RepeatAnchorDay, ref)
 	case models.RepeatUnitYear:
 		ref := todoReference(t)
-		day := t.RepeatAnchorDay
-		if day == 0 && !ref.IsZero() {
-			day = ref.Day()
+		day := repeatDay(t, ref)
+		if offset := repeatDayOffset(t); offset != 0 {
+			base := repeatBase(t).UTC()
+			own, byDay := shiftedMonthDay(day, offset, base)
+			if own {
+				// The date's own month and day, which RFC 5545 takes from DTSTART.
+				return "FREQ=YEARLY" + interval
+			}
+			return "FREQ=YEARLY" + interval + ";BYMONTH=" + strconv.Itoa(int(base.Month())) + byDay
 		}
-		if day <= 28 || ref.IsZero() || repeatDayOffset(t) != 0 {
+		if day <= 28 || ref.IsZero() {
 			// The date's own month and day, which RFC 5545 takes from DTSTART.
 			return "FREQ=YEARLY" + interval
 		}
@@ -310,6 +316,48 @@ func todoReference(t *Todo) time.Time {
 	return time.Time{}
 }
 
+// repeatDay is the day of month a month or year repeat lands on, in its own time zone.
+func repeatDay(t *Todo, ref time.Time) int {
+	if t.RepeatAnchorDay >= 1 && t.RepeatAnchorDay <= 31 {
+		return t.RepeatAnchorDay
+	}
+	if ref.IsZero() {
+		return 0
+	}
+	return ref.Day()
+}
+
+// repeatBase is the date clients expand the RRULE from: DTSTART, or DUE without one.
+func repeatBase(t *Todo) time.Time {
+	if t.Start.Unix() > 0 {
+		return t.Start
+	}
+	return t.DueDate
+}
+
+// shiftedMonthDay names the day of month clients land on when the date they
+// expand from (base, in UTC) lies offset days after the repeat's own day.
+//
+// A repeat day up to the 28th exists in every month, so the shifted day is
+// exact: the same number later in the month, or counted back from the end of
+// the month before (the 1st seen a day early is the last day, BYMONTHDAY=-1).
+// own is true when that is simply base's own day, which needs no BY part.
+//
+// Later days fall back to the month's last day in shorter months, and the
+// shifted day follows a month boundary no RRULE can express. The closest is
+// base's own day with the same fallback: at most a day off in short months,
+// where a bare rule would skip those months altogether.
+func shiftedMonthDay(day, offset int, base time.Time) (own bool, byDay string) {
+	shifted := day + offset
+	switch {
+	case day >= 1 && day <= 28 && shifted >= 1 && shifted <= 28:
+		return true, ";BYMONTHDAY=" + strconv.Itoa(shifted)
+	case day >= 1 && day <= 28 && shifted < 1 && shifted > -28:
+		return false, ";BYMONTHDAY=" + strconv.Itoa(shifted-1)
+	}
+	return base.Day() <= 28, byMonthDay(base.Day(), base)
+}
+
 // repeatDayOffset is how many days the date clients expand the RRULE from lies
 // after the repeat's reference date. Clients expand from DTSTART, or from DUE
 // without one, as written: in UTC. The BY* parts name days of the reference date
@@ -317,10 +365,7 @@ func todoReference(t *Todo) time.Time {
 // be the start date while the repeat follows the due date.
 func repeatDayOffset(t *Todo) int {
 	ref := todoReference(t)
-	base := t.Start
-	if base.Unix() <= 0 {
-		base = t.DueDate
-	}
+	base := repeatBase(t)
 	if ref.IsZero() || base.Unix() <= 0 {
 		return 0
 	}

@@ -1000,7 +1000,44 @@ func TestRepeatRule(t *testing.T) {
 				RepeatUnit: models.RepeatUnitMonth, RepeatInterval: 1, RepeatAnchorDay: 31,
 				DueDate: time.Date(2027, time.January, 31, 0, 30, 0, 0, berlin), RepeatLocation: berlin,
 			},
-			"FREQ=MONTHLY;INTERVAL=1",
+			// Clients see the 30th; a bare rule would skip February.
+			"FREQ=MONTHLY;INTERVAL=1;BYMONTHDAY=28,29,30;BYSETPOS=-1",
+		},
+		{
+			// The 1st at 00:30 in Berlin is the last day of the month before in UTC.
+			"monthly on the 1st seen a day early",
+			&Todo{
+				RepeatUnit: models.RepeatUnitMonth, RepeatInterval: 1, RepeatAnchorDay: 1,
+				DueDate: time.Date(2027, time.February, 1, 0, 30, 0, 0, berlin), RepeatLocation: berlin,
+			},
+			"FREQ=MONTHLY;INTERVAL=1;BYMONTHDAY=-1",
+		},
+		{
+			"monthly on the 15th seen a day late",
+			&Todo{
+				RepeatUnit: models.RepeatUnitMonth, RepeatInterval: 1, RepeatAnchorDay: 15,
+				DueDate: time.Date(2027, time.January, 15, 20, 0, 0, 0, newYork), RepeatLocation: newYork,
+			},
+			"FREQ=MONTHLY;INTERVAL=1;BYMONTHDAY=16",
+		},
+		{
+			// March 1 at 00:30 in Berlin is February 28 in UTC, and February 29 in leap years.
+			"yearly on March 1 seen a day early",
+			&Todo{
+				RepeatUnit: models.RepeatUnitYear, RepeatInterval: 1, RepeatAnchorDay: 1,
+				DueDate: time.Date(2027, time.March, 1, 0, 30, 0, 0, berlin), RepeatLocation: berlin,
+			},
+			"FREQ=YEARLY;INTERVAL=1;BYMONTH=2;BYMONTHDAY=-1",
+		},
+		{
+			// Clients see February 29, which a bare rule repeats every four years only.
+			"yearly on March 1 of a leap year, starting the day before",
+			&Todo{
+				RepeatUnit: models.RepeatUnitYear, RepeatInterval: 1, RepeatAnchorDay: 30,
+				Start:   time.Date(2028, time.February, 29, 9, 0, 0, 0, time.UTC),
+				DueDate: time.Date(2028, time.March, 30, 9, 0, 0, 0, time.UTC),
+			},
+			"FREQ=YEARLY;INTERVAL=1;BYMONTH=2;BYMONTHDAY=28,29;BYSETPOS=-1",
 		},
 		{
 			"monthly in a time zone on the same day",
