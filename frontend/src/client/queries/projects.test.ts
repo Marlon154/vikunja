@@ -41,6 +41,7 @@ import {
 	createProjectDraft,
 	duplicateProjectMutationOptions,
 	findProjectByExactTitle,
+	findProjectByQuickAddName,
 	getCachedProject,
 	getProjectIdFromSavedFilterId,
 	getSavedFilterIdFromProjectId,
@@ -49,6 +50,7 @@ import {
 	projectCountQuery,
 	projectKeys,
 	projectQuery,
+	projectQuickAddPath,
 	patchProjectFavoriteMutationOptions,
 	projectsQuery,
 	setProjectSubscriptionMutationOptions,
@@ -235,6 +237,50 @@ describe('project lookups', () => {
 	it('finds projects by exact title case-insensitively', () => {
 		expect(findProjectByExactTitle(projects, 'root')?.id).toBe(1)
 		expect(findProjectByExactTitle(projects, 'missing')).toBeNull()
+	})
+})
+
+describe('the project a quick add name means', () => {
+	const projects = [
+		serverProject({id: 1, title: 'Clients'}),
+		serverProject({id: 2, title: 'Personal'}),
+		serverProject({id: 3, title: 'Notes', parent_project_id: 1}),
+		serverProject({id: 4, title: 'Notes', parent_project_id: 2}),
+		serverProject({id: 5, title: 'Ops', identifier: 'OPS'}),
+		serverProject({id: 6, title: 'Old plans', is_archived: true}),
+		serverProject({id: 7, title: 'Old plans'}),
+		serverProject({id: -2, title: 'Roadmap'}),
+		serverProject({id: 8, title: 'Roadmap'}),
+	]
+
+	it('goes by title, then identifier, in any case', () => {
+		expect(findProjectByQuickAddName(projects, 'personal')?.id).toBe(2)
+		expect(findProjectByQuickAddName(projects, 'ops')?.id).toBe(5)
+		expect(findProjectByQuickAddName(projects, 'missing')).toBeNull()
+	})
+
+	it('tells projects of one title apart by where they sit', () => {
+		expect(projectQuickAddPath(projects, projects[3])).toBe('Personal/Notes')
+		expect(findProjectByQuickAddName(projects, 'Clients/Notes')?.id).toBe(3)
+		expect(findProjectByQuickAddName(projects, 'personal / notes')?.id).toBe(4)
+	})
+
+	it('prefers a project a task can go into over an archived one or a saved filter', () => {
+		expect(findProjectByQuickAddName(projects, 'Old plans')?.id).toBe(7)
+		expect(findProjectByQuickAddName(projects, 'Roadmap')?.id).toBe(8)
+	})
+
+	it('still finds an archived project nothing else is named like', () => {
+		const archived = [serverProject({id: 9, title: 'Shelved', is_archived: true})]
+		expect(findProjectByQuickAddName(archived, 'shelved')?.id).toBe(9)
+	})
+
+	it('survives projects that are each other\'s parent', () => {
+		const loop = [
+			serverProject({id: 1, title: 'A', parent_project_id: 2}),
+			serverProject({id: 2, title: 'B', parent_project_id: 1}),
+		]
+		expect(projectQuickAddPath(loop, loop[0])).toBe('B/A')
 	})
 })
 

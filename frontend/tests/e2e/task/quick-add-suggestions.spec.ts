@@ -91,6 +91,66 @@ test.describe('Quick add suggestions', () => {
 		await expect(task).toContainText('Urgent')
 	})
 
+	test('Leaves Enter to create the task after a prefix with nothing chosen', async ({authenticatedPage: page}) => {
+		await createProjects()
+		await page.goto('/projects/1/1')
+
+		const input = page.locator('.task-add textarea')
+		await input.pressSequentially('Count 2 +')
+		await expect(suggestions(page)).toBeVisible()
+		await expect(suggestions(page)).toContainText('creates the task as typed')
+
+		// The list opened by itself, so Enter still means "create".
+		await input.press('Enter')
+		await expect(input).toHaveValue('')
+		await expect(page.locator('.tasks .task').filter({hasText: 'Count 2 +'})).toBeVisible({timeout: 10000})
+
+		// Moving to a row is choosing it.
+		await input.pressSequentially('Send invoice +')
+		await expect(options(page).nth(1)).toContainText('Client Alpha')
+		await input.press('ArrowDown')
+		await input.press('Enter')
+		await expect(input).toHaveValue('Send invoice +"Client Alpha" ')
+	})
+
+	test('Tells projects of one title apart by their parent', async ({authenticatedPage: page}) => {
+		await createProjects()
+		await ProjectFactory.create(1, {id: 3, title: 'Personal'}, false)
+		await ProjectFactory.create(1, {id: 4, title: 'Notes', parent_project_id: 2}, false)
+		await ProjectFactory.create(1, {id: 5, title: 'Notes', parent_project_id: 3}, false)
+		await page.goto('/projects/1/1')
+
+		const input = page.locator('.task-add textarea')
+		await input.pressSequentially('Call the bank +Not')
+		await expect(options(page)).toHaveCount(2)
+		await expect(options(page).nth(1)).toContainText('Personal')
+
+		await input.press('ArrowDown')
+		await input.press('Enter')
+		await expect(input).toHaveValue('Call the bank +Personal/Notes ')
+
+		const created = page.waitForResponse(response =>
+			['POST', 'PUT'].includes(response.request().method()) && /\/projects\/\d+\/tasks/.test(response.url()))
+		await input.press('Enter')
+		expect(new URL((await created).url()).pathname).toMatch(/\/projects\/5\/tasks/)
+	})
+
+	test('Keeps up with text that is still being composed', async ({authenticatedPage: page}) => {
+		await createProjects()
+		await page.goto('/projects/1/1')
+
+		const input = page.locator('.task-add textarea')
+		await input.pressSequentially('Send invoice ')
+		// An input method holds a word back until it is confirmed; Android keyboards do it for every word.
+		const ime = await page.context().newCDPSession(page)
+		await ime.send('Input.imeSetComposition', {text: '+cli', selectionStart: 4, selectionEnd: 4})
+
+		await expect(options(page).first()).toContainText('Client Alpha')
+
+		await options(page).first().click()
+		await expect(input).toHaveValue('Send invoice +"Client Alpha" ')
+	})
+
 	test('Completes dates with Tab and leaves Enter to create the task', async ({authenticatedPage: page}) => {
 		await createProjects()
 		await page.goto('/projects/1/1')

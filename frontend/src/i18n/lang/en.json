@@ -1505,6 +1505,7 @@
         "currentProject": "current",
         "noProject": "No project matches “{query}”",
         "didYouMean": "did you mean?",
+        "sameName": "same name as another project",
         "createLabel": "Create “{label}”",
         "newLabel": "new label",
         "noUser": "Nobody with access matches “{query}”",

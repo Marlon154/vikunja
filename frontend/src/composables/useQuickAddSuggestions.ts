@@ -3,7 +3,7 @@ import {useI18n} from 'vue-i18n'
 import {refDebounced, useActiveElement, useEventListener} from '@vueuse/core'
 
 import type {User} from '@/client/generated'
-import {findProjectByExactTitle} from '@/client/queries/projects'
+import {findProjectByQuickAddName, projectQuickAddPath} from '@/client/queries/projects'
 import {useLabels} from '@/composables/useLabels'
 import {useProjects} from '@/composables/useProjects'
 import {useProjectUserSearch, useUserSearch} from '@/composables/useUserSearch'
@@ -122,6 +122,8 @@ export function useQuickAddSuggestions(options: QuickAddSuggestionsOptions) {
 	const focused = computed(() => Boolean(options.field.value) && activeElement.value === options.field.value)
 	const dismissed = ref<string | null>(null)
 	const selectedIndex = ref(0)
+	// Whether the highlighted row is one the user moved to, not just the first one.
+	const navigated = ref(false)
 
 	const text = computed(() => toValue(options.text) ?? '')
 
@@ -146,10 +148,7 @@ export function useQuickAddSuggestions(options: QuickAddSuggestionsOptions) {
 	// The text can move the task to another project, and assignees are looked up there.
 	const targetProjectId = computed(() => {
 		const name = getProjectFromPrefix(text.value, prefixes.value)
-		const named = name
-			? findProjectByExactTitle(projectStore.projectsArray, name)
-				?? projectStore.projectsArray.find(project => project.identifier?.toLowerCase() === name.toLowerCase())
-			: null
+		const named = name ? findProjectByQuickAddName(projectStore.projectsArray, name) : null
 		return named?.id ?? toValue(options.projectId) ?? 0
 	})
 
@@ -159,26 +158,43 @@ export function useQuickAddSuggestions(options: QuickAddSuggestionsOptions) {
 		const currentId = toValue(options.projectId)
 		const toSuggestion = (project: typeof projects[number]): QuickAddSuggestion => {
 			const ancestors = projectStore.getAncestors(project).slice(0, -1)
-			// Two projects with the same title can only be told apart by their identifier.
-			const ambiguous = project.identifier
-				&& projects.filter(other => other.title.toLowerCase() === project.title.toLowerCase()).length > 1
+			// The title names a project unless another one shares it. Then its identifier
+			// does, or where it sits. Whatever goes into the text has to lead back here.
+			const ambiguous = projects.filter(other => other.title.toLowerCase() === project.title.toLowerCase()).length > 1
+			const names = ambiguous
+				? [project.identifier, projectQuickAddPath(projectStore.projectsArray, project), project.title]
+				: [project.title]
+			const value = names.find(name => name
+				&& findProjectByQuickAddName(projectStore.projectsArray, name)?.id === project.id)
 			return {
 				key: `project-${project.id}`,
-				value: ambiguous ? project.identifier : project.title,
+				value: value ?? '',
 				title: project.title,
 				path: ancestors.map(ancestor => ancestor.title).join(' › '),
-				detail: project.id === currentId
-					? t('task.quickAddMagic.suggestions.currentProject')
-					: ambiguous ? project.identifier : undefined,
+				detail: value === undefined
+					? t('task.quickAddMagic.suggestions.sameName')
+					: project.id === currentId
+						? t('task.quickAddMagic.suggestions.currentProject')
+						: value === project.identifier ? project.identifier : undefined,
+				// Nothing that could be typed tells it from its namesake.
+				disabled: value === undefined,
 			}
 		}
+		// A path only counts once it is typed as one, or every child would match its parent's name.
+		const pathOf = (project: typeof projects[number]) => query.includes('/')
+			? projectQuickAddPath(projectStore.projectsArray, project).toLowerCase()
+			: ''
 		const matches = projects
 			.filter(project => query === ''
 				|| project.title.toLowerCase().includes(query)
-				|| project.identifier?.toLowerCase().startsWith(query))
+				|| project.identifier?.toLowerCase().startsWith(query)
+				|| pathOf(project).startsWith(query))
 			.map((project, index) => ({project, index, score: query === ''
 				? (project.id === currentId ? 0 : 1)
-				: Math.min(rank(project.title, query), project.identifier?.toLowerCase() === query ? 0 : 3)}))
+				: Math.min(
+					rank(project.title, query),
+					project.identifier?.toLowerCase() === query || pathOf(project) === query ? 0 : 3,
+				)}))
 			.sort((a, b) => a.score - b.score || a.index - b.index)
 			.slice(0, MAX_SUGGESTIONS)
 			.map(({project}) => toSuggestion(project))
@@ -313,6 +329,7 @@ export function useQuickAddSuggestions(options: QuickAddSuggestionsOptions) {
 	watch(items, () => {
 		const first = items.value.findIndex(item => !item.disabled)
 		selectedIndex.value = Math.max(first, 0)
+		navigated.value = false
 	})
 
 	function setCaret(position: number) {
@@ -356,10 +373,17 @@ export function useQuickAddSuggestions(options: QuickAddSuggestionsOptions) {
 			const next = (selectedIndex.value + step * i + count * i) % count
 			if (!items.value[next].disabled) {
 				selectedIndex.value = next
+				navigated.value = true
 				return
 			}
 		}
 	}
+
+	function hasChosen() {
+		return token.value?.query !== '' || navigated.value
+	}
+	/** Whether Enter would put the highlighted row into the text. */
+	const enterPicks = computed(() => !isPassive.value && hasChosen())
 
 	function close() {
 		dismissed.value = tokenKey.value
@@ -391,8 +415,10 @@ export function useQuickAddSuggestions(options: QuickAddSuggestionsOptions) {
 				}
 				break
 			case 'Enter':
-				// A finished token leaves Enter to the field, which creates the task.
-				handled = plain && !isPassive.value && !isAlreadyTyped() && select()
+				// A finished token leaves Enter to the field, which creates the task. So
+				// does a prefix with nothing after it, which may be meant as a plain
+				// character: the list opened by itself and nothing in it was chosen.
+				handled = plain && !isPassive.value && !isAlreadyTyped() && hasChosen() && select()
 				break
 			case 'Tab':
 				handled = plain && select()
@@ -430,6 +456,7 @@ export function useQuickAddSuggestions(options: QuickAddSuggestionsOptions) {
 		items,
 		isOpen,
 		isPassive,
+		enterPicks,
 		selectedIndex,
 		select,
 		close,

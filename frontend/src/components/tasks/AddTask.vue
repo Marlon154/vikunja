@@ -17,12 +17,13 @@
 				<textarea
 					:id="textareaId"
 					ref="newTaskInput"
-					v-model="newTaskTitle"
 					v-focus="autofocus"
+					:value="newTaskTitle"
 					class="add-task-textarea input"
 					:class="{'textarea-empty': newTaskTitle === ''}"
 					:placeholder="$t('project.list.addPlaceholder')"
 					rows="1"
+					@input="updateTitle"
 					@keydown="resetEmptyTitleError"
 					@keydown.enter="handleEnter"
 					@keydown.esc="blurTaskInput"
@@ -264,6 +265,13 @@ async function addTask() {
 		}
 		throw e
 	}
+}
+
+// Not v-model: it ignores input during IME composition, so the suggestions and
+// the preview would lag a whole word behind, and picking a suggestion would
+// write over text the field already shows.
+function updateTitle(event: Event) {
+	newTaskTitle.value = (event.target as HTMLTextAreaElement).value
 }
 
 function handleEnter(e: KeyboardEvent) {

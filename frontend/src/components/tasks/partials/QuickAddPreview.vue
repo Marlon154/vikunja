@@ -43,7 +43,7 @@ import {useQueries} from '@tanstack/vue-query'
 import {refDebounced} from '@vueuse/core'
 
 import type {User} from '@/client/generated'
-import {findProjectByExactTitle} from '@/client/queries/projects'
+import {findProjectByQuickAddName} from '@/client/queries/projects'
 import {projectUserSearchQuery} from '@/client/queries/userSearch'
 import UserAvatar from '@/components/misc/UserAvatar.vue'
 import {useLabels} from '@/composables/useLabels'
@@ -108,9 +108,7 @@ const magicOnly = computed(() => line.value.trim() !== '' && parsed.value.text =
 const project = computed(() => {
 	const name = parsed.value.project
 	if (!name) return null
-	return findProjectByExactTitle(projectStore.projectsArray, name)
-		?? projectStore.projectsArray.find(item => item.identifier?.toLowerCase() === name.toLowerCase())
-		?? null
+	return findProjectByQuickAddName(projectStore.projectsArray, name)
 })
 const targetProjectId = computed(() => project.value?.id ?? props.projectId)
 

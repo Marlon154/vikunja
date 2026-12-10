@@ -219,6 +219,58 @@ export function findProjectByExactTitle(
 	return projects.find(project => project.title.toLowerCase() === title.toLowerCase()) ?? null
 }
 
+/**
+ * The titles from the top-level project down to this one, joined by slashes.
+ * Quick add accepts it as a project's name, which tells apart projects that
+ * share a title but sit under different parents.
+ */
+export function projectQuickAddPath(
+	projects: readonly ProjectResponse[],
+	project: ProjectResponse,
+): string {
+	const titles = [project.title]
+	const seen = new Set([project.id])
+	let current = project
+	while (current.parent_project_id > 0) {
+		const parent = projects.find(candidate => candidate.id === current.parent_project_id)
+		if (!parent || seen.has(parent.id)) {
+			break
+		}
+		seen.add(parent.id)
+		titles.unshift(parent.title)
+		current = parent
+	}
+	return titles.join('/')
+}
+
+function normalizeQuickAddPath(path: string): string {
+	return path.split('/').map(part => part.trim().toLowerCase()).join('/')
+}
+
+/**
+ * The project a name typed into quick add means: its title, else its
+ * identifier, else its path (see projectQuickAddPath), in any case. Projects a
+ * task can go into win over archived ones and saved filters of the same name.
+ */
+export function findProjectByQuickAddName(
+	projects: readonly ProjectResponse[],
+	name: string,
+): ProjectResponse | null {
+	const wanted = name.toLowerCase()
+	const wantedPath = normalizeQuickAddPath(name)
+	const usable = projects.filter(project => project.id > 0 && !project.is_archived)
+	for (const pool of [usable, projects]) {
+		const found = pool.find(project => project.title.toLowerCase() === wanted)
+			?? pool.find(project => project.identifier?.toLowerCase() === wanted)
+			?? pool.find(project => project.parent_project_id > 0
+				&& normalizeQuickAddPath(projectQuickAddPath(projects, project)) === wantedPath)
+		if (found) {
+			return found
+		}
+	}
+	return null
+}
+
 export function getSavedFilterIdFromProjectId(projectId: number): number {
 	return Math.max(0, projectId * -1 - 1)
 }

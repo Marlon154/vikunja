@@ -8,7 +8,7 @@ import {
 	useAddTaskLabelMutation,
 } from '@/client/queries/taskMutations'
 import {ensureLabels, refreshLabels, getLabelByExactTitle, useCreateLabelMutation} from '@/client/queries/labels'
-import {ensureProjects, findProjectByExactTitle} from '@/client/queries/projects'
+import {ensureProjects, findProjectByQuickAddName} from '@/client/queries/projects'
 import {searchProjectUsers} from '@/client/queries/userSearch'
 import {useAuthStore} from '@/stores/auth'
 import {useConfigStore} from '@/stores/config'
@@ -56,8 +56,7 @@ export function useQuickAddTask() {
 	async function findProjectId({project, projectId}: {project?: string | null, projectId: number}) {
 		if (project) {
 			const {projects} = await ensureProjects()
-			const found = findProjectByExactTitle(projects, project)
-				?? projects.find(item => item.identifier?.toLowerCase() === project.toLowerCase())
+			const found = findProjectByQuickAddName(projects, project)
 			if (found?.id) return found.id
 		}
 		const routeProjectId = Number(router.currentRoute.value.params.projectId)

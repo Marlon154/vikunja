@@ -91,7 +91,11 @@
 			</template>
 			<template v-else>
 				<span><kbd>↑</kbd><kbd>↓</kbd> {{ $t('task.quickAddMagic.suggestions.move') }}</span>
-				<span><kbd>↵</kbd> {{ $t('task.quickAddMagic.suggestions.pick') }}</span>
+				<span v-if="enterPicks"><kbd>↵</kbd> {{ $t('task.quickAddMagic.suggestions.pick') }}</span>
+				<template v-else>
+					<span><kbd>Tab</kbd> {{ $t('task.quickAddMagic.suggestions.pick') }}</span>
+					<span><kbd>↵</kbd> {{ $t('task.quickAddMagic.suggestions.createsAsTyped') }}</span>
+				</template>
 			</template>
 			<span><kbd>Esc</kbd> {{ $t('task.quickAddMagic.suggestions.close') }}</span>
 		</div>
@@ -148,6 +152,7 @@ const {
 	items,
 	isOpen,
 	isPassive,
+	enterPicks,
 	selectedIndex,
 	select,
 	insert,
