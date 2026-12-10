@@ -184,6 +184,28 @@ func TestTask_Create(t *testing.T) {
 		require.Error(t, err)
 		assert.True(t, IsErrTaskCannotBeEmpty(err))
 	})
+	t.Run("with a duration", func(t *testing.T) {
+		db.LoadAndAssertFixtures(t)
+		s := db.NewSession()
+		defer s.Close()
+
+		task := &Task{Title: "two hours", ProjectID: 1, Duration: 7200}
+		require.NoError(t, task.Create(s, usr))
+		require.NoError(t, s.Commit())
+		db.AssertExists(t, "tasks", map[string]interface{}{"id": task.ID, "duration": 7200}, false)
+	})
+	t.Run("a duration out of range is refused", func(t *testing.T) {
+		db.LoadAndAssertFixtures(t)
+		s := db.NewSession()
+		defer s.Close()
+
+		task := &Task{Title: "too long", ProjectID: 1, Duration: MaxTaskDurationSeconds + 1}
+		err := task.Create(s, usr)
+		require.Error(t, err)
+		var invalid ValidationHTTPError
+		require.ErrorAs(t, err, &invalid)
+		assert.Equal(t, []string{"duration"}, invalid.InvalidFields)
+	})
 	t.Run("nonexistant project", func(t *testing.T) {
 		db.LoadAndAssertFixtures(t)
 		s := db.NewSession()
@@ -787,6 +809,44 @@ func TestTask_Update(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, "updated with a field list", updatedTask.Title)
 		assert.Equal(t, int64(100), updatedTask.Priority, "priority must survive since it wasn't in the fields list")
+	})
+	t.Run("duration is saved, kept by a field list that leaves it out and cleared by a full update", func(t *testing.T) {
+		db.LoadAndAssertFixtures(t)
+		s := db.NewSession()
+		defer s.Close()
+
+		task := &Task{ID: 1, Title: "with a duration", ProjectID: 1, Duration: 7200}
+		require.NoError(t, task.Update(s, u))
+		require.NoError(t, s.Commit())
+		db.AssertExists(t, "tasks", map[string]interface{}{"id": 1, "duration": 7200}, false)
+
+		s2 := db.NewSession()
+		defer s2.Close()
+		renamed := &Task{ID: 1, Title: "renamed"}
+		require.NoError(t, renamed.updateSingleTask(s2, u, []string{"title"}))
+		require.NoError(t, s2.Commit())
+		db.AssertExists(t, "tasks", map[string]interface{}{"id": 1, "title": "renamed", "duration": 7200}, false)
+
+		s3 := db.NewSession()
+		defer s3.Close()
+		cleared := &Task{ID: 1, Title: "renamed", ProjectID: 1}
+		require.NoError(t, cleared.Update(s3, u))
+		require.NoError(t, s3.Commit())
+		db.AssertExists(t, "tasks", map[string]interface{}{"id": 1, "duration": 0}, false)
+	})
+	t.Run("a duration out of range is refused", func(t *testing.T) {
+		for _, duration := range []int64{-1, MaxTaskDurationSeconds + 1} {
+			db.LoadAndAssertFixtures(t)
+			s := db.NewSession()
+
+			task := &Task{ID: 1, Title: "test", ProjectID: 1, Duration: duration}
+			err := task.Update(s, u)
+			require.Error(t, err)
+			var invalid ValidationHTTPError
+			require.ErrorAs(t, err, &invalid)
+			assert.Equal(t, []string{"duration"}, invalid.InvalidFields)
+			s.Close()
+		}
 	})
 }
 
