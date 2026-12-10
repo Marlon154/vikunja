@@ -436,4 +436,122 @@ test.describe('Planner', () => {
 			await expect(dialog.locator('textarea')).toBeVisible()
 		})
 	})
+
+	test.describe('duration', () => {
+		const PX_PER_HOUR = 60
+
+		// A fixed zoom, so the height of a block says how long it is.
+		async function openPlanner(page: Page) {
+			await page.addInitScript(pxPerHour => {
+				localStorage.setItem('planner-px-per-hour', String(pxPerHour))
+				localStorage.setItem('planner-user-zoomed', 'true')
+				localStorage.setItem('planner-view-mode', 'day')
+			}, PX_PER_HOUR)
+			await page.goto('/planner')
+			await expect(page.locator('.calendar-grid')).toBeVisible()
+		}
+
+		async function heightOf(page: Page, title: string): Promise<number> {
+			const block = page.locator('.calendar-block', {hasText: title})
+			await expect(block).toBeVisible()
+			return (await block.boundingBox())!.height
+		}
+
+		test('shows the duration of an unscheduled task in the sidebar', async ({authenticatedPage: page}) => {
+			await TaskFactory.create(1, {
+				id: 930,
+				title: 'Ninety minute task',
+				project_id: projects[0].id,
+				duration: 5400,
+			}, false)
+
+			await openPlanner(page)
+
+			await expect(page.locator('.planner-sidebar .sidebar-task', {hasText: 'Ninety minute task'}))
+				.toContainText('1h 30m')
+		})
+
+		test('a task dropped on the grid takes up as much time as it lasts', async ({authenticatedPage: page}) => {
+			await TaskFactory.create(1, {
+				id: 931,
+				title: 'Two hour task',
+				project_id: projects[0].id,
+				duration: 7200,
+			}, false)
+			await openPlanner(page)
+
+			const saved = page.waitForResponse(response =>
+				response.url().includes('/tasks/931') && response.request().method() === 'PATCH')
+			await page.locator('.planner-sidebar .sidebar-task', {hasText: 'Two hour task'})
+				.dragTo(page.locator('.day-column'), {targetPosition: {x: 40, y: 9 * PX_PER_HOUR}})
+			await saved
+
+			expect(await heightOf(page, 'Two hour task')).toBeCloseTo(2 * PX_PER_HOUR, 0)
+			await expect(page.locator('.planner-sidebar')).not.toContainText('Two hour task')
+		})
+
+		test('a task without a duration takes up the default and keeps that as its duration', async ({authenticatedPage: page, apiContext}) => {
+			await TaskFactory.create(1, {
+				id: 932,
+				title: 'No duration yet',
+				project_id: projects[0].id,
+			}, false)
+			await openPlanner(page)
+
+			const saved = page.waitForResponse(response =>
+				response.url().includes('/tasks/932') && response.request().method() === 'PATCH')
+			await page.locator('.planner-sidebar .sidebar-task', {hasText: 'No duration yet'})
+				.dragTo(page.locator('.day-column'), {targetPosition: {x: 40, y: 9 * PX_PER_HOUR}})
+			await saved
+
+			expect(await heightOf(page, 'No duration yet')).toBeCloseTo(PX_PER_HOUR, 0)
+			const token = await page.evaluate(() => localStorage.getItem('token'))
+			const task = await (await apiContext.get('tasks/932', {headers: {Authorization: `Bearer ${token}`}})).json()
+			expect(task.duration).toBe(3600)
+		})
+
+		test('a duration typed with a new task wins over the slot it was created in', async ({authenticatedPage: page, apiContext}) => {
+			await page.goto('/planner')
+			const token = await page.evaluate(() => localStorage.getItem('token'))
+			await updateUserSettings(apiContext, token!, {
+				default_project_id: projects[0].id,
+				overdue_tasks_reminders_time: '9:00',
+			})
+			await openPlanner(page)
+			await page.waitForLoadState('networkidle')
+
+			await page.locator('.day-column').dblclick({position: {x: 40, y: 9 * PX_PER_HOUR}})
+			const dialog = page.locator('.modal-dialog')
+			await dialog.locator('textarea').fill('Deep work for 2h')
+			await dialog.getByRole('button', {name: 'Add'}).click()
+			await expect(dialog).toBeHidden()
+
+			const block = page.locator('.calendar-block', {hasText: 'Deep work'})
+			await expect(block).not.toContainText('for 2h')
+			expect(await heightOf(page, 'Deep work')).toBeCloseTo(2 * PX_PER_HOUR, 0)
+		})
+
+		test('changing the duration in the task detail moves the end of its slot', async ({authenticatedPage: page}) => {
+			await TaskFactory.create(1, {
+				id: 933,
+				title: 'Resize me by typing',
+				project_id: projects[0].id,
+				start_date: todayAt(10),
+				end_date: todayAt(11),
+				duration: 3600,
+			}, false)
+			await openPlanner(page)
+			expect(await heightOf(page, 'Resize me by typing')).toBeCloseTo(PX_PER_HOUR, 0)
+
+			await page.locator('.calendar-block', {hasText: 'Resize me by typing'}).click()
+			const duration = page.locator('.duration-input')
+			await expect(duration).toHaveValue('1h')
+			await duration.fill('2h 30m')
+			await duration.press('Enter')
+			await expect(page.locator('.global-notification')).toContainText('saved')
+			await page.keyboard.press('Escape')
+
+			await expect.poll(() => heightOf(page, 'Resize me by typing')).toBeCloseTo(2.5 * PX_PER_HOUR, 0)
+		})
+	})
 })

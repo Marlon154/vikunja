@@ -2444,6 +2444,10 @@ export type Task = {
      */
     readonly done_at?: string;
     due_date?: string;
+    /**
+     * How long the task is planned to take, in seconds; 0 when none is set. The server stores it as sent and does not derive it from start_date and end_date: clients that plan a task into a time slot use it as the slot's length and keep the two in step.
+     */
+    duration?: number;
     end_date?: string;
     /**
      * The task color as a hex string without the leading '#'.
@@ -2822,6 +2826,10 @@ export type TaskReadOneBody = {
      */
     readonly done_at?: string;
     due_date?: string;
+    /**
+     * How long the task is planned to take, in seconds; 0 when none is set. The server stores it as sent and does not derive it from start_date and end_date: clients that plan a task into a time slot use it as the slot's length and keep the two in step.
+     */
+    duration?: number;
     end_date?: string;
     /**
      * The task color as a hex string without the leading '#'.
@@ -3590,6 +3598,10 @@ export type TrashedTask = {
      */
     readonly done_at?: string;
     due_date?: string;
+    /**
+     * How long the task is planned to take, in seconds; 0 when none is set. The server stores it as sent and does not derive it from start_date and end_date: clients that plan a task into a time slot use it as the slot's length and keep the two in step.
+     */
+    duration?: number;
     end_date?: string;
     /**
      * The task color as a hex string without the leading '#'.
@@ -5378,6 +5390,10 @@ export type TaskWritable = {
     description?: string;
     done?: boolean;
     due_date?: string;
+    /**
+     * How long the task is planned to take, in seconds; 0 when none is set. The server stores it as sent and does not derive it from start_date and end_date: clients that plan a task into a time slot use it as the slot's length and keep the two in step.
+     */
+    duration?: number;
     end_date?: string;
     /**
      * The task color as a hex string without the leading '#'.
@@ -5499,6 +5515,10 @@ export type TaskReadOneBodyWritable = {
     description?: string;
     done?: boolean;
     due_date?: string;
+    /**
+     * How long the task is planned to take, in seconds; 0 when none is set. The server stores it as sent and does not derive it from start_date and end_date: clients that plan a task into a time slot use it as the slot's length and keep the two in step.
+     */
+    duration?: number;
     end_date?: string;
     /**
      * The task color as a hex string without the leading '#'.
@@ -5776,6 +5796,10 @@ export type TrashedTaskWritable = {
     description?: string;
     done?: boolean;
     due_date?: string;
+    /**
+     * How long the task is planned to take, in seconds; 0 when none is set. The server stores it as sent and does not derive it from start_date and end_date: clients that plan a task into a time slot use it as the slot's length and keep the two in step.
+     */
+    duration?: number;
     end_date?: string;
     /**
      * The task color as a hex string without the leading '#'.

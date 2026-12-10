@@ -150,7 +150,7 @@
 import {computed, onMounted, provide, ref, watch, watchEffect} from 'vue'
 import {useRouter} from 'vue-router'
 import {useI18n} from 'vue-i18n'
-import {useStorage} from '@vueuse/core'
+import {useEventListener, useStorage} from '@vueuse/core'
 import dayjs from 'dayjs'
 
 import type {TaskResponse} from '@/client/queries/tasks'
@@ -173,8 +173,15 @@ import type {TaskFilterParams} from '@/client/queries/tasks'
 import {useCalendarSettings} from './helpers/useCalendarSettings'
 import {usePlannerTimeFormatter} from './helpers/usePlannerTimeFormatter'
 import {usePlannerTasks, type PlannerRange, type PlannerSidebarSort, PLANNER_SIDEBAR_SORTS, DEFAULT_PLANNER_SIDEBAR_SORT} from './helpers/usePlannerTasks'
-import {PLANNER_QUICK_DONE, PLANNER_VIEW_MODES, type PlannerViewMode} from './helpers/types'
+import {
+	PLANNER_DRAG_PREVIEW,
+	PLANNER_QUICK_DONE,
+	PLANNER_VIEW_MODES,
+	type PlannerViewMode,
+} from './helpers/types'
 import {atMinutesOfDay, daysBetween, monthGridDays, moveTaskByDays} from './helpers/plannerDates'
+import {durationToKeep, slotSecondsFor} from './helpers/plannerDuration'
+import {plannedBlockSeconds} from '@/helpers/time/taskDuration'
 
 const router = useRouter()
 const {t} = useI18n({useScope: 'global'})
@@ -285,6 +292,14 @@ provide(PLANNER_QUICK_DONE, {
 const slotMinutes = computed(() => Math.max(Math.round(settings.value.slotMinutes) || 0, 5))
 const defaultDurationMinutes = computed(() => Math.max(Math.round(settings.value.defaultDurationMinutes) || 0, 5))
 
+const dragPreviewSeconds = ref<number | null>(null)
+provide(PLANNER_DRAG_PREVIEW, {
+	seconds: dragPreviewSeconds,
+	start: task => dragPreviewSeconds.value = slotSecondsFor(task, defaultDurationMinutes.value),
+})
+// On the document, as the row or chip a drag started on can be gone by the time it ends.
+useEventListener(document, ['dragend', 'drop'], () => dragPreviewSeconds.value = null, {capture: true})
+
 // Page by the visible window (month=1 month, day=1, full week=7, rolling=daysToShow).
 function page(direction: 1 | -1) {
 	anchor.value = viewMode.value === 'month'
@@ -329,8 +344,15 @@ function hasPastDue(task: TaskResponse | undefined): boolean {
 
 function onDropTask({taskId, minutes, day}: {taskId: number, minutes: number, day: Date}) {
 	const start = atMinutesOfDay(day, minutes)
-	const end = start.add(defaultDurationMinutes.value, 'minute')
-	const partial: Parameters<typeof updateTask>[0] = {id: taskId, start_date: start.toDate(), end_date: end.toDate()}
+	// A task takes up as much time as it lasts; the default is for tasks that don't say.
+	const seconds = slotSecondsFor(findTask(taskId), defaultDurationMinutes.value)
+	const end = start.add(seconds, 'second')
+	const partial: Parameters<typeof updateTask>[0] = {
+		id: taskId,
+		start_date: start.toDate(),
+		end_date: end.toDate(),
+		duration: seconds,
+	}
 	// Rescheduling an overdue task also defers its missed deadline — otherwise
 	// it would stay "overdue" despite now being planned. Future deadlines are
 	// left alone: timeboxing work doesn't move its due date.
@@ -348,7 +370,13 @@ function unscheduleTask(taskId: number) {
 	if (task && !parseDateOrNull(task.start_date) && !parseDateOrNull(task.end_date) && !parseDateOrNull(task.due_date)) {
 		return
 	}
-	updateTask({id: taskId, start_date: null, end_date: null, due_date: null})
+	updateTask({
+		id: taskId,
+		start_date: null,
+		end_date: null,
+		due_date: null,
+		duration: durationToKeep(task),
+	})
 }
 
 function onUpdateBlock({taskId, start, end}: {taskId: number, start: Date | null, end: Date | null}) {
@@ -357,7 +385,14 @@ function onUpdateBlock({taskId, start, end}: {taskId: number, start: Date | null
 		unscheduleTask(taskId)
 		return
 	}
-	updateTask({id: taskId, start_date: start, end_date: end})
+	// A moved or resized slot is how long the task takes now. Without a slot (the all-day row)
+	// the task keeps the length it had.
+	updateTask({
+		id: taskId,
+		start_date: start,
+		end_date: end,
+		duration: plannedBlockSeconds({start_date: start, end_date: end}) ?? durationToKeep(findTask(taskId)),
+	})
 }
 
 function onDropAllDay({taskId, day, fromDay}: {taskId: number, day: Date, fromDay?: Date}) {
@@ -385,7 +420,12 @@ function onDropAllDay({taskId, day, fromDay}: {taskId: number, day: Date, fromDa
 		return
 	}
 	// All-day = start and end pinned to midnight of that day.
-	const partial: Parameters<typeof updateTask>[0] = {id: taskId, start_date: midnight, end_date: midnight}
+	const partial: Parameters<typeof updateTask>[0] = {
+		id: taskId,
+		start_date: midnight,
+		end_date: midnight,
+		duration: durationToKeep(task),
+	}
 	if (hasPastDue(task)) {
 		partial.due_date = midnight
 	}
@@ -427,8 +467,22 @@ async function onCreated(tasks: Task[]) {
 		return
 	}
 	createCtx.value = null
-	const ids = tasks.map(task => task.id).filter((id): id is number => id !== undefined)
-	await Promise.all(ids.map(id => scheduleTask(id, {start_date: ctx.startDate, end_date: ctx.endDate})))
+	const slotSeconds = plannedBlockSeconds({start_date: ctx.startDate, end_date: ctx.endDate})
+	await Promise.all(tasks.map(task => {
+		if (task.id === undefined) {
+			return
+		}
+		if (slotSeconds === null) {
+			return scheduleTask(task.id, {start_date: ctx.startDate, end_date: ctx.endDate})
+		}
+		// A duration typed with the title ("for 2h") says more than the slot that was painted.
+		const seconds = task.duration || slotSeconds
+		return scheduleTask(task.id, {
+			start_date: ctx.startDate,
+			end_date: dayjs(ctx.startDate).add(seconds, 'second').toDate(),
+			duration: seconds,
+		})
+	}))
 	await refresh()
 }
 

@@ -36,6 +36,17 @@ export interface PlannerQuickDone {
 
 export const PLANNER_QUICK_DONE: InjectionKey<PlannerQuickDone> = Symbol('plannerQuickDone')
 
+// A native drag (a sidebar row, an all-day chip) only reveals the task it carries on drop. The
+// time grid shows the slot a task would take while it hovers, so whoever starts such a drag says
+// how long its task is.
+export interface PlannerDragPreview {
+	// Seconds the dragged task would block on the time grid; null while nothing is dragged.
+	seconds: Ref<number | null>
+	start: (task: TaskResponse) => void
+}
+
+export const PLANNER_DRAG_PREVIEW: InjectionKey<PlannerDragPreview> = Symbol('plannerDragPreview')
+
 // Extra drag data next to the task id in text/plain. Browsers lowercase the type.
 // The day (YYYY-MM-DD) of the cell a chip was picked up from, so a drop on
 // another day can move the task by the difference instead of resetting its time.

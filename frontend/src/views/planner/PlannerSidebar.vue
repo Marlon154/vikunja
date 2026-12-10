@@ -35,6 +35,11 @@
 					<span class="task-meta">
 						<span class="task-overdue-date">{{ overdueDateLabel(task) }}</span>
 						<span
+							v-if="task.duration > 0"
+							class="task-duration"
+							:title="$t('task.attributes.duration')"
+						>{{ formatDuration(task.duration) }}</span>
+						<span
 							v-if="projectName(task)"
 							class="task-project"
 						>
@@ -104,6 +109,11 @@
 				/>
 				<span class="task-meta">
 					<span
+						v-if="task.duration > 0"
+						class="task-duration"
+						:title="$t('task.attributes.duration')"
+					>{{ formatDuration(task.duration) }}</span>
+					<span
 						v-if="projectName(task)"
 						class="task-project"
 					>
@@ -131,13 +141,14 @@ import {useI18n} from 'vue-i18n'
 import type {TaskResponse} from '@/client/queries/tasks'
 import type {TaskFilterParams} from '@/client/queries/tasks'
 import {formatDate} from '@/helpers/time/formatDate'
+import {formatDuration} from '@/helpers/time/taskDuration'
 import {PLANNER_SIDEBAR_SORTS, type PlannerSidebarSort} from './helpers/usePlannerTasks'
 import FilterPopup from '@/components/project/partials/FilterPopup.vue'
 import PriorityLabel from '@/components/tasks/partials/PriorityLabel.vue'
 import {useProjects} from '@/composables/useProjects'
 import {plannerTaskColor} from './helpers/taskColor'
 import {overdueAnchor} from './helpers/overdue'
-import {PLANNER_DRAG_FROM_SIDEBAR, PLANNER_QUICK_DONE} from './helpers/types'
+import {PLANNER_DRAG_FROM_SIDEBAR, PLANNER_DRAG_PREVIEW, PLANNER_QUICK_DONE} from './helpers/types'
 import PlannerDoneCheck from './PlannerDoneCheck.vue'
 
 defineProps<{
@@ -155,6 +166,7 @@ const sort = defineModel<PlannerSidebarSort>('sort', {required: true})
 
 const {t} = useI18n({useScope: 'global'})
 const quickDone = inject(PLANNER_QUICK_DONE, null)
+const dragPreview = inject(PLANNER_DRAG_PREVIEW, null)
 
 // Typed Record so adding a sort to PLANNER_SIDEBAR_SORTS without a label (or
 // vice versa) fails the type check instead of silently hiding the option.
@@ -168,6 +180,8 @@ const SORT_LABEL_KEYS: Record<PlannerSidebarSort, string> = {
 	'created:asc': 'sorting.options.createdAsc',
 	'percent_done:desc': 'sorting.options.percentDoneDesc',
 	'percent_done:asc': 'sorting.options.percentDoneAsc',
+	'duration:desc': 'planner.sortDurationDesc',
+	'duration:asc': 'planner.sortDurationAsc',
 	'random': 'planner.sortRandom',
 }
 
@@ -229,6 +243,7 @@ function overdueDateLabel(task: TaskResponse): string {
 }
 
 function onDragStart(event: DragEvent, task: TaskResponse) {
+	dragPreview?.start(task)
 	event.dataTransfer?.setData('text/plain', String(task.id))
 	event.dataTransfer?.setData(PLANNER_DRAG_FROM_SIDEBAR, '1')
 	if (event.dataTransfer) {
@@ -390,6 +405,17 @@ function onDragStart(event: DragEvent, task: TaskResponse) {
 	color: var(--grey-500);
 	overflow: hidden;
 	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.task-duration {
+	flex: 0 0 auto;
+	padding: 0 .3rem;
+	border-radius: 3px;
+	background: var(--grey-200);
+	color: var(--grey-700);
+	font-size: .75rem;
+	font-variant-numeric: tabular-nums;
 	white-space: nowrap;
 }
 

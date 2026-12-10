@@ -28,6 +28,7 @@ export type PlannerSidebarSort =
 	| 'title:asc' | 'title:desc'
 	| 'created:desc' | 'created:asc'
 	| 'percent_done:desc' | 'percent_done:asc'
+	| 'duration:desc' | 'duration:asc'
 	| 'random'
 
 export const PLANNER_SIDEBAR_SORTS: PlannerSidebarSort[] = [
@@ -36,6 +37,7 @@ export const PLANNER_SIDEBAR_SORTS: PlannerSidebarSort[] = [
 	'title:asc', 'title:desc',
 	'created:desc', 'created:asc',
 	'percent_done:desc', 'percent_done:asc',
+	'duration:desc', 'duration:asc',
 	'random',
 ]
 
@@ -52,6 +54,8 @@ export interface PlannerTaskDates {
 	start_date?: Date | null
 	end_date?: Date | null
 	due_date?: Date | null
+	// Seconds. Sent along when a gesture changes how much time the task takes up.
+	duration?: number
 }
 
 type SortableSidebarSort = Exclude<PlannerSidebarSort, 'none' | 'random'>
@@ -71,6 +75,8 @@ const SIDEBAR_COMPARATORS: Record<SortableSidebarSort, (a: TaskResponse, b: Task
 	'created:asc': (a, b) => createdAt(a) - createdAt(b),
 	'percent_done:desc': (a, b) => b.percent_done - a.percent_done,
 	'percent_done:asc': (a, b) => a.percent_done - b.percent_done,
+	'duration:desc': (a, b) => b.duration - a.duration,
+	'duration:asc': (a, b) => a.duration - b.duration,
 }
 
 function hasAnyDate(task: TaskResponse): boolean {
@@ -280,7 +286,7 @@ export function usePlannerTasks(
 	// rolls it back (with an error toast) if the request fails.
 	const updateMutation = useUpdateTaskMutation(true)
 
-	async function patchDates({id, ...dates}: PlannerTaskDates) {
+	async function patchDates({id, duration, ...dates}: PlannerTaskDates) {
 		// Only send the fields the caller actually set: the optimistic update
 		// merges this object over the cached task, and a key present as undefined
 		// would blank that date until the server response restored it.
@@ -290,6 +296,9 @@ export function usePlannerTasks(
 			if (date !== undefined) {
 				payload[field] = dateForApi(date)
 			}
+		}
+		if (duration !== undefined) {
+			payload.duration = duration
 		}
 		try {
 			await updateMutation.mutateAsync(payload)
@@ -310,7 +319,10 @@ export function usePlannerTasks(
 	// Schedule a freshly created task (not in any planner list yet) into the
 	// painted slot. Used by the create-by-gesture flow, where AddTask creates a
 	// dateless task that we then place.
-	async function scheduleTask(taskId: number, dates: {start_date: Date | null, end_date: Date | null}) {
+	async function scheduleTask(
+		taskId: number,
+		dates: {start_date: Date | null, end_date: Date | null, duration?: number},
+	) {
 		await patchDates({id: taskId, ...dates})
 	}
 

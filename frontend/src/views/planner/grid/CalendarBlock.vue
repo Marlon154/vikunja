@@ -71,6 +71,7 @@ import dayjs from 'dayjs'
 
 import {useProjects} from '@/composables/useProjects'
 import {getTextColor} from '@/helpers/color/getTextColor'
+import {formatDuration} from '@/helpers/time/taskDuration'
 import {isEditorContentEmpty} from '@/helpers/editorContentEmpty'
 import PriorityLabel from '@/components/tasks/partials/PriorityLabel.vue'
 import PlannerDoneCheck from '../PlannerDoneCheck.vue'
@@ -122,15 +123,16 @@ const descriptionParser = new DOMParser()
 // since blocks are too small to show the description inline.
 const tooltip = computed(() => {
 	const task = props.occurrence.task
+	const heading = `${task.title}\n${rangeLabel.value}`
 	if (isEditorContentEmpty(task.description)) {
-		return task.title
+		return heading
 	}
 	const text = descriptionParser.parseFromString(task.description, 'text/html').body.textContent?.trim() ?? ''
 	if (!text) {
-		return task.title
+		return heading
 	}
 	const excerpt = text.length > 280 ? `${text.slice(0, 280)}…` : text
-	return `${task.title}\n\n${excerpt}`
+	return `${heading}\n\n${excerpt}`
 })
 
 const effectiveTop = computed(() => props.topMinutes * props.pxPerMinute)
@@ -160,7 +162,23 @@ const previewStyle = computed(() => ({
 }))
 
 const formatTime = usePlannerTimeFormatter()
-const timeLabel = computed(() => formatTime.value(props.occurrence.start))
+const rangeLabel = computed(() => {
+	const {start, end} = props.occurrence
+	const length = formatDuration(dayjs(end).diff(start, 'second'))
+	const range = `${formatTime.value(start)} – ${formatTime.value(end)}`
+	return length ? `${range} · ${length}` : range
+})
+// While the bottom edge is dragged, the label follows it: the new end and how long that makes
+// the task.
+const timeLabel = computed(() => {
+	if (resizeDeltaMinutes.value === 0) {
+		return formatTime.value(props.occurrence.start)
+	}
+	const minutes = Math.max(props.durationMinutes + resizeDeltaMinutes.value, props.slotMinutes)
+	const end = atMinutesOfDay(props.day, props.topMinutes + minutes)
+	const length = formatDuration(end.diff(props.occurrence.start, 'second'))
+	return `${formatTime.value(props.occurrence.start)} – ${formatTime.value(end.toDate())} · ${length}`
+})
 
 // The rendered geometry may be clipped to this day's bounds, so date math for
 // updates must work from the occurrence's real start/end, not the display size.

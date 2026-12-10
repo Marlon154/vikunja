@@ -134,6 +134,12 @@ const rows = computed(() => {
 			note: t('task.quickAddMagic.cheatSheet.repeat'),
 		},
 		{
+			key: 'duration',
+			name: t('task.attributes.duration'),
+			examples: ['for 2h', 'for 45 min', 'for 1h30'],
+			note: t('task.quickAddMagic.cheatSheet.duration'),
+		},
+		{
 			key: 'subtasks',
 			name: t('task.quickAddMagic.cheatSheet.subtasks'),
 			examples: [],

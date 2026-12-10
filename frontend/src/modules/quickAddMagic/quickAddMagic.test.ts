@@ -1269,4 +1269,84 @@ describe('Parse Task Text', () => {
 			})
 		})
 	})
+
+	describe('Duration', () => {
+		const cases: Record<string, number> = {
+			'for 2h': 7200,
+			'for 2 h': 7200,
+			'for 2 hours': 7200,
+			'for 1 hour': 3600,
+			'for 1.5h': 5400,
+			'for 1,5 hours': 5400,
+			'for 45m': 2700,
+			'for 45 min': 2700,
+			'for 90 minutes': 5400,
+			'for 1h30': 5400,
+			'for 1h 30m': 5400,
+			'for 1 hour and 30 minutes': 5400,
+			'for two hours': 7200,
+			'for ten minutes': 600,
+			'for an hour': 3600,
+			'for half an hour': 1800,
+			'for an hour and a half': 5400,
+			'FOR 2H': 7200,
+		}
+
+		for (const [phrase, seconds] of Object.entries(cases)) {
+			it(`should read "${phrase}" at the end`, () => {
+				const result = parseTaskText(`Write report ${phrase}`)
+
+				expect(result.text).toBe('Write report')
+				expect(result.duration).toBe(seconds)
+			})
+		}
+
+		it('should read a duration in the middle and at the start', () => {
+			expect(parseTaskText('Write for 2h the report')).toMatchObject({text: 'Write the report', duration: 7200})
+			expect(parseTaskText('for 30 min Lorem Ipsum')).toMatchObject({text: 'Lorem Ipsum', duration: 1800})
+		})
+
+		it('should keep the date, repeat and prefixes next to a duration', () => {
+			const result = parseTaskText('Write report tomorrow at 10 for 2h every week *work !3')
+
+			expect(result.text).toBe('Write report')
+			expect(result.duration).toBe(7200)
+			expect(result.date?.getHours()).toBe(10)
+			expect(result.repeats).toEqual({unit: 'week', interval: 1, weekdays: 0})
+			expect(result.labels).toEqual(['work'])
+			expect(result.priority).toBe(3)
+		})
+
+		it('should not take the number of a duration for a date', () => {
+			const result = parseTaskText('Call the bank for 15 min')
+
+			expect(result.text).toBe('Call the bank')
+			expect(result.duration).toBe(900)
+			expect(result.date).toBeNull()
+		})
+
+		const untouched = [
+			'Buy flowers for mum',
+			'Buy rope for 5 m',
+			'Book a table for 2',
+			'Rent a car for 2 days',
+			'Plan for 2030',
+			'Wait before 2h',
+			'Reinforce4 2h',
+			'Stay for 0 min',
+		]
+
+		for (const text of untouched) {
+			it(`should leave "${text}" alone`, () => {
+				const result = parseTaskText(text)
+
+				expect(result.text).toBe(text)
+				expect(result.duration).toBeNull()
+			})
+		}
+
+		it('should have no duration without one', () => {
+			expect(parseTaskText('Lorem Ipsum').duration).toBeNull()
+		})
+	})
 })

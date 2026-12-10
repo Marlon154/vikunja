@@ -128,7 +128,7 @@ import {formatDate, useWeekDayFromDate} from '@/helpers/time/formatDate'
 import CalendarDayColumn from './CalendarDayColumn.vue'
 import PlannerDoneCheck from '../PlannerDoneCheck.vue'
 import {allDayItemsByDay as buildAllDayItemsByDay, timedBlocksByDay, dayKey} from '../helpers/dayLayout'
-import {ALL_DAY_DROP_TARGET, PLANNER_DRAG_FROM_DAY, PLANNER_QUICK_DONE} from '../helpers/types'
+import {ALL_DAY_DROP_TARGET, PLANNER_DRAG_FROM_DAY, PLANNER_DRAG_PREVIEW, PLANNER_QUICK_DONE} from '../helpers/types'
 import {plannerTaskColor} from '../helpers/taskColor'
 import {useLongPress} from '../helpers/useLongPress'
 
@@ -155,6 +155,7 @@ const emit = defineEmits<{
 
 const projectList = useProjects()
 const quickDone = inject(PLANNER_QUICK_DONE, null)
+const dragPreview = inject(PLANNER_DRAG_PREVIEW, null)
 const {store: timeFormat} = useTimeFormat()
 const bodyEl = ref<HTMLElement | null>(null)
 const scrollbarWidth = ref(0)
@@ -187,6 +188,7 @@ function onAllDayDragLeave(event: DragEvent, day: Date) {
 }
 
 function onChipDragStart(event: DragEvent, task: TaskResponse, day: Date) {
+	dragPreview?.start(task)
 	event.dataTransfer?.setData('text/plain', String(task.id))
 	event.dataTransfer?.setData(PLANNER_DRAG_FROM_DAY, formatDayKey(day))
 	if (event.dataTransfer) {

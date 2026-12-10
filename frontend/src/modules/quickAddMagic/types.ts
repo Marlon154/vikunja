@@ -20,6 +20,8 @@ export interface ParsedTaskText {
 	priority: number | null,
 	assignees: string[],
 	repeats: ParsedRepeat | null,
+	// How long the task takes, in seconds.
+	duration: number | null,
 }
 
 export interface Prefixes {
@@ -29,7 +31,7 @@ export interface Prefixes {
 	assignee: string,
 }
 
-export type QuickAddTokenKind = keyof Prefixes | 'date' | 'repeat'
+export type QuickAddTokenKind = keyof Prefixes | 'date' | 'repeat' | 'duration'
 
 export interface QuickAddToken {
 	kind: QuickAddTokenKind,

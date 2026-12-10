@@ -2,9 +2,9 @@
 	<div
 		ref="columnEl"
 		class="day-column"
-		:class="{'is-drop-target': isDropTarget}"
+		:class="{'is-drop-target': isDropTarget && dropPreview === null}"
 		:data-day="dayKey"
-		@dragover.prevent="isDropTarget = true"
+		@dragover.prevent="onDragOver"
 		@dragleave="onDragLeave"
 		@drop="onDrop"
 		@dblclick="onDblClick"
@@ -25,6 +25,17 @@
 				height: `${Math.max(selEnd - selStart, slotMinutes) * pxPerMinute}px`,
 			}"
 		/>
+
+		<div
+			v-if="dropPreview"
+			class="drop-preview"
+			:style="{
+				top: `${dropPreview.top}px`,
+				height: `${dropPreview.height}px`,
+			}"
+		>
+			{{ dropPreview.label }}
+		</div>
 
 		<div
 			v-if="isToday"
@@ -53,14 +64,16 @@
 </template>
 
 <script setup lang="ts">
-import {computed, onBeforeUnmount, ref} from 'vue'
+import {computed, inject, onBeforeUnmount, ref} from 'vue'
 import {useNow} from '@vueuse/core'
 import dayjs from 'dayjs'
 
 import CalendarBlock from './CalendarBlock.vue'
 import type {TimedBlock} from '../helpers/dayLayout'
 import {useLongPress} from '../helpers/useLongPress'
-import {minutesOfDay} from '../helpers/plannerDates'
+import {atMinutesOfDay, minutesOfDay} from '../helpers/plannerDates'
+import {PLANNER_DRAG_PREVIEW} from '../helpers/types'
+import {usePlannerTimeFormatter} from '../helpers/usePlannerTimeFormatter'
 
 const props = defineProps<{
 	day: Date
@@ -78,6 +91,32 @@ const emit = defineEmits<{
 
 const columnEl = ref<HTMLElement | null>(null)
 const isDropTarget = ref(false)
+const dragPreview = inject(PLANNER_DRAG_PREVIEW, null)
+const formatTime = usePlannerTimeFormatter()
+// Where the dragged task would start if it were dropped now.
+const dropMinutes = ref<number | null>(null)
+
+// The slot a dragged task would take, as long as the task itself. A drag from outside the planner
+// says nothing about its length and only lights up the column.
+const dropPreview = computed(() => {
+	const seconds = dragPreview?.seconds.value ?? null
+	if (!isDropTarget.value || dropMinutes.value === null || seconds === null) {
+		return null
+	}
+	const start = atMinutesOfDay(props.day, dropMinutes.value)
+	const end = start.add(seconds, 'second')
+	const minutes = Math.min(Math.max(seconds / 60, props.slotMinutes), 24 * 60 - dropMinutes.value)
+	return {
+		top: dropMinutes.value * props.pxPerMinute,
+		height: minutes * props.pxPerMinute,
+		label: `${formatTime.value(start.toDate())} – ${formatTime.value(end.toDate())}`,
+	}
+})
+
+function onDragOver(event: DragEvent) {
+	isDropTarget.value = true
+	dropMinutes.value = minutesAt(event.clientY)
+}
 // A ticking clock (not a mount-time snapshot) so the now-line moves to the
 // right column when midnight passes without a remount.
 const now = useNow({interval: 60_000})
@@ -120,10 +159,12 @@ function onDragLeave(event: DragEvent) {
 		return
 	}
 	isDropTarget.value = false
+	dropMinutes.value = null
 }
 
 function onDrop(event: DragEvent) {
 	isDropTarget.value = false
+	dropMinutes.value = null
 	const taskId = Number(event.dataTransfer?.getData('text/plain'))
 	if (!taskId || !columnEl.value) {
 		return
@@ -226,6 +267,23 @@ function onCreatePointerDown(event: PointerEvent) {
 	border-radius: 4px;
 	background-color: var(--primary);
 	opacity: .25;
+	pointer-events: none;
+}
+
+.drop-preview {
+	position: absolute;
+	inset-inline: 2px;
+	z-index: 14;
+	overflow: hidden;
+	padding: 2px 6px;
+	border: 1px dashed var(--primary);
+	border-radius: 4px;
+	background-color: hsla(var(--primary-h), var(--primary-s), var(--primary-l), .18);
+	color: var(--primary);
+	font-size: .75rem;
+	font-weight: 700;
+	line-height: 1.15;
+	white-space: nowrap;
 	pointer-events: none;
 }
 
