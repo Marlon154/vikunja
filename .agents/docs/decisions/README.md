@@ -46,8 +46,8 @@ What to watch for when syncing upstream into prod.
 
 ## Diff to upstream
 
-As of 2026-12-10: `prod` is based on upstream `main` at `d8f9e6f` (2026-12-07); upstream has 165 commits since then.
-`prod` carries 60 commits that upstream does not have (not counting the commits of this log), all listed in the records below.
+As of 2026-12-10: `prod` is based on upstream `main` at `d8f9e6f` (2026-12-07); upstream has 188 commits since then.
+`prod` carries 66 commits that upstream does not have (not counting the commits of this log), all listed in the records below.
 
 | Record | What | Upstream | Schema / config / API |
 |---|---|---|---|

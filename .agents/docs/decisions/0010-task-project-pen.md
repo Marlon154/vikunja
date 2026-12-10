@@ -4,7 +4,8 @@
 - **Date:** 2026-12-09
 - **Branch:** `feat-task-project-pen`
 - **Upstream:** Upstream candidate, not offered. Stands on its own.
-- **Commits:** `ca3f72c`
+- **Commits:** `ca3f72c`, `6c66021` (review fix, 2026-12-10: the task is fetched again after the move, so its bucket in
+  the new project shows at once)
 - **Touches:** frontend only: the project breadcrumb in `frontend/src/views/tasks/TaskDetailView.vue`.
 
 ## Context

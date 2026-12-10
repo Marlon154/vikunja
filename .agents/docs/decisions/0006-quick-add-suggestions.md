@@ -5,7 +5,7 @@
 - **Branch:** `feat/quick-add-suggestions`
 - **Upstream:** Upstream candidate, not offered
 - **Commits:** `516c565`, `30d266d`, `ce331a3`, `003b6b1` (same patch as `ce331a3`, came in with the branch merge),
-  `6030d5c`, `cbfe26b`
+  `6030d5c`, `cbfe26b`, `2a0b16e` (review fixes, 2026-12-10)
 - **Touches:** frontend only: the quick add field, Ctrl+K new task, the Kanban bucket input, the related tasks field,
   the quick add help modal, a new "Custom" quick add magic mode in the user settings.
 
@@ -29,6 +29,11 @@ lived in a separate help modal.
   text (`6030d5c`).
 - A "Custom" mode lets users choose the character for each kind of magic.
 - Weekday repeats from [0005](0005-calendar-repeat-units.md) appear in the suggestions and the cheat sheet.
+- Review fixes (`2a0b16e`): picking a suggestion after an opening quote that is never closed replaces only the word
+  at the caret; a date or repeat phrase that is typed out no longer opens the list, so the arrow keys and Tab are
+  free again; the caret stays on its line after a pick at the end of a line; an exactly named assignee is listed
+  first, so Enter creates the task; an unknown `+project` falls back to the current project outside project routes
+  too, as the preview says.
 
 ## Alternatives
 

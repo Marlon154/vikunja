@@ -4,7 +4,8 @@
 - **Date:** 2026-12-08
 - **Branch:** `fix/start-date-moves-end-date`
 - **Upstream:** Upstream candidate, not offered. Stands on its own.
-- **Commits:** `1d5cb11`
+- **Commits:** `1d5cb11`, `6c66021` (review fix, 2026-12-10: the end date keeps its clock time when the move crosses a
+  clock change)
 - **Touches:** frontend only: `frontend/src/views/tasks/TaskDetailView.vue` and its test.
 
 ## Context

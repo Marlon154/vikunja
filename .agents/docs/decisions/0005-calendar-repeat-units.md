@@ -5,7 +5,8 @@
 - **Branch:** `feat-repeat-calendar-units`
 - **Upstream:** Upstream candidate, not offered. Large: a migration, new API fields and a redesigned editor.
 - **Commits:** `cbee296`, `d712ace`, `dd9dc2c`, `90cfe6c`, `d92b1e3`, `b700439`, `2c3df45`, `e095ce5`, `81dbda9`,
-  `762aadf`, `e6fc5a8`, `7552387`, `4aed028`, `4032d9e`, `46b29d4`, `8ea1a09`
+  `762aadf`, `e6fc5a8`, `7552387`, `4aed028`, `4032d9e`, `46b29d4`, `8ea1a09`; review fixes of 2026-12-10: `9056cd6`,
+  `6c66021`, `1d3a801`
 - **Touches:**
   - **Migration `pkg/migration/20261207095036.go`:** adds `repeat_unit`, `repeat_interval`, `repeat_weekdays`,
     `repeat_from_completion` and `repeat_anchor_day` to tasks and `work_days` to users, and converts existing repeats.
@@ -37,6 +38,16 @@ changes; and "every 2 months" is 60 days.
 - When a repeating task repeats, its subtasks reopen and move with it, unless the task or the creator's setting says
   to keep them.
 - CalDAV exports RRULEs; the importers map recurrences to calendar units.
+- Review fixes of 2026-12-10:
+  - `9056cd6`: a full update that echoes the stored calendar repeat but changes `repeat_after` or `repeat_mode` is a
+    legacy edit (API v2 PATCH sends the merged task); a subtask in an archived or inaccessible project no longer
+    blocks completing its repeating parent; moving a task to another project while marking it done repeats it once,
+    not twice; an anchor day that no longer fits the date is replaced; duplicating a task or project keeps the anchor
+    day and drops repeat settings that would fail validation.
+  - `6c66021`: the task detail follows dates and repeat settings that changed on the server instead of saving its
+    stale copy back; lists, details and boards are fetched again after a task repeated or moved buckets.
+  - `1d3a801`: the CalDAV week start of a weekday repeat moves with its days; the Todoist importer reads dates
+    without a time or zone in the importing user's time zone.
 
 ## Alternatives
 
