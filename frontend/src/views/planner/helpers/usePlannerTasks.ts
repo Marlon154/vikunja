@@ -89,6 +89,8 @@ function hasAnyDate(task: TaskResponse): boolean {
 
 // The api clears a date when it is sent empty (taskWriteBody maps '' to the
 // api's zero date); an omitted field is left untouched by the patch.
+const SAVED_TOAST_ID = 7_526_637
+
 function dateForApi(date: Date | null): string {
 	return date === null ? '' : date.toISOString()
 }
@@ -286,19 +288,24 @@ export function usePlannerTasks(
 	// rolls it back (with an error toast) if the request fails.
 	const updateMutation = useUpdateTaskMutation(true)
 
-	async function patchDates({id, duration, ...dates}: PlannerTaskDates) {
+	// `before` is the task as it was, when the planner knows it: the save can then be undone,
+	// which puts back exactly the fields it changed.
+	async function patchDates({id, duration, ...dates}: PlannerTaskDates, before?: TaskResponse) {
 		// Only send the fields the caller actually set: the optimistic update
 		// merges this object over the cached task, and a key present as undefined
 		// would blank that date until the server response restored it.
 		const payload: Task & {id: number} = {id}
+		const undo: Task & {id: number} = {id}
 		for (const field of ['start_date', 'end_date', 'due_date'] as const) {
 			const date = dates[field]
 			if (date !== undefined) {
 				payload[field] = dateForApi(date)
+				undo[field] = before?.[field] ?? ''
 			}
 		}
 		if (duration !== undefined) {
 			payload.duration = duration
+			undo.duration = before?.duration ?? 0
 		}
 		try {
 			await updateMutation.mutateAsync(payload)
@@ -306,14 +313,23 @@ export function usePlannerTasks(
 			// The shared mutation already rolled back and reported the error.
 			return
 		}
-		success({message: i18n.global.t('planner.saved')})
+		const actions = before
+			? [{
+				title: i18n.global.t('task.undo'),
+				callback: () => updateMutation.mutate(undo),
+			}]
+			: []
+		// One toast for the planner's saves: a run of drags would otherwise stack one per drag,
+		// each staying for as long as its undo is on offer.
+		success({message: i18n.global.t('planner.saved')}, actions, {id: SAVED_TOAST_ID})
 	}
 
 	async function updateTask(dates: PlannerTaskDates) {
-		if (!tasksById.value.has(dates.id)) {
+		const before = tasksById.value.get(dates.id)
+		if (!before) {
 			return
 		}
-		await patchDates(dates)
+		await patchDates(dates, {...before})
 	}
 
 	// Schedule a freshly created task (not in any planner list yet) into the
