@@ -18,11 +18,18 @@
 import {computed} from 'vue'
 
 import {useOnline} from '@/composables/useOnline'
-import {pendingChanges} from '@/client/offline/outbox'
+import {outboxEntries} from '@/client/offline/outbox'
+import {offlineOwner} from '@/client/offline/owner'
 import {useAuthStore} from '@/stores/auth'
 
 const online = useOnline()
 const authStore = useAuthStore()
+
+// Changes another account left on this device stay queued for it and are none of this user's.
+const pendingChanges = computed(() => {
+	const owner = offlineOwner(authStore.session)
+	return outboxEntries.value.filter(entry => entry.owner === owner).length
+})
 
 const visible = computed(() => authStore.authenticated && (!online.value || pendingChanges.value > 0))
 </script>

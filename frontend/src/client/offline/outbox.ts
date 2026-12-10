@@ -6,6 +6,7 @@ import type {QueryClient} from '@tanstack/vue-query'
 import {patchTasksRead, tasksCreate, type Task, type TaskWritable} from '@/client/generated'
 import {ApiError} from '@/client/problem'
 import {normalizeTask, taskKeys, type TaskResponse} from '@/client/queries/tasks'
+import {kanbanKeys, type BoardData} from '@/client/queries/kanban'
 import {getCachedProject} from '@/client/queries/projects'
 import {PERMISSIONS} from '@/constants/permissions'
 import {
@@ -145,6 +146,12 @@ function changedFields(before: TaskWritable, after: TaskWritable): TaskWritable 
 		.filter(([field, value]) => !sameValue(value, before[field as keyof TaskWritable])))
 }
 
+// A card on a board carries the bucket it sits in there, which the task's other copies don't.
+function sitsInBucket(client: QueryClient, taskId: number, bucketId: number): boolean {
+	return client.getQueriesData<BoardData>({queryKey: kanbanKeys.all}).some(([, board]) =>
+		board?.buckets.some(bucket => bucket.id === bucketId && bucket.tasks.some(task => task.id === taskId)) ?? false)
+}
+
 /**
  * Queues a task edit made offline and returns the task as it will look once sent.
  * Throws OfflineError when the edit touches a field that can't be queued.
@@ -154,7 +161,12 @@ export function queueTaskUpdate(input: Task & {id: number}, client: QueryClient)
 	const cached = findCachedTask(client, input.id)
 	if (!cached) throw new OfflineError()
 
-	const changes = changedFields(taskWriteBody(cached), taskWriteBody({...cached, ...input}))
+	const before = taskWriteBody(cached)
+	const after = taskWriteBody({...cached, ...input})
+	// Only a bucket the task is not in yet is a move. An edit made on a board card must not
+	// fail because the copy it is compared with came from a list and names no bucket.
+	if (!after.bucket_id || sitsInBucket(client, input.id, after.bucket_id)) after.bucket_id = before.bucket_id
+	const changes = changedFields(before, after)
 	const fields = Object.keys(changes) as (keyof TaskWritable)[]
 	if (fields.some(field => !QUEUEABLE_TASK_FIELDS.includes(field))) throw new OfflineError()
 	if (fields.length === 0) return cached
@@ -211,6 +223,24 @@ export function queueTaskCreates(inputs: (Task & {project_id: number})[], client
 	return created
 }
 
+// The real ids of tasks created offline, for whoever still holds the temporary one.
+const syncedIds = new Map<number, number>()
+
+function hasQueuedChanges(taskId: number): boolean {
+	const owner = currentOfflineOwner()
+	return entries.value.some(entry => entry.taskId === taskId && entry.owner === owner)
+}
+
+/**
+ * For an edit made online while older changes of the same task are still queued: those go
+ * first, or the server would apply them over the newer edit. Returns the id to send the edit to,
+ * which differs from the given one once a task created offline exists on the server.
+ */
+export async function sendQueuedChangesFirst(taskId: number, client: QueryClient): Promise<number> {
+	if (hasQueuedChanges(taskId)) await flushOutbox(client)
+	return syncedIds.get(taskId) ?? taskId
+}
+
 type SyncedListener = (tempId: number, task: TaskResponse) => void
 const syncedListeners = new Set<SyncedListener>()
 
@@ -232,6 +262,7 @@ async function send(entry: OutboxEntry, client: QueryClient) {
 			body: entry.task,
 		})
 		const task = normalizeTask(data)
+		syncedIds.set(entry.taskId, task.id)
 		mapTaskEverywhere(client, entry.taskId, () => task)
 		client.removeQueries({queryKey: [...taskKeys.details, entry.taskId]})
 		insertTaskIntoBoards(client, task)

@@ -40,7 +40,7 @@ import {invalidateAfterTrashChange} from './trash'
 import {getDefaultBucketId, moveTaskToBucket} from '@/helpers/task'
 import {translatedError} from '@/message'
 import {isBrowserOffline} from '@/client/offline/network'
-import {queueTaskCreates, queueTaskUpdate} from '@/client/offline/outbox'
+import {queueTaskCreates, queueTaskUpdate, sendQueuedChangesFirst} from '@/client/offline/outbox'
 import {taskPatchBody, taskWriteBody} from './taskWrite'
 
 export {taskWriteBody}
@@ -125,7 +125,7 @@ export function updateTaskMutationOptions(optimistic = false) {
 		mutationFn: async (task: Task & Required<Pick<Task, 'id'>>, {client}): Promise<Task> => {
 			if (isBrowserOffline()) return queueTaskUpdate(task, client)
 			return (await patchTasksRead({
-				path: {task: task.id},
+				path: {task: await sendQueuedChangesFirst(task.id, client)},
 				body: taskPatchBody(task),
 			})).data
 		},

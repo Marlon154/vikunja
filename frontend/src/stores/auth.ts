@@ -52,6 +52,7 @@ import {queryClient} from '@/client/queryClient'
 import {isBrowserOffline} from '@/client/offline/network'
 import {clearPersistedQueryCache} from '@/client/offline/persistQueryCache'
 import {clearOutbox} from '@/client/offline/outbox'
+import {ownsRestoredCache} from '@/client/offline/owner'
 
 const ACCOUNT_GONE_ERROR_CODES: readonly number[] = [
 	ERROR_CODE_USER_DOES_NOT_EXIST,
@@ -193,8 +194,9 @@ export const useAuthStore = defineStore('auth', () => {
 	function setSession(claims: JwtClaims | null) {
 		const identityChanged = session.value?.id !== claims?.id || session.value?.type !== claims?.type
 		// Without a session the cache is already empty (logout and a rejected login clear it), except
-		// for the saved cache restored at start, which was checked against this same token's user.
-		const keepsRestoredCache = session.value === null && claims?.type === AUTH_TYPES.USER
+		// for the saved cache restored at start. That one was read for the user of the token stored
+		// back then: when that session could not be resumed, whoever logs in next may be someone else.
+		const keepsRestoredCache = session.value === null && ownsRestoredCache(claims)
 		if (identityChanged && !keepsRestoredCache) queryClient.clear()
 		const usernameChanged = session.value?.username !== claims?.username
 		session.value = claims

@@ -12,3 +12,16 @@ export function offlineOwner(identity: {id?: number, type?: number} | null | und
 export function currentOfflineOwner(): string | null {
 	return offlineOwner(getTokenIdentity(getToken()))
 }
+
+let restoredOwner: string | null = null
+
+/** Remembers whose saved cache was put into memory at start. */
+export function setRestoredCacheOwner(owner: string | null): void {
+	restoredOwner = owner
+}
+
+/** Whether the cache restored at start belongs to this identity; nobody else may get to see it. */
+export function ownsRestoredCache(identity: {id?: number, type?: number} | null | undefined): boolean {
+	const owner = offlineOwner(identity)
+	return owner !== null && owner === restoredOwner
+}

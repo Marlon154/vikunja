@@ -57,6 +57,10 @@ workbox.routing.registerRoute(
 			networkTimeoutSeconds: 5,
 			plugins: [{
 				cacheKeyWillBeUsed: async () => appShellCacheKey,
+				// Only the app's own page may become the shell: a file download or an error page
+				// opened as a navigation would otherwise be served for every app url while offline.
+				cacheWillUpdate: async ({response}) => response.status === 200
+					&& (response.headers.get('content-type') ?? '').includes('text/html') ? response : null,
 				handlerDidError: async () => await matchPrecache('index.html') ?? Response.error(),
 			}],
 		}),

@@ -8,6 +8,7 @@ import {
 import type {Query, QueryClient} from '@tanstack/vue-query'
 
 import {VERSION} from '@/version.json'
+import {setRestoredCacheOwner} from './owner'
 
 // Only what reading tasks offline needs; blobs (avatars, attachments) and settings screens stay out.
 export const PERSISTED_QUERY_ROOTS: readonly string[] = [
@@ -64,11 +65,14 @@ export async function restoreQueryCache(client: QueryClient, owner: string | nul
 	for (const root of PERSISTED_QUERY_ROOTS) {
 		client.setQueryDefaults([root], {gcTime: PERSISTED_QUERY_MAX_AGE})
 	}
+	setRestoredCacheOwner(null)
 	try {
 		if (owner === null) {
 			await persister.removeClient()
 			return
 		}
+		// Before the data arrives: a session set meanwhile must already know whose it is.
+		setRestoredCacheOwner(owner)
 		await persistQueryClientRestore({
 			queryClient: client,
 			persister,

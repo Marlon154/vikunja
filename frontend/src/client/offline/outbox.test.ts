@@ -25,6 +25,7 @@ import {QueryClient} from '@tanstack/vue-query'
 
 import {ApiError} from '@/client/problem'
 import {taskKeys, type PaginatedTaskResponse, type TaskResponse} from '@/client/queries/tasks'
+import {kanbanKeys} from '@/client/queries/kanban'
 import {
 	bulkCreateTasksMutationOptions,
 	createTaskMutationOptions,
@@ -152,6 +153,28 @@ describe('offline outbox', () => {
 			expect(pendingChanges.value).toBe(0)
 		})
 
+		it('queues an edit made on a board card, which names its bucket unlike the list copy', async () => {
+			const client = new QueryClient()
+			const card = {id: 5, project_id: 1, title: 'Water plants', done: false, bucket_id: 3} as TaskResponse
+			client.setQueryData<PaginatedTaskResponse>(listKey, {
+				items: [{...card, bucket_id: 0}],
+				page: 1,
+				per_page: 50,
+				total: 1,
+				total_pages: 1,
+			})
+			client.setQueryData(kanbanKeys.board(1, 4), {buckets: [{id: 3, tasks: [card]}, {id: 9, tasks: []}]})
+			goOffline()
+
+			await run(client, updateTaskMutationOptions(), {...card, done: true})
+
+			expect(outboxEntries.value).toMatchObject([{taskId: 5, changes: {done: true}}])
+			expect('bucket_id' in (outboxEntries.value[0] as {changes: object}).changes).toBe(false)
+			// Another bucket is still a move, which needs the server.
+			await expect(run(client, updateTaskMutationOptions(), {...card, bucket_id: 9}))
+				.rejects.toBeInstanceOf(OfflineError)
+		})
+
 		it('refuses edits of a task it has no copy of', async () => {
 			const client = seed()
 			goOffline()
@@ -231,6 +254,39 @@ describe('offline outbox', () => {
 			expect(ids).toEqual([42, 5])
 			expect(client.getQueryData(taskKeys.detail(created.id))).toBeUndefined()
 			expect(pendingChanges.value).toBe(0)
+		})
+
+		it('sends a queued change before a newer edit of the same task made online', async () => {
+			const client = seed()
+			goOffline()
+			const task = client.getQueryData<TaskResponse>(taskKeys.detail(5))!
+			await run(client, updateTaskMutationOptions(), {...task, title: 'Queued'})
+			vi.restoreAllMocks()
+			const titles: unknown[] = []
+			sdk.patchTasksRead.mockImplementation(async ({body}: {body: {path: string, value: unknown}[]}) => {
+				const title = body.find(op => op.path === '/title')?.value
+				titles.push(title)
+				return {data: {id: 5, project_id: 1, title}}
+			})
+
+			await run(client, updateTaskMutationOptions(), {...task, title: 'Newer'})
+
+			expect(titles).toEqual(['Queued', 'Newer'])
+			expect(pendingChanges.value).toBe(0)
+		})
+
+		it('sends an online edit of a task created offline to its real id', async () => {
+			const client = seed()
+			goOffline()
+			const created = await run<TaskResponse, object>(client, createTaskMutationOptions(), {title: 'New', project_id: 1})
+			vi.restoreAllMocks()
+			sdk.tasksCreate.mockResolvedValue({data: {id: 42, project_id: 1, title: 'New'}})
+			sdk.patchTasksRead.mockResolvedValue({data: {id: 42, project_id: 1, title: 'Renamed'}})
+
+			await run(client, updateTaskMutationOptions(), {...created, title: 'Renamed'})
+
+			expect(sdk.tasksCreate).toHaveBeenCalledTimes(1)
+			expect(sdk.patchTasksRead).toHaveBeenCalledWith(expect.objectContaining({path: {task: 42}}))
 		})
 
 		it('keeps everything queued when the server cannot be reached', async () => {

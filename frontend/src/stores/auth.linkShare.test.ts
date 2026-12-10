@@ -46,6 +46,7 @@ vi.mock('@/composables/useWebSocket', () => ({
 	}),
 }))
 
+import {offlineOwner, setRestoredCacheOwner} from '@/client/offline/owner'
 import {useAuthStore} from './auth'
 
 function jwt(type: AuthType, id: number): string {
@@ -61,6 +62,7 @@ describe('link share auth query lifecycle', () => {
 	beforeEach(() => {
 		setActivePinia(createPinia())
 		queryClient.clear()
+		setRestoredCacheOwner(null)
 		auth.token = jwt(AUTH_TYPES.USER, 1)
 		sdk.authLinkShare.mockReset()
 		sdk.tokenRenew.mockReset()
@@ -87,6 +89,7 @@ describe('link share auth query lifecycle', () => {
 
 	it('keeps the cache restored at start when the first user session is set', () => {
 		const store = useAuthStore()
+		setRestoredCacheOwner(offlineOwner({id: 1, type: AUTH_TYPES.USER}))
 		queryClient.setQueryData(labelKeys.all, [{id: 1, title: 'saved'}])
 
 		store.setSession({
@@ -96,6 +99,20 @@ describe('link share auth query lifecycle', () => {
 		})
 
 		expect(queryClient.getQueryData(labelKeys.all)).toEqual([{id: 1, title: 'saved'}])
+	})
+
+	it('clears the cache restored at start when someone else logs in first', () => {
+		const store = useAuthStore()
+		setRestoredCacheOwner(offlineOwner({id: 1, type: AUTH_TYPES.USER}))
+		queryClient.setQueryData(labelKeys.all, [{id: 1, title: 'private'}])
+
+		store.setSession({
+			id: 2,
+			type: AUTH_TYPES.USER,
+			exp: 0,
+		})
+
+		expect(queryClient.getQueryData(labelKeys.all)).toBeUndefined()
 	})
 
 	it('clears a cache held without a session when the first session is a link share', () => {
