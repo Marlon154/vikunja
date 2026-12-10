@@ -28,6 +28,7 @@
 				@dragleave="onDragLeave($event, day)"
 				@drop="onDrop($event, day)"
 				@dblclick="onDblClick($event, day)"
+				@click.capture="onPlace($event, day)"
 			>
 				<div class="cell-head">
 					<span class="cell-number">{{ day.getDate() }}</span>
@@ -87,7 +88,7 @@ import {useWeekDayFromDate} from '@/helpers/time/formatDate'
 import {useProjects} from '@/composables/useProjects'
 import {dayKey, monthItemsByDay, type AllDayItem} from '../helpers/dayLayout'
 import {plannerTaskColor} from '../helpers/taskColor'
-import {PLANNER_DRAG_FROM_DAY, PLANNER_QUICK_DONE} from '../helpers/types'
+import {PLANNER_DRAG_FROM_DAY, PLANNER_PLACEMENT, PLANNER_QUICK_DONE} from '../helpers/types'
 import PlannerDoneCheck from '../PlannerDoneCheck.vue'
 
 const props = defineProps<{
@@ -105,6 +106,17 @@ const emit = defineEmits<{
 
 const projectList = useProjects()
 const quickDone = inject(PLANNER_QUICK_DONE, null)
+const placement = inject(PLANNER_PLACEMENT, null)
+
+// A task picked in the sidebar goes to the day that is clicked or tapped, chips included.
+function onPlace(event: MouseEvent, day: Date) {
+	const picked = placement?.picked.value
+	if (!picked) {
+		return
+	}
+	event.stopPropagation()
+	emit('dropAllDay', {taskId: picked.id, day})
+}
 const formatWeekday = useWeekDayFromDate()
 
 const itemsByDay = computed(() => monthItemsByDay(props.tasks, props.days))

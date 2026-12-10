@@ -1,11 +1,20 @@
 <template>
 	<aside
 		class="planner-sidebar"
-		:class="{'is-drop-target': isDropTarget}"
+		:class="{'is-drop-target': isDropTarget, 'is-sheet': sheet}"
 		@dragover="onDragOver"
 		@dragleave="onDragLeave"
 		@drop="onDrop"
 	>
+		<BaseButton
+			v-if="sheet"
+			class="sheet-close"
+			:aria-label="$t('planner.hideSidebar')"
+			@click="emit('close')"
+		>
+			<Icon icon="times" />
+		</BaseButton>
+
 		<template v-if="overdueTasks.length > 0">
 			<h3 class="sidebar-title is-overdue">
 				{{ $t('planner.overdue') }}
@@ -49,6 +58,18 @@
 							:priority="task.priority"
 							:done="task.done"
 						/>
+						<button
+							type="button"
+							class="task-plan"
+							:class="{'is-picked': placement?.picked.value?.id === task.id}"
+							:aria-label="$t('planner.placeTask', {task: task.title})"
+							:title="$t('planner.placeTask', {task: task.title})"
+							@click.stop="placement?.pick(task)"
+							@keydown.enter.stop
+							@keydown.space.stop
+						>
+							<Icon icon="calendar-plus" />
+						</button>
 					</span>
 				</li>
 			</ul>
@@ -56,6 +77,11 @@
 
 		<h3 class="sidebar-title">
 			{{ $t('planner.unscheduled') }}
+			<span
+				v-if="unscheduledSeconds > 0"
+				class="sidebar-total"
+				:title="$t('planner.unscheduledTotal')"
+			>{{ formatDuration(unscheduledSeconds) }}</span>
 		</h3>
 
 		<div class="sidebar-controls">
@@ -127,6 +153,18 @@
 						v-if="task.percent_done > 0"
 						class="task-percent"
 					>{{ Math.round(task.percent_done * 100) }}%</span>
+					<button
+						type="button"
+						class="task-plan"
+						:class="{'is-picked': placement?.picked.value?.id === task.id}"
+						:aria-label="$t('planner.placeTask', {task: task.title})"
+						:title="$t('planner.placeTask', {task: task.title})"
+						@click.stop="placement?.pick(task)"
+						@keydown.enter.stop
+						@keydown.space.stop
+					>
+						<Icon icon="calendar-plus" />
+					</button>
 				</span>
 			</li>
 		</ul>
@@ -143,22 +181,26 @@ import type {TaskFilterParams} from '@/client/queries/tasks'
 import {formatDate} from '@/helpers/time/formatDate'
 import {formatDuration} from '@/helpers/time/taskDuration'
 import {PLANNER_SIDEBAR_SORTS, type PlannerSidebarSort} from './helpers/usePlannerTasks'
+import BaseButton from '@/components/base/BaseButton.vue'
 import FilterPopup from '@/components/project/partials/FilterPopup.vue'
 import PriorityLabel from '@/components/tasks/partials/PriorityLabel.vue'
 import {useProjects} from '@/composables/useProjects'
 import {plannerTaskColor} from './helpers/taskColor'
 import {overdueAnchor} from './helpers/overdue'
-import {PLANNER_DRAG_FROM_SIDEBAR, PLANNER_DRAG_PREVIEW, PLANNER_QUICK_DONE} from './helpers/types'
+import {PLANNER_DRAG_FROM_SIDEBAR, PLANNER_PLACEMENT, PLANNER_QUICK_DONE} from './helpers/types'
 import PlannerDoneCheck from './PlannerDoneCheck.vue'
 
-defineProps<{
+const props = defineProps<{
 	tasks: TaskResponse[]
 	overdueTasks: TaskResponse[]
+	// Shown as a sheet over the grid, as on a phone, instead of next to it.
+	sheet?: boolean
 }>()
 
 const emit = defineEmits<{
 	openTask: [taskId: number]
 	unschedule: [taskId: number]
+	close: []
 }>()
 
 const filter = defineModel<TaskFilterParams>('filter', {required: true})
@@ -166,7 +208,7 @@ const sort = defineModel<PlannerSidebarSort>('sort', {required: true})
 
 const {t} = useI18n({useScope: 'global'})
 const quickDone = inject(PLANNER_QUICK_DONE, null)
-const dragPreview = inject(PLANNER_DRAG_PREVIEW, null)
+const placement = inject(PLANNER_PLACEMENT, null)
 
 // Typed Record so adding a sort to PLANNER_SIDEBAR_SORTS without a label (or
 // vice versa) fails the type check instead of silently hiding the option.
@@ -188,6 +230,8 @@ const SORT_LABEL_KEYS: Record<PlannerSidebarSort, string> = {
 const sortOptions = computed<{value: PlannerSidebarSort, label: string}[]>(
 	() => PLANNER_SIDEBAR_SORTS.map(value => ({value, label: t(SORT_LABEL_KEYS[value])})),
 )
+
+const unscheduledSeconds = computed(() => props.tasks.reduce((sum, task) => sum + task.duration, 0))
 
 const isDropTarget = ref(false)
 
@@ -243,7 +287,7 @@ function overdueDateLabel(task: TaskResponse): string {
 }
 
 function onDragStart(event: DragEvent, task: TaskResponse) {
-	dragPreview?.start(task)
+	placement?.startDrag(task)
 	event.dataTransfer?.setData('text/plain', String(task.id))
 	event.dataTransfer?.setData(PLANNER_DRAG_FROM_SIDEBAR, '1')
 	if (event.dataTransfer) {
@@ -270,15 +314,67 @@ function onDragStart(event: DragEvent, task: TaskResponse) {
 		border-color: var(--primary);
 		background: var(--grey-100);
 	}
+
+	// Rises from the bottom edge over the grid, leaving the top of the grid in view.
+	&.is-sheet {
+		position: fixed;
+		inset-inline: 0;
+		// Above a banner along the bottom edge, which would cover the last tasks.
+		inset-block-end: var(--bottom-banners-end-height, 0);
+		z-index: 30;
+		inline-size: auto;
+		max-block-size: 75dvh;
+		padding-block-end: calc(.75rem + env(safe-area-inset-bottom));
+		border-end-start-radius: 0;
+		border-end-end-radius: 0;
+		border-block-end: 0;
+		box-shadow: 0 -4px 16px hsla(0, 0%, 0%, .2);
+		overscroll-behavior: contain;
+		animation: planner-sheet-in .18s ease-out;
+	}
+}
+
+.sheet-close {
+	position: absolute;
+	inset-block-start: .25rem;
+	inset-inline-end: .25rem;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	inline-size: 2.25rem;
+	block-size: 2.25rem;
+	color: var(--grey-500);
+}
+
+@keyframes planner-sheet-in {
+	from {
+		transform: translateY(100%);
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.planner-sidebar.is-sheet {
+		animation: none;
+	}
 }
 
 .sidebar-title {
+	display: flex;
+	align-items: center;
+	gap: .4rem;
 	font-size: .9rem;
 	margin-block-end: .5rem;
 
 	&.is-overdue {
 		color: var(--danger);
 	}
+}
+
+.sidebar-total {
+	color: var(--grey-500);
+	font-size: .8rem;
+	font-weight: 400;
+	font-variant-numeric: tabular-nums;
 }
 
 .overdue-count {
@@ -417,6 +513,45 @@ function onDragStart(event: DragEvent, task: TaskResponse) {
 	font-size: .75rem;
 	font-variant-numeric: tabular-nums;
 	white-space: nowrap;
+}
+
+// Picks the task to place it with a click or tap on the grid: what a finger and a keyboard have
+// in place of dragging the row there.
+.task-plan {
+	flex: 0 0 auto;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	margin-inline-start: auto;
+	padding: .15rem .3rem;
+	border: 0;
+	border-radius: 4px;
+	background: transparent;
+	color: var(--grey-400);
+	font-size: .8rem;
+	cursor: pointer;
+	opacity: 0;
+	transition: opacity .12s ease, color .12s ease;
+
+	.sidebar-task:is(:hover, :focus-within) &,
+	&.is-picked {
+		opacity: 1;
+	}
+
+	&:hover,
+	&:focus-visible,
+	&.is-picked {
+		color: var(--primary);
+	}
+
+	@media (hover: none) {
+		opacity: 1;
+	}
+
+	@media (pointer: coarse) {
+		padding: .4rem .6rem;
+		font-size: 1rem;
+	}
 }
 
 .task-percent {

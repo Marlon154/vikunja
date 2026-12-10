@@ -8,6 +8,8 @@
 			'is-dragging': isInteracting,
 			'is-moving': isMoving,
 			'is-completing': quickDone?.isLeaving(occurrence.task, 'grid'),
+			'is-underlay': placement?.picked.value != null,
+			'is-short': isShort,
 		}"
 		:style="blockStyle"
 		:title="tooltip"
@@ -75,10 +77,11 @@ import {formatDuration} from '@/helpers/time/taskDuration'
 import {isEditorContentEmpty} from '@/helpers/editorContentEmpty'
 import PriorityLabel from '@/components/tasks/partials/PriorityLabel.vue'
 import PlannerDoneCheck from '../PlannerDoneCheck.vue'
-import {ALL_DAY_DROP_TARGET, PLANNER_QUICK_DONE, type PlannedOccurrence} from '../helpers/types'
+import {ALL_DAY_DROP_TARGET, PLANNER_PLACEMENT, PLANNER_QUICK_DONE, type PlannedOccurrence} from '../helpers/types'
 import {plannerTaskColor} from '../helpers/taskColor'
 import {usePlannerTimeFormatter} from '../helpers/usePlannerTimeFormatter'
 import {atMinutesOfDay, daysBetween, minutesOfDay} from '../helpers/plannerDates'
+import {createEdgeAutoScroll} from '../helpers/edgeAutoScroll'
 
 const props = defineProps<{
 	occurrence: PlannedOccurrence
@@ -100,6 +103,7 @@ const projectList = useProjects()
 const blockEl = ref<HTMLElement | null>(null)
 const allDayDropTarget = inject(ALL_DAY_DROP_TARGET, ref(null))
 const quickDone = inject(PLANNER_QUICK_DONE, null)
+const placement = inject(PLANNER_PLACEMENT, null)
 
 const resizeDeltaMinutes = ref(0)
 const isInteracting = ref(false)
@@ -140,6 +144,10 @@ const effectiveHeight = computed(() => Math.max(
 	(props.durationMinutes + resizeDeltaMinutes.value) * props.pxPerMinute,
 	props.slotMinutes * props.pxPerMinute,
 ))
+
+// Too low for two lines of text: the time and the title share one.
+const SHORT_BLOCK_PX = 34
+const isShort = computed(() => effectiveHeight.value < SHORT_BLOCK_PX)
 
 const blockStyle = computed(() => ({
 	top: `${effectiveTop.value}px`,
@@ -214,6 +222,8 @@ function detachInteraction() {
 	if (activeCancel) {
 		document.removeEventListener('pointercancel', activeCancel)
 	}
+	autoScroll.stop()
+	afterAutoScroll = null
 	activeMove = null
 	activeUp = null
 	activeCancel = null
@@ -231,9 +241,18 @@ function attachInteraction(onMove: (e: PointerEvent) => void, onUp: (e: PointerE
 
 // The grid scrolls under a drag (wheel, trackpad) without the pointer moving,
 // so a drag's vertical distance is the pointer's plus what the grid scrolled.
-function gridScrollTop(): number {
-	return blockEl.value?.closest('.grid-body')?.scrollTop ?? 0
+function gridBody(): HTMLElement | null {
+	return blockEl.value?.closest<HTMLElement>('.grid-body') ?? null
 }
+
+function gridScrollTop(): number {
+	return gridBody()?.scrollTop ?? 0
+}
+
+// Dragging or resizing towards the top or bottom of the grid scrolls it, so a block can go
+// to a time that is out of view without letting go of it.
+let afterAutoScroll: (() => void) | null = null
+const autoScroll = createEdgeAutoScroll(gridBody, () => afterAutoScroll?.())
 
 function onMovePointerDown(event: PointerEvent) {
 	// Only the primary button drags or opens. A right click that opens the
@@ -284,6 +303,7 @@ function onMovePointerDown(event: PointerEvent) {
 		}
 		hitPos = {x: e.clientX - grabOffset.value.x, y: e.clientY - grabOffset.value.y}
 		cursorPos = {x: e.clientX, y: e.clientY}
+		autoScroll.update(e.clientY)
 		if (rafId === null) {
 			rafId = requestAnimationFrame(() => {
 				previewPos.value = hitPos
@@ -401,9 +421,18 @@ function onResizePointerDown(event: PointerEvent) {
 	const startY = event.clientY
 	const startScrollTop = gridScrollTop()
 
+	let pointerY = startY
+	const applyDelta = () => {
+		resizeDeltaMinutes.value = snap(pointerY - startY + gridScrollTop() - startScrollTop)
+	}
+	// The grid scrolling under a resting pointer moves the edge as well.
+	afterAutoScroll = applyDelta
+
 	const onMove = (e: PointerEvent) => {
 		isInteracting.value = true
-		resizeDeltaMinutes.value = snap(e.clientY - startY + gridScrollTop() - startScrollTop)
+		pointerY = e.clientY
+		applyDelta()
+		autoScroll.update(e.clientY)
 	}
 
 	const onCancel = () => {
@@ -438,6 +467,8 @@ function onResizePointerDown(event: PointerEvent) {
 <style lang="scss" scoped>
 .calendar-block {
 	position: absolute;
+	// Lets the text adapt to blocks squeezed side by side or into a narrow day.
+	container-type: inline-size;
 	overflow: hidden;
 	padding: 2px 6px;
 	border-radius: 4px;
@@ -463,6 +494,11 @@ function onResizePointerDown(event: PointerEvent) {
 		pointer-events: none;
 	}
 
+	// While a picked task waits to be placed, a click on a block means the slot under it.
+	&.is-underlay {
+		pointer-events: none;
+	}
+
 	&.is-ghost {
 		opacity: .45;
 		cursor: pointer;
@@ -480,6 +516,35 @@ function onResizePointerDown(event: PointerEvent) {
 
 		.block-title {
 			text-decoration: line-through;
+		}
+	}
+
+	&.is-short {
+		display: flex;
+		align-items: baseline;
+		gap: .35rem;
+		padding-block: 1px;
+
+		.block-time {
+			flex: 0 0 auto;
+			padding-inline-end: 0;
+		}
+
+		.block-title {
+			flex: 1 1 auto;
+			min-inline-size: 0;
+			overflow: hidden;
+			text-overflow: ellipsis;
+			white-space: nowrap;
+		}
+
+		&:not(.is-ghost) .block-title {
+			padding-inline-end: 1.1rem;
+		}
+
+		.block-meta,
+		.grip-dot {
+			display: none;
 		}
 	}
 }
@@ -568,13 +633,61 @@ function onResizePointerDown(event: PointerEvent) {
 	align-items: center;
 	justify-content: center;
 	gap: 3px;
+
+	// A finger needs more to hold on to than a cursor.
+	@media (pointer: coarse) {
+		block-size: 14px;
+	}
 }
 
+// The grip shows where a cursor is, and always where there is none to hover with. It sits
+// on a strip of the block's own colour, so text running under it does not show through.
 .grip-dot {
 	inline-size: 3px;
 	block-size: 3px;
 	border-radius: 50%;
 	background-color: var(--block-text);
+	opacity: 0;
+	transition: opacity .12s ease;
+}
+
+.calendar-block:hover .grip-dot,
+.calendar-block:focus-visible .grip-dot,
+.calendar-block.is-dragging .grip-dot {
 	opacity: .8;
+}
+
+.calendar-block:hover .resize-handle,
+.calendar-block.is-dragging .resize-handle {
+	background-color: var(--block-color);
+}
+
+@container (max-width: 5.5rem) {
+	.block-time {
+		font-size: .75rem;
+	}
+
+	.block-title {
+		font-size: .8rem;
+	}
+
+	.block-project {
+		display: none;
+	}
+
+	// One line holds either the time or the title; the block's place already tells the time.
+	.is-short .block-time {
+		display: none;
+	}
+}
+
+@media (hover: none) {
+	.grip-dot {
+		opacity: .8;
+	}
+
+	.resize-handle {
+		background-color: var(--block-color);
+	}
 }
 </style>

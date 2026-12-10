@@ -9,6 +9,9 @@
 		@drop="onDrop"
 		@dblclick="onDblClick"
 		@pointerdown="onCreatePointerDown"
+		@click="onPlaceClick"
+		@pointermove="onPlaceHover"
+		@pointerleave="onPlaceLeave"
 	>
 		<div
 			v-for="hour in 24"
@@ -72,7 +75,7 @@ import CalendarBlock from './CalendarBlock.vue'
 import type {TimedBlock} from '../helpers/dayLayout'
 import {useLongPress} from '../helpers/useLongPress'
 import {atMinutesOfDay, minutesOfDay} from '../helpers/plannerDates'
-import {PLANNER_DRAG_PREVIEW} from '../helpers/types'
+import {PLANNER_PLACEMENT} from '../helpers/types'
 import {usePlannerTimeFormatter} from '../helpers/usePlannerTimeFormatter'
 
 const props = defineProps<{
@@ -91,7 +94,7 @@ const emit = defineEmits<{
 
 const columnEl = ref<HTMLElement | null>(null)
 const isDropTarget = ref(false)
-const dragPreview = inject(PLANNER_DRAG_PREVIEW, null)
+const placement = inject(PLANNER_PLACEMENT, null)
 const formatTime = usePlannerTimeFormatter()
 // Where the dragged task would start if it were dropped now.
 const dropMinutes = ref<number | null>(null)
@@ -99,7 +102,7 @@ const dropMinutes = ref<number | null>(null)
 // The slot a dragged task would take, as long as the task itself. A drag from outside the planner
 // says nothing about its length and only lights up the column.
 const dropPreview = computed(() => {
-	const seconds = dragPreview?.seconds.value ?? null
+	const seconds = placement?.seconds.value ?? null
 	if (!isDropTarget.value || dropMinutes.value === null || seconds === null) {
 		return null
 	}
@@ -116,6 +119,35 @@ const dropPreview = computed(() => {
 function onDragOver(event: DragEvent) {
 	isDropTarget.value = true
 	dropMinutes.value = minutesAt(event.clientY)
+}
+
+// A task picked in the sidebar lands where the grid is clicked or tapped next. A mouse shows
+// the slot under it first, like a drag does; a finger has nothing to hover with.
+const picked = computed(() => placement?.picked.value ?? null)
+
+function onPlaceClick(event: MouseEvent) {
+	if (!picked.value) {
+		return
+	}
+	isDropTarget.value = false
+	dropMinutes.value = null
+	emit('dropTask', {taskId: picked.value.id, minutes: minutesAt(event.clientY)})
+}
+
+function onPlaceHover(event: PointerEvent) {
+	if (!picked.value || event.pointerType !== 'mouse') {
+		return
+	}
+	isDropTarget.value = true
+	dropMinutes.value = minutesAt(event.clientY)
+}
+
+function onPlaceLeave() {
+	if (!picked.value) {
+		return
+	}
+	isDropTarget.value = false
+	dropMinutes.value = null
 }
 // A ticking clock (not a mount-time snapshot) so the now-line moves to the
 // right column when midnight passes without a remount.
@@ -189,14 +221,14 @@ function onEmptyArea(target: EventTarget | null): boolean {
 
 // Desktop: double-click an empty slot to create with the default duration.
 function onDblClick(event: MouseEvent) {
-	if (!onEmptyArea(event.target)) {
+	if (!onEmptyArea(event.target) || picked.value) {
 		return
 	}
 	emit('createTask', {startMinutes: minutesAt(event.clientY), endMinutes: null})
 }
 
 function onCreatePointerDown(event: PointerEvent) {
-	if (!onEmptyArea(event.target) || (event.pointerType === 'mouse' && event.button !== 0)) {
+	if (!onEmptyArea(event.target) || picked.value || (event.pointerType === 'mouse' && event.button !== 0)) {
 		return
 	}
 	const startY = event.clientY

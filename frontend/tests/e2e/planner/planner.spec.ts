@@ -331,6 +331,151 @@ test.describe('Planner', () => {
 		})
 	})
 
+	test.describe('on a phone', () => {
+		test.use({viewport: {width: 390, height: 844}, hasTouch: true})
+
+		const PX_PER_HOUR = 60
+
+		async function openPlanner(page: Page) {
+			await page.addInitScript(pxPerHour => {
+				localStorage.setItem('planner-px-per-hour', String(pxPerHour))
+				localStorage.setItem('planner-user-zoomed', 'true')
+			}, PX_PER_HOUR)
+			await page.goto('/planner')
+			await expect(page.locator('.calendar-grid')).toBeVisible()
+		}
+
+		test('shows three days and keeps the task list in a sheet', async ({authenticatedPage: page}) => {
+			await TaskFactory.create(1, {
+				id: 940,
+				title: 'Task in the sheet',
+				project_id: projects[0].id,
+			}, false)
+			await openPlanner(page)
+
+			await expect(page.locator('.day-head')).toHaveCount(3)
+			await expect(page.locator('.day-head').first()).toHaveAttribute('data-day', dayjs().format('YYYY-MM-DD'))
+			await expect(page.locator('.planner-sidebar')).toHaveCount(0)
+
+			await page.locator('.sidebar-toggle').click()
+			await expect(page.locator('.planner-sidebar.is-sheet')).toContainText('Task in the sheet')
+
+			await page.locator('.sheet-close').click()
+			await expect(page.locator('.planner-sidebar')).toHaveCount(0)
+		})
+
+		test('a task picked in the sheet lands where the grid is tapped', async ({authenticatedPage: page}) => {
+			await TaskFactory.create(1, {
+				id: 941,
+				title: 'Tapped into place',
+				project_id: projects[0].id,
+				duration: 5400,
+			}, false)
+			await openPlanner(page)
+
+			await page.locator('.sidebar-toggle').click()
+			await page.locator('.sidebar-task', {hasText: 'Tapped into place'}).locator('.task-plan').click()
+			// The sheet gets out of the way of the grid.
+			await expect(page.locator('.planner-sidebar')).toHaveCount(0)
+			await expect(page.locator('.placement-bar')).toContainText('Tapped into place')
+
+			const saved = page.waitForResponse(response =>
+				response.url().includes('/tasks/941') && response.request().method() === 'PATCH')
+			await page.locator('.day-column').first().tap({position: {x: 40, y: 9 * PX_PER_HOUR}})
+			const task = await (await saved).json()
+
+			expect(dayjs(task.start_date).format('HH:mm')).toBe('09:00')
+			expect(dayjs(task.end_date).diff(task.start_date, 'minute')).toBe(90)
+			await expect(page.locator('.placement-bar')).toHaveCount(0)
+			await expect(page.locator('.calendar-block', {hasText: 'Tapped into place'})).toBeVisible()
+		})
+
+		test('cancelling leaves the picked task unscheduled', async ({authenticatedPage: page}) => {
+			await TaskFactory.create(1, {
+				id: 942,
+				title: 'Picked then dropped',
+				project_id: projects[0].id,
+			}, false)
+			await openPlanner(page)
+
+			await page.locator('.sidebar-toggle').click()
+			await page.locator('.sidebar-task', {hasText: 'Picked then dropped'}).locator('.task-plan').click()
+			await page.locator('.placement-bar button').click()
+			await expect(page.locator('.placement-bar')).toHaveCount(0)
+
+			// A tap on the grid is an ordinary tap again.
+			await page.locator('.day-column').first().tap({position: {x: 40, y: 9 * PX_PER_HOUR}})
+			await expect(page.locator('.calendar-block')).toHaveCount(0)
+		})
+
+		test('a sideways swipe over the grid turns to the next days', async ({authenticatedPage: page}) => {
+			await openPlanner(page)
+			const touch = await page.context().newCDPSession(page)
+			// The loading screen fades out over the grid and would take the swipe.
+			await expect(page.locator('.vikunja-loading')).toHaveCount(0)
+
+			await touch.send('Input.dispatchTouchEvent', {type: 'touchStart', touchPoints: [{x: 320, y: 600}]})
+			for (const x of [280, 230, 180, 130, 90]) {
+				await touch.send('Input.dispatchTouchEvent', {type: 'touchMove', touchPoints: [{x, y: 602}]})
+			}
+			await touch.send('Input.dispatchTouchEvent', {type: 'touchEnd', touchPoints: []})
+
+			await expect(page.locator('.day-head').first())
+				.toHaveAttribute('data-day', dayjs().add(3, 'day').format('YYYY-MM-DD'))
+		})
+	})
+
+	test('a moved task can be put back with undo', async ({authenticatedPage: page, apiContext}) => {
+		await TaskFactory.create(1, {
+			id: 945,
+			title: 'Moved by mistake',
+			project_id: projects[0].id,
+			duration: 3600,
+		}, false)
+		await page.addInitScript(() => localStorage.setItem('planner-view-mode', 'day'))
+		await page.goto('/planner')
+
+		const saved = page.waitForResponse(response =>
+			response.url().includes('/tasks/945') && response.request().method() === 'PATCH')
+		await page.locator('.planner-sidebar .sidebar-task', {hasText: 'Moved by mistake'})
+			.dragTo(page.locator('.day-column'), {targetPosition: {x: 40, y: 200}})
+		await saved
+		await expect(page.locator('.calendar-block', {hasText: 'Moved by mistake'})).toBeVisible()
+
+		const undone = page.waitForResponse(response =>
+			response.url().includes('/tasks/945') && response.request().method() === 'PATCH')
+		await page.locator('.global-notification').getByRole('button', {name: 'Undo'}).click()
+		await undone
+
+		await expect(page.locator('.calendar-block', {hasText: 'Moved by mistake'})).toHaveCount(0)
+		await expect(page.locator('.planner-sidebar')).toContainText('Moved by mistake')
+		const token = await page.evaluate(() => localStorage.getItem('token'))
+		const task = await (await apiContext.get('tasks/945', {headers: {Authorization: `Bearer ${token}`}})).json()
+		expect(task.duration).toBe(3600)
+		expect(dayjs(task.start_date).year()).toBeLessThan(1900)
+	})
+
+	test('shows how much time is planned on a day', async ({authenticatedPage: page}) => {
+		await TaskFactory.create(1, {
+			id: 946,
+			title: 'First planned block',
+			project_id: projects[0].id,
+			start_date: todayAt(9),
+			end_date: todayAt(11),
+		}, false)
+		await TaskFactory.create(1, {
+			id: 947,
+			title: 'Second planned block',
+			project_id: projects[0].id,
+			start_date: todayAt(13),
+			end_date: dayjs(todayAt(13)).add(30, 'minute').toISOString(),
+		}, false)
+		await page.goto('/planner')
+
+		await expect(page.locator(`.day-head[data-day="${dayjs().format('YYYY-MM-DD')}"] .day-load`))
+			.toHaveText('2h 30m')
+	})
+
 	test.describe('month view', () => {
 		// Anchored to the middle of the current month so these days are always on
 		// the grid, whichever day of the month the suite happens to run on.

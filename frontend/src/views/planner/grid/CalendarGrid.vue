@@ -7,6 +7,7 @@
 			class="grid-head"
 			:style="headerStyle"
 			@touchstart.passive="onTouchStart"
+			@touchmove.passive="onTouchMove"
 			@touchend.passive="onTouchEnd"
 		>
 			<div class="axis-gutter" />
@@ -21,9 +22,16 @@
 				@dragover.prevent="allDayDropDay = formatDayKey(day)"
 				@dragleave="onAllDayDragLeave($event, day)"
 				@drop="onAllDayDrop($event, day)"
+				@click.capture="onAllDayPlace($event, day)"
 			>
 				<span class="day-name">{{ formatWeekday(day) }}</span>
 				<span class="day-number">{{ day.getDate() }}</span>
+				<span
+					v-if="plannedMinutes(day) > 0"
+					class="day-load"
+					:class="{'is-over': plannedMinutes(day) > workingMinutes}"
+					:title="$t('planner.plannedTime')"
+				>{{ formatDuration(plannedMinutes(day) * 60) }}</span>
 			</div>
 		</div>
 
@@ -45,6 +53,7 @@
 				@drop="onAllDayDrop($event, day)"
 				@dblclick="onAllDayDblClick($event, day)"
 				@pointerdown="onAllDayPointerDown($event, day)"
+				@click.capture="onAllDayPlace($event, day)"
 			>
 				<!-- The check is a sibling of the chip: a button can't hold another. -->
 				<div
@@ -80,6 +89,9 @@
 		<div
 			ref="bodyEl"
 			class="grid-body"
+			@touchstart.passive="onTouchStart"
+			@touchmove.passive="onTouchMove"
+			@touchend.passive="onTouchEnd"
 		>
 			<div
 				class="grid-content"
@@ -125,10 +137,11 @@ import {useTimeFormat} from '@/composables/useTimeFormat'
 import {TIME_FORMAT} from '@/constants/timeFormat'
 import {getTextColor} from '@/helpers/color/getTextColor'
 import {formatDate, useWeekDayFromDate} from '@/helpers/time/formatDate'
+import {formatDuration} from '@/helpers/time/taskDuration'
 import CalendarDayColumn from './CalendarDayColumn.vue'
 import PlannerDoneCheck from '../PlannerDoneCheck.vue'
 import {allDayItemsByDay as buildAllDayItemsByDay, timedBlocksByDay, dayKey} from '../helpers/dayLayout'
-import {ALL_DAY_DROP_TARGET, PLANNER_DRAG_FROM_DAY, PLANNER_DRAG_PREVIEW, PLANNER_QUICK_DONE} from '../helpers/types'
+import {ALL_DAY_DROP_TARGET, PLANNER_DRAG_FROM_DAY, PLANNER_PLACEMENT, PLANNER_QUICK_DONE} from '../helpers/types'
 import {plannerTaskColor} from '../helpers/taskColor'
 import {useLongPress} from '../helpers/useLongPress'
 
@@ -140,6 +153,8 @@ const props = defineProps<{
 	dayEndHour: number
 	pxPerHour: number
 	autoFit: boolean
+	// Changes whenever the grid should scroll to the current time.
+	nowSignal?: number
 }>()
 
 const emit = defineEmits<{
@@ -150,12 +165,13 @@ const emit = defineEmits<{
 	createTask: [payload: {day: Date, startMinutes: number, endMinutes: number | null}]
 	createAllDay: [payload: {day: Date}]
 	navigate: [delta: number]
+	page: [direction: 1 | -1]
 	'update:pxPerHour': [value: number]
 }>()
 
 const projectList = useProjects()
 const quickDone = inject(PLANNER_QUICK_DONE, null)
-const dragPreview = inject(PLANNER_DRAG_PREVIEW, null)
+const placement = inject(PLANNER_PLACEMENT, null)
 const {store: timeFormat} = useTimeFormat()
 const bodyEl = ref<HTMLElement | null>(null)
 const scrollbarWidth = ref(0)
@@ -188,12 +204,23 @@ function onAllDayDragLeave(event: DragEvent, day: Date) {
 }
 
 function onChipDragStart(event: DragEvent, task: TaskResponse, day: Date) {
-	dragPreview?.start(task)
+	placement?.startDrag(task)
 	event.dataTransfer?.setData('text/plain', String(task.id))
 	event.dataTransfer?.setData(PLANNER_DRAG_FROM_DAY, formatDayKey(day))
 	if (event.dataTransfer) {
 		event.dataTransfer.effectAllowed = 'move'
 	}
+}
+
+// A task picked in the sidebar becomes an all-day task of the day that is clicked or tapped,
+// also on one of its chips: capturing keeps the chip from opening its task instead.
+function onAllDayPlace(event: MouseEvent, day: Date) {
+	const picked = placement?.picked.value
+	if (!picked) {
+		return
+	}
+	event.stopPropagation()
+	emit('dropAllDay', {taskId: picked.id, day})
 }
 
 function onAllDayCell(target: EventTarget | null): boolean {
@@ -202,7 +229,7 @@ function onAllDayCell(target: EventTarget | null): boolean {
 
 // Desktop: double-click an empty all-day cell to create an all-day task.
 function onAllDayDblClick(event: MouseEvent, day: Date) {
-	if (onAllDayCell(event.target)) {
+	if (onAllDayCell(event.target) && !placement?.picked.value) {
 		emit('createAllDay', {day})
 	}
 }
@@ -210,7 +237,7 @@ function onAllDayDblClick(event: MouseEvent, day: Date) {
 // Touch/pen: long-press an empty all-day cell to create.
 const longPress = useLongPress()
 function onAllDayPointerDown(event: PointerEvent, day: Date) {
-	if (!onAllDayCell(event.target)) {
+	if (!onAllDayCell(event.target) || placement?.picked.value) {
 		return
 	}
 	longPress.start(event, () => emit('createAllDay', {day}))
@@ -219,11 +246,16 @@ function onAllDayPointerDown(event: PointerEvent, day: Date) {
 // Horizontal wheel/trackpad scroll slides the window a day at a time, with a
 // short cooldown so one flick doesn't skip several days.
 let navCooldown = false
-function navigate(delta: number) {
+// A swipe turns the page, as the arrows do; a sideways scroll slides on by a day.
+function navigate(delta: 1 | -1, wholePage = false) {
 	if (navCooldown) {
 		return
 	}
-	emit('navigate', delta)
+	if (wholePage) {
+		emit('page', delta)
+	} else {
+		emit('navigate', delta)
+	}
 	navCooldown = true
 	setTimeout(() => navCooldown = false, 250)
 }
@@ -236,20 +268,56 @@ function onWheel(event: WheelEvent) {
 	navigate(event.deltaX > 0 ? 1 : -1)
 }
 
-// Touch swipe on the day header navigates without colliding with the grid's
-// create/paint gestures, which live in the columns below.
+// A sideways swipe navigates, on the day header and on the grid itself. The grid's own touch
+// gestures all start with holding still (picking up a block, creating a task) or sit on the resize
+// handle, so only a finger that sets off before any of those holds is up, and then moves clearly
+// sideways, is a swipe.
+const SWIPE_MIN_PX = 60
+const SWIPE_MAX_MS = 700
+const SWIPE_START_PX = 10
+const SWIPE_START_MS = 300
 let touchStartX = 0
 let touchStartY = 0
+let touchStartTime = 0
+let touchIsSwipe = false
+let touchSetOff = false
 function onTouchStart(event: TouchEvent) {
 	touchStartX = event.touches[0].clientX
 	touchStartY = event.touches[0].clientY
+	touchStartTime = event.timeStamp
+	touchSetOff = false
+	touchIsSwipe = event.touches.length === 1
+		&& !(event.target as HTMLElement | null)?.closest?.('.resize-handle')
+}
+
+function onTouchMove(event: TouchEvent) {
+	// A block that was picked up keeps the finger for itself.
+	if (event.defaultPrevented) {
+		touchIsSwipe = false
+	}
+	if (!touchIsSwipe || touchSetOff) {
+		return
+	}
+	const dx = event.touches[0].clientX - touchStartX
+	const dy = event.touches[0].clientY - touchStartY
+	if (Math.abs(dx) > SWIPE_START_PX || Math.abs(dy) > SWIPE_START_PX) {
+		touchSetOff = true
+		touchIsSwipe = event.timeStamp - touchStartTime < SWIPE_START_MS
+	}
 }
 
 function onTouchEnd(event: TouchEvent) {
+	if (!touchIsSwipe || !touchSetOff) {
+		return
+	}
 	const dx = event.changedTouches[0].clientX - touchStartX
 	const dy = event.changedTouches[0].clientY - touchStartY
-	if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy)) {
-		navigate(dx < 0 ? 1 : -1)
+	if (
+		Math.abs(dx) > SWIPE_MIN_PX
+		&& Math.abs(dx) > 2 * Math.abs(dy)
+		&& event.timeStamp - touchStartTime < SWIPE_MAX_MS
+	) {
+		navigate(dx < 0 ? 1 : -1, true)
 	}
 }
 
@@ -259,6 +327,25 @@ const pxPerMinute = computed(() => props.pxPerHour / 60)
 // task's recurrence is walked once for the whole visible range.
 const allDayItemsByDay = computed(() => buildAllDayItemsByDay(props.tasks, props.days))
 const timedBlocks = computed(() => timedBlocksByDay(props.tasks, props.days, props.slotMinutes))
+
+// How much of each day is planned: its timed blocks that are still to do, projected repeats
+// included. Blocks that overlap count twice, as the work does.
+const plannedMinutesByDay = computed(() => {
+	const totals = new Map<string, number>()
+	for (const [key, blocks] of timedBlocks.value) {
+		totals.set(key, blocks.reduce(
+			(sum, block) => block.occurrence.task.done ? sum : sum + block.durationMinutes,
+			0,
+		))
+	}
+	return totals
+})
+
+function plannedMinutes(day: Date): number {
+	return plannedMinutesByDay.value.get(formatDayKey(day)) ?? 0
+}
+
+const workingMinutes = computed(() => Math.max(props.dayEndHour - props.dayStartHour, 0) * 60)
 
 // The body has a vertical scrollbar but the header/all-day rows don't; reserve
 // the same width on them so the day-column verticals line up.
@@ -321,6 +408,15 @@ watch(() => [props.dayStartHour, props.dayEndHour, props.autoFit], () => {
 // so day changes only re-measure — the new content can toggle the scrollbar.
 watch(() => props.days, () => nextTick(() => measureScrollbar()))
 
+// "Today" also brings the current time into view, a third down the grid.
+watch(() => props.nowSignal, () => nextTick(() => {
+	if (bodyEl.value) {
+		const now = dayjs()
+		const nowPx = (now.hour() + now.minute() / 60) * props.pxPerHour
+		bodyEl.value.scrollTo({top: Math.max(nowPx - bodyEl.value.clientHeight / 3, 0), behavior: 'smooth'})
+	}
+}))
+
 watch(() => props.pxPerHour, () => nextTick(() => {
 	scrollToDayStart()
 	measureScrollbar()
@@ -345,6 +441,7 @@ function formatHour(hour: number): string {
 
 <style lang="scss" scoped>
 $gutter-width: 3.5rem;
+$gutter-width-mobile: 2.6rem;
 
 .calendar-grid {
 	display: flex;
@@ -387,6 +484,22 @@ $gutter-width: 3.5rem;
 
 	.day-number {
 		font-size: 1.1rem;
+	}
+
+	.day-load {
+		display: block;
+		color: var(--grey-500);
+		font-size: .7rem;
+		font-weight: 400;
+		font-variant-numeric: tabular-nums;
+		line-height: 1.2;
+		white-space: nowrap;
+
+		// More planned than the working hours hold.
+		&.is-over {
+			color: var(--danger);
+			font-weight: 700;
+		}
 	}
 }
 
@@ -509,5 +622,25 @@ $gutter-width: 3.5rem;
 	display: flex;
 	flex: 1 1 auto;
 	min-inline-size: 0;
+}
+
+@media screen and (max-width: $tablet) {
+	.axis-gutter,
+	.time-axis {
+		flex-basis: $gutter-width-mobile;
+		inline-size: $gutter-width-mobile;
+	}
+
+	.all-day-label {
+		font-size: .6rem;
+	}
+
+	.axis-hour {
+		padding-inline-end: .2rem;
+
+		span {
+			font-size: .65rem;
+		}
+	}
 }
 </style>

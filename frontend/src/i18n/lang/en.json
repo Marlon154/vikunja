@@ -962,6 +962,11 @@
     "sortRandom": "Random",
     "sortDurationDesc": "Duration (Longest first)",
     "sortDurationAsc": "Duration (Shortest first)",
+    "someDays": "{count} days",
+    "placeTask": "Plan “{task}”: pick it, then choose a time on the grid",
+    "placeHint": "Choose a time for “{task}”",
+    "unscheduledTotal": "Time the unscheduled tasks take in total",
+    "plannedTime": "Time planned on this day",
     "settings": {
       "title": "View settings",
       "dayStart": "Day starts at",
