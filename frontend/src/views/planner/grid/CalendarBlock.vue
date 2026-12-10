@@ -145,8 +145,8 @@ const effectiveHeight = computed(() => Math.max(
 	props.slotMinutes * props.pxPerMinute,
 ))
 
-// Too low for two lines of text: the time and the title share one.
-const SHORT_BLOCK_PX = 34
+// Too low for two lines of text above the resize handle: the time and the title share one.
+const SHORT_BLOCK_PX = 44
 const isShort = computed(() => effectiveHeight.value < SHORT_BLOCK_PX)
 
 const blockStyle = computed(() => ({
@@ -525,7 +525,8 @@ function onResizePointerDown(event: PointerEvent) {
 		gap: .35rem;
 		padding-block: 1px;
 
-		.block-time {
+		.block-time,
+		&:not(.is-ghost) .block-time {
 			flex: 0 0 auto;
 			padding-inline-end: 0;
 		}
@@ -538,13 +539,26 @@ function onResizePointerDown(event: PointerEvent) {
 			white-space: nowrap;
 		}
 
-		&:not(.is-ghost) .block-title {
+		// Room for the done check, where and while it shows.
+		&:not(.is-ghost):is(:hover, :focus-within) .block-title {
 			padding-inline-end: 1.1rem;
+		}
+
+		@media (hover: none) {
+			&:not(.is-ghost) .block-title {
+				padding-inline-end: 1.1rem;
+			}
 		}
 
 		.block-meta,
 		.grip-dot {
 			display: none;
+		}
+
+		// The one line of text fills the block, so the handle is a thin, clear edge under it.
+		.resize-handle {
+			block-size: 5px;
+			background-color: transparent;
 		}
 	}
 }

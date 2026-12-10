@@ -387,6 +387,20 @@ function onDblClick(event: MouseEvent, day: Date) {
 	}
 }
 
+// A phone's month cell fits a handful of letters. They all go to the title; tasks are ticked
+// off in the day views, or from the task itself.
+@media screen and (max-width: $tablet) {
+	.month-item .chip-check {
+		display: none;
+	}
+
+	.month-chip,
+	.month-item.has-check .month-chip {
+		padding-inline: .2rem;
+		text-overflow: clip;
+	}
+}
+
 .month-more {
 	padding: .05rem .3rem;
 	border: 0;
