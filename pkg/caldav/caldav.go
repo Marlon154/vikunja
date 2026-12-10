@@ -267,7 +267,10 @@ func repeatRule(t *Todo) string {
 	case models.RepeatUnitWeek:
 		return "FREQ=WEEKLY" + interval
 	case models.RepeatUnitWeekday:
-		return "FREQ=WEEKLY" + interval + ";BYDAY=" + byDay(shiftWeekdays(t.RepeatWeekdays, repeatDayOffset(t))) + ";WKST=MO"
+		// The repeat counts weeks from Monday on its own days, so the week start moves with them.
+		offset := repeatDayOffset(t)
+		weekStart := icalWeekdays[((1+offset)%7+7)%7]
+		return "FREQ=WEEKLY" + interval + ";BYDAY=" + byDay(shiftWeekdays(t.RepeatWeekdays, offset)) + ";WKST=" + weekStart
 	case models.RepeatUnitMonth:
 		if repeatDayOffset(t) != 0 {
 			// The day clients expand from is another one than the repeat's; its

@@ -647,7 +647,7 @@ func TestConvertTodoistToVikunja(t *testing.T) {
 	t.Cleanup(func() { _ = spool.Close() })
 
 	doneItems := make(map[string]*doneItem)
-	hierachie, err := convertTodoistToVikunja(testSync, doneItems, spool)
+	hierachie, err := convertTodoistToVikunja(testSync, doneItems, spool, time.UTC)
 	require.NoError(t, err)
 	assert.NotNil(t, hierachie)
 	if diff, equal := messagediff.PrettyDiff(hierachie, expectedHierachie); !equal {
@@ -695,7 +695,7 @@ func TestConvertTodoistToVikunjaWithBrokenAttachment(t *testing.T) {
 		},
 	}
 
-	hierachie, err := convertTodoistToVikunja(testSync, make(map[string]*doneItem), nil)
+	hierachie, err := convertTodoistToVikunja(testSync, make(map[string]*doneItem), nil, time.UTC)
 	require.NoError(t, err)
 	require.Len(t, hierachie, 2)
 	require.Len(t, hierachie[1].Tasks, 1)
@@ -736,7 +736,7 @@ func TestConvertTodoistToVikunjaFailsOnSpoolError(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, spool.Close())
 
-	_, err = convertTodoistToVikunja(testSync, make(map[string]*doneItem), spool)
+	_, err = convertTodoistToVikunja(testSync, make(map[string]*doneItem), spool, time.UTC)
 	assert.True(t, migration.IsErrSpoolFailed(err), "got %v", err)
 }
 
@@ -785,7 +785,7 @@ func TestConvertTodoistToVikunjaSkipsFailedDownload(t *testing.T) {
 		require.NoError(t, spool.Close())
 	})
 
-	hierachie, err := convertTodoistToVikunja(testSync, make(map[string]*doneItem), spool)
+	hierachie, err := convertTodoistToVikunja(testSync, make(map[string]*doneItem), spool, time.UTC)
 	require.NoError(t, err)
 	require.Len(t, hierachie, 2)
 	require.Len(t, hierachie[1].Tasks, 1)
@@ -810,7 +810,7 @@ func TestConvertTodoistToVikunjaPreservesDescriptions(t *testing.T) {
 		]
 	}`), testSync))
 
-	hierachie, err := convertTodoistToVikunja(testSync, make(map[string]*doneItem), nil)
+	hierachie, err := convertTodoistToVikunja(testSync, make(map[string]*doneItem), nil, time.UTC)
 	require.NoError(t, err)
 	require.Len(t, hierachie, 2)
 	require.Len(t, hierachie[1].Tasks, 3)
@@ -852,6 +852,29 @@ func TestIsDownloadableURL(t *testing.T) {
 			assert.Equal(t, tt.want, isDownloadableURL(tt.url))
 		})
 	}
+}
+
+func TestParseDate(t *testing.T) {
+	berlin, err := time.LoadLocation("Europe/Berlin")
+	require.NoError(t, err)
+
+	t.Run("a date without a time ends on that day for the user", func(t *testing.T) {
+		// 2026-12-14 is a Monday. Read as UTC it would be Tuesday 00:59 in Berlin.
+		date, err := parseDate("2026-12-14", berlin)
+		require.NoError(t, err)
+		assert.Equal(t, time.Date(2026, time.December, 14, 23, 59, 0, 0, berlin), date)
+		assert.Equal(t, time.Monday, date.In(berlin).Weekday())
+	})
+	t.Run("a time without a zone is the user's", func(t *testing.T) {
+		date, err := parseDate("2026-12-14T23:30:00", berlin)
+		require.NoError(t, err)
+		assert.True(t, time.Date(2026, time.December, 14, 23, 30, 0, 0, berlin).Equal(date))
+	})
+	t.Run("a time in UTC stays as it is", func(t *testing.T) {
+		date, err := parseDate("2026-12-14T23:30:00Z", berlin)
+		require.NoError(t, err)
+		assert.True(t, time.Date(2026, time.December, 14, 23, 30, 0, 0, time.UTC).Equal(date))
+	})
 }
 
 func TestParseTodoistRepeat(t *testing.T) {

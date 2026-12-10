@@ -974,7 +974,17 @@ func TestRepeatRule(t *testing.T) {
 				RepeatUnit: models.RepeatUnitWeekday, RepeatInterval: 1, RepeatWeekdays: models.DefaultWorkDays,
 				DueDate: time.Date(2027, time.January, 15, 20, 0, 0, 0, newYork), RepeatLocation: newYork,
 			},
-			"FREQ=WEEKLY;INTERVAL=1;BYDAY=TU,WE,TH,FR,SA;WKST=MO",
+			"FREQ=WEEKLY;INTERVAL=1;BYDAY=TU,WE,TH,FR,SA;WKST=TU",
+		},
+		{
+			// Monday and Friday of every other week, counted in New York weeks. Seen in UTC the
+			// days are Tuesday and Saturday, and that Saturday must stay in the Tuesday's week.
+			"every other week in a time zone behind UTC",
+			&Todo{
+				RepeatUnit: models.RepeatUnitWeekday, RepeatInterval: 2, RepeatWeekdays: 0b0100010,
+				DueDate: time.Date(2027, time.January, 15, 20, 0, 0, 0, newYork), RepeatLocation: newYork,
+			},
+			"FREQ=WEEKLY;INTERVAL=2;BYDAY=TU,SA;WKST=TU",
 		},
 		{
 			"workdays starting the day before they are due",
@@ -982,7 +992,7 @@ func TestRepeatRule(t *testing.T) {
 				RepeatUnit: models.RepeatUnitWeekday, RepeatInterval: 1, RepeatWeekdays: models.DefaultWorkDays,
 				Start: jan15.AddDate(0, 0, -1), DueDate: jan15,
 			},
-			"FREQ=WEEKLY;INTERVAL=1;BYDAY=MO,TU,WE,TH,SU;WKST=MO",
+			"FREQ=WEEKLY;INTERVAL=1;BYDAY=MO,TU,WE,TH,SU;WKST=SU",
 		},
 		{
 			"monthly due on another day in UTC",

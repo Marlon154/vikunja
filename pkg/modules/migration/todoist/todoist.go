@@ -244,25 +244,42 @@ func (m *Migration) AuthURL(state string) string {
 		"&state=" + url.QueryEscape(state)
 }
 
-func parseDate(dateString string) (date time.Time, err error) {
+// parseDate reads a Todoist date. Dates without a time and times without a zone
+// are the user's own, so they are read in loc: read as UTC, a whole-day due date
+// east of UTC would land on the next day, and its repeat on the wrong weekdays.
+func parseDate(dateString string, loc *time.Location) (date time.Time, err error) {
+	if loc == nil {
+		loc = time.UTC
+	}
 	if len(dateString) == 10 {
 		// We're probably dealing with a date in the form of 2021-11-23 without a time
-		date, err = time.Parse("2006-01-02", dateString)
+		date, err = time.ParseInLocation("2006-01-02", dateString, loc)
 		if err == nil {
 			// round the day to eod
-			return date.Add(time.Hour*23 + time.Minute*59), nil
+			y, m, d := date.Date()
+			return time.Date(y, m, d, 23, 59, 0, 0, loc), nil
 		}
 	}
 
 	date, err = time.Parse("2006-01-02T15:04:05Z", dateString)
 	if err != nil {
-		date, err = time.Parse("2006-01-02T15:04:05", dateString)
+		date, err = time.ParseInLocation("2006-01-02T15:04:05", dateString, loc)
 	}
 	if err != nil {
-		date, err = time.Parse("2006-01-02", dateString)
+		date, err = time.ParseInLocation("2006-01-02", dateString, loc)
 	}
 
 	return date, err
+}
+
+// userLocation is the time zone the user's own dates are in.
+func userLocation(u *user.User) *time.Location {
+	if u != nil && u.Timezone != "" {
+		if loc, err := time.LoadLocation(u.Timezone); err == nil {
+			return loc
+		}
+	}
+	return config.GetTimeZone()
 }
 
 // todoistRepeat is a Todoist recurrence as a Vikunja calendar repeat.
@@ -379,7 +396,7 @@ func isDownloadableURL(rawURL string) bool {
 	return (u.Scheme == "http" || u.Scheme == "https") && u.Host != ""
 }
 
-func convertTodoistToVikunja(sync *sync, doneItems map[string]*doneItem, spool *migration.SpooledFiles) (fullVikunjaHierachie []*models.ProjectWithTasksAndBuckets, err error) {
+func convertTodoistToVikunja(sync *sync, doneItems map[string]*doneItem, spool *migration.SpooledFiles, loc *time.Location) (fullVikunjaHierachie []*models.ProjectWithTasksAndBuckets, err error) {
 
 	var pseudoParentID int64 = 1
 
@@ -480,7 +497,7 @@ func convertTodoistToVikunja(sync *sync, doneItems map[string]*doneItem, spool *
 
 		// Put the due date together
 		if i.Due != nil {
-			dueDate, err := parseDate(i.Due.Date)
+			dueDate, err := parseDate(i.Due.Date, loc)
 			if err != nil {
 				return nil, err
 			}
@@ -602,7 +619,7 @@ func convertTodoistToVikunja(sync *sync, doneItems map[string]*doneItem, spool *
 			continue
 		}
 
-		date, err := parseDate(r.Due.Date)
+		date, err := parseDate(r.Due.Date, loc)
 		if err != nil {
 			return nil, err
 		}
@@ -866,7 +883,7 @@ func (m *Migration) Migrate(u *user.User) (err error) {
 		}
 	}()
 
-	fullVikunjaHierachie, err := convertTodoistToVikunja(syncResponse, doneItems, spool)
+	fullVikunjaHierachie, err := convertTodoistToVikunja(syncResponse, doneItems, spool, userLocation(u))
 	if err != nil {
 		return
 	}
