@@ -186,7 +186,7 @@ async function addTask() {
 			.map(async ({title, project}) => ({
 				title,
 				project_id: (project !== null
-					? await findProjectId({project, projectId: 0})
+					? await findProjectId({project, projectId: currentProjectId.value ?? 0})
 					: currentProjectId.value) || authStore.settings.default_project_id || 0,
 			})))
 

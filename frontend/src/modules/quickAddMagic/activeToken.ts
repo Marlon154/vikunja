@@ -65,7 +65,7 @@ function completePhrases(before: string): {fragment: string, phrases: PhraseComp
 		const phrases = DATE_UNITS
 			.filter(candidate => candidate.startsWith(unit))
 			.map(candidate => ({kind, phrase: `${word} ${amount} ${amount === '1' ? candidate.slice(0, -1) : candidate}`}) as const)
-		return phrases.length > 0 ? {fragment, phrases} : null
+		return withoutTyped(fragment, phrases)
 	}
 
 	let best: {fragment: string, phrases: PhraseCompletion[]} | null = null
@@ -89,7 +89,13 @@ function completePhrases(before: string): {fragment: string, phrases: PhraseComp
 			break
 		}
 	}
-	return best
+	return best === null ? null : withoutTyped(best.fragment, best.phrases)
+}
+
+/** A phrase that is typed out has nothing left to complete, so it must not hold on to the arrow keys and Tab. */
+function withoutTyped(fragment: string, phrases: PhraseCompletion[]) {
+	const open = phrases.filter(({phrase}) => phrase !== fragment)
+	return open.length > 0 ? {fragment, phrases: open} : null
 }
 
 /**
@@ -113,7 +119,9 @@ export function getActiveToken(text: string, caret: number, prefixesInput: Prefi
 	const quoted = before.match(new RegExp(`(?:^| )(${characters})(["'])([^"']*)$`))
 	if (quoted) {
 		const [, prefix, quote, query] = quoted
-		const rest = after.match(new RegExp(`^[^${quote}]*${quote}?`))?.[0] ?? ''
+		// Without a closing quote only the word at the caret is replaced, never the rest of the line.
+		const closing = after.indexOf(quote)
+		const rest = closing === -1 ? after.match(/^[^ ]*/)?.[0] ?? '' : after.slice(0, closing + 1)
 		return {
 			kind: kindOf(prefix),
 			query,

@@ -237,11 +237,14 @@ export function useQuickAddSuggestions(options: QuickAddSuggestionsOptions) {
 	const assigneeSuggestions = computed<QuickAddSuggestion[]>(() => {
 		const query = token.value!.query.toLowerCase()
 		const me = authStore.info?.id
+		// Whoever is named exactly comes first, or Enter would swap in a longer name that sorts earlier.
+		const isExact = (user: User) => query !== '' && user.username?.toLowerCase() === query
 		const found = users.value
 			.filter(user => query === ''
 				|| user.username?.toLowerCase().includes(query)
 				|| user.name?.toLowerCase().includes(query))
-			.sort((a, b) => (a.id === me ? -1 : b.id === me ? 1 : getDisplayName(a).localeCompare(getDisplayName(b))))
+			.sort((a, b) => Number(!isExact(a)) - Number(!isExact(b))
+				|| (a.id === me ? -1 : b.id === me ? 1 : getDisplayName(a).localeCompare(getDisplayName(b))))
 			.slice(0, MAX_SUGGESTIONS)
 			.map(user => ({
 				key: `user-${user.id}`,
@@ -323,7 +326,8 @@ export function useQuickAddSuggestions(options: QuickAddSuggestionsOptions) {
 	function replaceRange(from: number, to: number, insertion: string) {
 		const value = text.value
 		const after = value.slice(to)
-		const spacer = after.startsWith(' ') || after.startsWith('\n') ? '' : ' '
+		// A line break gets the space too, or the caret would land on the next line.
+		const spacer = after.startsWith(' ') ? '' : ' '
 		options.setText(value.slice(0, from) + insertion + spacer + after)
 		const position = from + insertion.length + 1
 		nextTick(() => setCaret(position))

@@ -136,6 +136,12 @@ describe('getActiveToken', () => {
 		expect(at('Send +"Client Al" now', 16)).toMatchObject({query: 'Client Al', from: 5, to: 17})
 	})
 
+	it('only replaces the word at the caret when the quote is never closed', () => {
+		expect(at('Send +"Cli to Anna tomorrow', 10)).toMatchObject({query: 'Cli', from: 5, to: 10})
+		expect(at('Send +"Client Al to Anna', 13)).toMatchObject({query: 'Client', from: 5, to: 13})
+		expect(at('Send +"Client Alp to Anna', 13)).toMatchObject({query: 'Client', from: 5, to: 13})
+	})
+
 	it('closes after a space or inside a word', () => {
 		expect(at('Write notes + ')).toBeNull()
 		expect(at('me@exa')).toBeNull()
@@ -165,6 +171,16 @@ describe('getActiveToken', () => {
 			'in 3 months',
 			'in 3 years',
 		])
+	})
+
+	it('has nothing to complete once a phrase is typed out', () => {
+		expect(at('Plan review today')).toBeNull()
+		expect(at('Plan next week')).toBeNull()
+		expect(at('Water plants every 2 weeks')).toBeNull()
+		expect(at('Call back in 1 day')).toBeNull()
+		// "next week" is typed, but "next wednesday" is not what was typed, so nothing else is offered.
+		expect(at('Report every week')).toBeNull()
+		expect(at('Report week')?.phrases).toEqual([{kind: 'repeat', phrase: 'weekly'}])
 	})
 
 	it('keeps each phrase its own kind', () => {
