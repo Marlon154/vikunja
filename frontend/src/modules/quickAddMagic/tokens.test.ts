@@ -49,6 +49,15 @@ describe('getQuickAddTokens', () => {
 		])
 	})
 
+	it('marks a duration', () => {
+		expect(tokensOf('Write report tomorrow for 1h 30m every week')).toEqual([
+			['date', 'tomorrow'],
+			['duration', 'for 1h 30m'],
+			['repeat', 'every week'],
+		])
+		expect(tokensOf('Buy flowers for mum')).toEqual([])
+	})
+
 	it('marks repeats on named weekdays', () => {
 		expect(tokensOf('Stand-up every mon, wed and fri')).toEqual([
 			['repeat', 'every mon, wed and fri'],
@@ -171,6 +180,19 @@ describe('getActiveToken', () => {
 			'in 3 months',
 			'in 3 years',
 		])
+	})
+
+	it('completes a duration once its number is typed', () => {
+		expect(at('Write report for')).toBeNull()
+		expect(at('Write report for 2')?.phrases).toEqual([
+			{kind: 'duration', phrase: 'for 2h'},
+			{kind: 'duration', phrase: 'for 2 min'},
+		])
+		expect(at('Write report for 45')?.phrases.map(p => p.phrase)).toEqual(['for 45 min', 'for 45h'])
+		expect(at('Write report for 45 m')?.phrases.map(p => p.phrase)).toEqual(['for 45 min'])
+		expect(at('Write report for 2h')).toBeNull()
+		expect(at('Write report for 45 min')).toBeNull()
+		expect(at('Dinner for 2 friends')).toBeNull()
 	})
 
 	it('has nothing to complete once a phrase is typed out', () => {

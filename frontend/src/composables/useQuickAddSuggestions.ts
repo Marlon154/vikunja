@@ -10,6 +10,7 @@ import {useProjectUserSearch, useUserSearch} from '@/composables/useUserSearch'
 import {useQuickAddPrefixes} from '@/composables/useQuickAddPrefixes'
 import {PRIORITIES} from '@/constants/priorities'
 import {formatDateShort} from '@/helpers/time/formatDate'
+import {formatDuration} from '@/helpers/time/taskDuration'
 import type {TextField} from '@/helpers/textFieldMirror'
 import {repeatSummary} from '@/helpers/repeatSummary'
 import {getDisplayName} from '@/helpers/user'
@@ -21,6 +22,7 @@ import {
 	type QuickAddTokenKind,
 } from '@/modules/quickAddMagic'
 import {parseDate} from '@/modules/quickAddMagic/dateParser'
+import {getDuration} from '@/modules/quickAddMagic/durationParser'
 import {getRepeats} from '@/modules/quickAddMagic/repeatParser'
 import type {ParsedRepeat} from '@/modules/quickAddMagic/types'
 import {useAuthStore} from '@/stores/auth'
@@ -296,13 +298,21 @@ export function useQuickAddSuggestions(options: QuickAddSuggestionsOptions) {
 			}))
 	})
 
+	function phraseDetail(kind: QuickAddTokenKind, phrase: string, date: Date | null): string {
+		switch (kind) {
+			case 'date': return formatDateShort(date)
+			case 'duration': return formatDuration(getDuration(phrase).duration)
+			default: return describeRepeat(getRepeats(phrase).repeats)
+		}
+	}
+
 	const phraseSuggestions = computed<QuickAddSuggestion[]>(() => token.value!.phrases.map(({kind, phrase}) => {
 		const date = kind === 'date' ? parseDate(phrase).date : null
 		return {
 			key: `${kind}-${phrase}`,
 			value: phrase,
 			title: phrase,
-			detail: kind === 'date' ? formatDateShort(date) : describeRepeat(getRepeats(phrase).repeats),
+			detail: phraseDetail(kind, phrase, date),
 		}
 	}))
 
@@ -318,8 +328,8 @@ export function useQuickAddSuggestions(options: QuickAddSuggestionsOptions) {
 	})
 
 	const kind = computed<QuickAddTokenKind | null>(() => token.value?.kind ?? null)
-	// Dates and repeats are ordinary words too, so they only suggest: Enter keeps creating the task.
-	const isPassive = computed(() => kind.value === 'date' || kind.value === 'repeat')
+	// Dates, repeats and durations are ordinary words too, so they only suggest: Enter keeps creating the task.
+	const isPassive = computed(() => kind.value === 'date' || kind.value === 'repeat' || kind.value === 'duration')
 	const isOpen = computed(() => focused.value
 		&& token.value !== null
 		&& dismissed.value !== tokenKey.value

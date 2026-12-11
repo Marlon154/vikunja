@@ -1,92 +1,103 @@
 <template>
-	<div class="planner-view">
+	<div
+		class="planner-view"
+		:class="{'is-placing': picked !== null}"
+	>
 		<header class="planner-toolbar">
 			<h1 class="planner-heading">
 				{{ $t('planner.title') }}
 			</h1>
 
 			<div class="toolbar-controls">
-				<XButton
-					variant="secondary"
-					:shadow="false"
-					@click="goToday"
-				>
-					{{ $t('planner.today') }}
-				</XButton>
-				<div class="nav-arrows">
-					<BaseButton
-						:aria-label="$t('planner.previous')"
-						@click="goPrev"
-					>
-						<Icon icon="angle-left" />
-					</BaseButton>
-					<BaseButton
-						:aria-label="$t('planner.next')"
-						@click="goNext"
-					>
-						<Icon icon="angle-right" />
-					</BaseButton>
-				</div>
-				<span class="range-label">{{ rangeLabel }}</span>
-
-				<div class="mode-toggle">
+				<div class="toolbar-group toolbar-nav">
 					<XButton
-						:variant="viewMode === 'month' ? 'primary' : 'secondary'"
+						variant="secondary"
 						:shadow="false"
-						@click="viewMode = 'month'"
+						@click="goToday"
 					>
-						{{ $t('planner.month') }}
+						{{ $t('planner.today') }}
 					</XButton>
-					<XButton
-						:variant="viewMode === 'week' ? 'primary' : 'secondary'"
-						:shadow="false"
-						@click="viewMode = 'week'"
-					>
-						{{ $t('planner.week') }}
-					</XButton>
-					<XButton
-						:variant="viewMode === 'day' ? 'primary' : 'secondary'"
-						:shadow="false"
-						@click="viewMode = 'day'"
-					>
-						{{ $t('planner.day') }}
-					</XButton>
+					<div class="nav-arrows">
+						<BaseButton
+							:aria-label="$t('planner.previous')"
+							@click="goPrev"
+						>
+							<Icon icon="angle-left" />
+						</BaseButton>
+						<BaseButton
+							:aria-label="$t('planner.next')"
+							@click="goNext"
+						>
+							<Icon icon="angle-right" />
+						</BaseButton>
+					</div>
+					<span class="range-label">{{ rangeLabel }}</span>
 				</div>
 
-				<BaseButton
-					class="sidebar-toggle"
-					:class="{'is-active': sidebarVisible}"
-					:aria-label="sidebarVisible ? $t('planner.hideSidebar') : $t('planner.showSidebar')"
-					:aria-pressed="sidebarVisible"
-					@click="sidebarVisible = !sidebarVisible"
-				>
-					<Icon icon="table-columns" />
-				</BaseButton>
+				<div class="toolbar-group toolbar-view">
+					<div class="mode-toggle">
+						<XButton
+							:variant="viewMode === 'month' ? 'primary' : 'secondary'"
+							:shadow="false"
+							@click="viewMode = 'month'"
+						>
+							{{ $t('planner.month') }}
+						</XButton>
+						<XButton
+							:variant="viewMode === 'week' ? 'primary' : 'secondary'"
+							:shadow="false"
+							@click="viewMode = 'week'"
+						>
+							{{ isMobile ? $t('planner.someDays', {count: MOBILE_WEEK_DAYS}) : $t('planner.week') }}
+						</XButton>
+						<XButton
+							:variant="viewMode === 'day' ? 'primary' : 'secondary'"
+							:shadow="false"
+							@click="viewMode = 'day'"
+						>
+							{{ $t('planner.day') }}
+						</XButton>
+					</div>
 
-				<div
-					v-if="viewMode !== 'month'"
-					class="zoom-controls"
-				>
 					<BaseButton
-						:aria-label="$t('planner.zoomOut')"
-						@click="zoomOut"
+						class="sidebar-toggle"
+						:class="{'is-active': sidebarOpen}"
+						:aria-label="sidebarOpen ? $t('planner.hideSidebar') : $t('planner.showSidebar')"
+						:aria-pressed="sidebarOpen"
+						@click="toggleSidebar"
 					>
-						<Icon icon="minus" />
+						<Icon icon="table-columns" />
+						<span
+							v-if="isMobile && sidebarTasks.length + overdueTasks.length > 0"
+							class="sidebar-count"
+						>{{ sidebarTasks.length + overdueTasks.length }}</span>
 					</BaseButton>
-					<BaseButton
-						:aria-label="$t('planner.zoomIn')"
-						@click="zoomIn"
+
+					<div
+						v-if="viewMode !== 'month'"
+						class="zoom-controls"
 					>
-						<Icon icon="plus" />
-					</BaseButton>
+						<BaseButton
+							:aria-label="$t('planner.zoomOut')"
+							@click="zoomOut"
+						>
+							<Icon icon="minus" />
+						</BaseButton>
+						<BaseButton
+							:aria-label="$t('planner.zoomIn')"
+							@click="zoomIn"
+						>
+							<Icon icon="plus" />
+						</BaseButton>
+					</div>
+
+					<PlannerSettings />
+
+					<Loading
+						v-if="isLoading"
+						class="planner-loading is-loading-small"
+					/>
 				</div>
-
-				<PlannerSettings />
-
-				<Loading
-					v-if="isLoading"
-					class="planner-loading is-loading-small"
-				/>
 			</div>
 		</header>
 
@@ -98,15 +109,43 @@
 			{{ $t('planner.loadError') }}
 		</Message>
 
+		<div
+			v-if="picked"
+			class="placement-bar"
+			role="status"
+		>
+			<span class="placement-text">
+				{{ $t('planner.placeHint', {task: picked.title}) }}
+				<span
+					v-if="placementSeconds"
+					class="placement-duration"
+				>{{ formatDuration(placementSeconds) }}</span>
+			</span>
+			<XButton
+				variant="secondary"
+				:shadow="false"
+				@click="picked = null"
+			>
+				{{ $t('misc.cancel') }}
+			</XButton>
+		</div>
+
 		<div class="planner-body">
+			<div
+				v-if="isMobile && sidebarOpen"
+				class="sidebar-backdrop"
+				@click="sheetOpen = false"
+			/>
 			<PlannerSidebar
-				v-if="sidebarVisible"
+				v-if="sidebarOpen"
 				v-model:filter="sidebarFilter"
 				v-model:sort="sidebarSort"
 				:tasks="sidebarTasks"
 				:overdue-tasks="overdueTasks"
+				:sheet="isMobile"
 				@openTask="openTask"
 				@unschedule="unscheduleTask"
+				@close="sheetOpen = false"
 			/>
 			<MonthGrid
 				v-if="viewMode === 'month'"
@@ -126,11 +165,13 @@
 				:day-end-hour="dayEndHour"
 				:px-per-hour="pxPerHour"
 				:auto-fit="!userZoomed"
+				:now-signal="nowSignal"
 				@openTask="openTask"
 				@updateBlock="onUpdateBlock"
 				@dropTask="onDropTask"
 				@dropAllDay="onDropAllDay"
 				@navigate="slideDays"
+				@page="page"
 				@createTask="onCreateTask"
 				@createAllDay="onCreateAllDay"
 				@update:pxPerHour="value => pxPerHour = value"
@@ -150,7 +191,7 @@
 import {computed, onMounted, provide, ref, watch, watchEffect} from 'vue'
 import {useRouter} from 'vue-router'
 import {useI18n} from 'vue-i18n'
-import {useStorage} from '@vueuse/core'
+import {useEventListener, useStorage} from '@vueuse/core'
 import dayjs from 'dayjs'
 
 import type {TaskResponse} from '@/client/queries/tasks'
@@ -173,8 +214,16 @@ import type {TaskFilterParams} from '@/client/queries/tasks'
 import {useCalendarSettings} from './helpers/useCalendarSettings'
 import {usePlannerTimeFormatter} from './helpers/usePlannerTimeFormatter'
 import {usePlannerTasks, type PlannerRange, type PlannerSidebarSort, PLANNER_SIDEBAR_SORTS, DEFAULT_PLANNER_SIDEBAR_SORT} from './helpers/usePlannerTasks'
-import {PLANNER_QUICK_DONE, PLANNER_VIEW_MODES, type PlannerViewMode} from './helpers/types'
+import {
+	PLANNER_PLACEMENT,
+	PLANNER_QUICK_DONE,
+	PLANNER_VIEW_MODES,
+	type PlannerViewMode,
+} from './helpers/types'
 import {atMinutesOfDay, daysBetween, monthGridDays, moveTaskByDays} from './helpers/plannerDates'
+import {durationToKeep, slotSecondsFor} from './helpers/plannerDuration'
+import {formatDuration, plannedBlockSeconds} from '@/helpers/time/taskDuration'
+import {useIsMobile} from '@/composables/useIsMobile'
 
 const router = useRouter()
 const {t} = useI18n({useScope: 'global'})
@@ -197,7 +246,23 @@ if (!PLANNER_SIDEBAR_SORTS.includes(sidebarSort.value)) {
 	sidebarSort.value = DEFAULT_PLANNER_SIDEBAR_SORT
 }
 
+const isMobile = useIsMobile()
+// A phone is too narrow for seven readable day columns.
+const MOBILE_WEEK_DAYS = 3
+
 const sidebarVisible = useStorage('planner-sidebar-visible', true)
+// On a phone the sidebar is a sheet over the grid. It starts closed and is not remembered: the
+// grid is what the page is for.
+const sheetOpen = ref(false)
+const sidebarOpen = computed(() => isMobile.value ? sheetOpen.value : sidebarVisible.value)
+
+function toggleSidebar() {
+	if (isMobile.value) {
+		sheetOpen.value = !sheetOpen.value
+	} else {
+		sidebarVisible.value = !sidebarVisible.value
+	}
+}
 
 const pxPerHour = useStorage('planner-px-per-hour', 48)
 const userZoomed = useStorage('planner-user-zoomed', false)
@@ -224,6 +289,9 @@ function startOfWeek(date: Date): dayjs.Dayjs {
 
 const monthStart = computed(() => dayjs(anchor.value).startOf('month'))
 
+// The week view shows days from the anchor on instead of a calendar week.
+const rollingWeek = computed(() => isMobile.value || !settings.value.fullWeek)
+
 const days = computed<Date[]>(() => {
 	if (viewMode.value === 'month') {
 		return monthGridDays(monthStart.value, authStore.settings.week_start ?? 0)
@@ -231,11 +299,13 @@ const days = computed<Date[]>(() => {
 	if (viewMode.value === 'day') {
 		return [dayjs(anchor.value).startOf('day').toDate()]
 	}
-	if (settings.value.fullWeek) {
+	if (!rollingWeek.value) {
 		const start = startOfWeek(anchor.value)
 		return Array.from({length: 7}, (_, i) => start.add(i, 'day').toDate())
 	}
-	const count = Math.min(Math.max(settings.value.daysToShow || 7, 1), 31)
+	const count = isMobile.value
+		? MOBILE_WEEK_DAYS
+		: Math.min(Math.max(settings.value.daysToShow || 7, 1), 31)
 	const start = dayjs(anchor.value).startOf('day')
 	return Array.from({length: count}, (_, i) => start.add(i, 'day').toDate())
 })
@@ -249,11 +319,17 @@ const rangeLabel = computed(() => {
 	if (viewMode.value === 'month') {
 		return formatDate(monthStart.value.toDate(), 'MMMM YYYY')
 	}
+	const first = days.value[0]
+	const last = days.value[days.value.length - 1]
+	// Short enough to share a phone's toolbar row with the navigation buttons.
+	if (isMobile.value) {
+		return viewMode.value === 'day'
+			? formatDate(anchor.value, 'ddd, MMM D')
+			: `${formatDate(first, 'MMM D')} – ${formatDate(last, 'MMM D')}`
+	}
 	if (viewMode.value === 'day') {
 		return formatDate(anchor.value, 'LL')
 	}
-	const first = days.value[0]
-	const last = days.value[days.value.length - 1]
 	return `${formatDate(first, 'll')} – ${formatDate(last, 'll')}`
 })
 
@@ -285,6 +361,28 @@ provide(PLANNER_QUICK_DONE, {
 const slotMinutes = computed(() => Math.max(Math.round(settings.value.slotMinutes) || 0, 5))
 const defaultDurationMinutes = computed(() => Math.max(Math.round(settings.value.defaultDurationMinutes) || 0, 5))
 
+const draggedSeconds = ref<number | null>(null)
+const picked = ref<TaskResponse | null>(null)
+const placementSeconds = computed(() => draggedSeconds.value
+	?? (picked.value ? slotSecondsFor(picked.value, defaultDurationMinutes.value) : null))
+provide(PLANNER_PLACEMENT, {
+	seconds: placementSeconds,
+	startDrag: task => draggedSeconds.value = slotSecondsFor(task, defaultDurationMinutes.value),
+	picked,
+	pick: task => {
+		picked.value = task
+		// The sheet covers the grid the task is to be placed on.
+		sheetOpen.value = false
+	},
+})
+// On the document, as the row or chip a drag started on can be gone by the time it ends.
+useEventListener(document, ['dragend', 'drop'], () => draggedSeconds.value = null, {capture: true})
+useEventListener(document, 'keydown', event => {
+	if (event.key === 'Escape' && picked.value) {
+		picked.value = null
+	}
+})
+
 // Page by the visible window (month=1 month, day=1, full week=7, rolling=daysToShow).
 function page(direction: 1 | -1) {
 	anchor.value = viewMode.value === 'month'
@@ -300,15 +398,19 @@ function goNext() {
 	page(1)
 }
 
+// Bumped to make the time grid scroll to the current time.
+const nowSignal = ref(0)
+
 function goToday() {
 	anchor.value = new Date()
+	nowSignal.value++
 }
 
 // Horizontal swipe/scroll slides the window. In a date-aligned full week a
 // one-day shift is invisible (the week snaps back), so page by a whole week
 // there; rolling and day views slide a day at a time.
 function slideDays(delta: number) {
-	const unit = viewMode.value === 'week' && settings.value.fullWeek ? 'week' : 'day'
+	const unit = viewMode.value === 'week' && !rollingWeek.value ? 'week' : 'day'
 	anchor.value = dayjs(anchor.value).add(delta, unit).toDate()
 }
 
@@ -328,9 +430,17 @@ function hasPastDue(task: TaskResponse | undefined): boolean {
 }
 
 function onDropTask({taskId, minutes, day}: {taskId: number, minutes: number, day: Date}) {
+	picked.value = null
 	const start = atMinutesOfDay(day, minutes)
-	const end = start.add(defaultDurationMinutes.value, 'minute')
-	const partial: Parameters<typeof updateTask>[0] = {id: taskId, start_date: start.toDate(), end_date: end.toDate()}
+	// A task takes up as much time as it lasts; the default is for tasks that don't say.
+	const seconds = slotSecondsFor(findTask(taskId), defaultDurationMinutes.value)
+	const end = start.add(seconds, 'second')
+	const partial: Parameters<typeof updateTask>[0] = {
+		id: taskId,
+		start_date: start.toDate(),
+		end_date: end.toDate(),
+		duration: seconds,
+	}
 	// Rescheduling an overdue task also defers its missed deadline — otherwise
 	// it would stay "overdue" despite now being planned. Future deadlines are
 	// left alone: timeboxing work doesn't move its due date.
@@ -348,7 +458,13 @@ function unscheduleTask(taskId: number) {
 	if (task && !parseDateOrNull(task.start_date) && !parseDateOrNull(task.end_date) && !parseDateOrNull(task.due_date)) {
 		return
 	}
-	updateTask({id: taskId, start_date: null, end_date: null, due_date: null})
+	updateTask({
+		id: taskId,
+		start_date: null,
+		end_date: null,
+		due_date: null,
+		duration: durationToKeep(task),
+	})
 }
 
 function onUpdateBlock({taskId, start, end}: {taskId: number, start: Date | null, end: Date | null}) {
@@ -357,10 +473,18 @@ function onUpdateBlock({taskId, start, end}: {taskId: number, start: Date | null
 		unscheduleTask(taskId)
 		return
 	}
-	updateTask({id: taskId, start_date: start, end_date: end})
+	// A moved or resized slot is how long the task takes now. Without a slot (the all-day row)
+	// the task keeps the length it had.
+	updateTask({
+		id: taskId,
+		start_date: start,
+		end_date: end,
+		duration: plannedBlockSeconds({start_date: start, end_date: end}) ?? durationToKeep(findTask(taskId)),
+	})
 }
 
 function onDropAllDay({taskId, day, fromDay}: {taskId: number, day: Date, fromDay?: Date}) {
+	picked.value = null
 	const midnight = dayjs(day).startOf('day').toDate()
 	const task = findTask(taskId)
 	// A chip dragged from one day to another moves by that many days: a timed
@@ -385,7 +509,12 @@ function onDropAllDay({taskId, day, fromDay}: {taskId: number, day: Date, fromDa
 		return
 	}
 	// All-day = start and end pinned to midnight of that day.
-	const partial: Parameters<typeof updateTask>[0] = {id: taskId, start_date: midnight, end_date: midnight}
+	const partial: Parameters<typeof updateTask>[0] = {
+		id: taskId,
+		start_date: midnight,
+		end_date: midnight,
+		duration: durationToKeep(task),
+	}
 	if (hasPastDue(task)) {
 		partial.due_date = midnight
 	}
@@ -427,8 +556,22 @@ async function onCreated(tasks: Task[]) {
 		return
 	}
 	createCtx.value = null
-	const ids = tasks.map(task => task.id).filter((id): id is number => id !== undefined)
-	await Promise.all(ids.map(id => scheduleTask(id, {start_date: ctx.startDate, end_date: ctx.endDate})))
+	const slotSeconds = plannedBlockSeconds({start_date: ctx.startDate, end_date: ctx.endDate})
+	await Promise.all(tasks.map(task => {
+		if (task.id === undefined) {
+			return
+		}
+		if (slotSeconds === null) {
+			return scheduleTask(task.id, {start_date: ctx.startDate, end_date: ctx.endDate})
+		}
+		// A duration typed with the title ("for 2h") says more than the slot that was painted.
+		const seconds = task.duration || slotSeconds
+		return scheduleTask(task.id, {
+			start_date: ctx.startDate,
+			end_date: dayjs(ctx.startDate).add(seconds, 'second').toDate(),
+			duration: seconds,
+		})
+	}))
 	await refresh()
 }
 
@@ -452,6 +595,13 @@ watchEffect(() => setTitle(t('planner.title')))
 	display: flex;
 	flex-direction: column;
 	block-size: calc(100vh - #{$navbar-height} - 1.5rem);
+	// Without the browser's own bars, which come and go on a phone.
+	block-size: calc(100dvh - #{$navbar-height} - 1.5rem);
+
+	// A banner along the bottom of a phone would lie over the last hours of the grid.
+	@media screen and (max-width: $tablet) {
+		block-size: calc(100dvh - #{$navbar-height} - 1.5rem - var(--bottom-banners-end-height, 0px));
+	}
 }
 
 .planner-toolbar {
@@ -468,7 +618,8 @@ watchEffect(() => setTitle(t('planner.title')))
 	font-weight: 700;
 }
 
-.toolbar-controls {
+.toolbar-controls,
+.toolbar-group {
 	display: flex;
 	align-items: center;
 	gap: .5rem;
@@ -510,6 +661,7 @@ watchEffect(() => setTitle(t('planner.title')))
 }
 
 .sidebar-toggle {
+	position: relative;
 	display: inline-flex;
 	padding: .25rem .4rem;
 	border-radius: $radius;
@@ -524,11 +676,114 @@ watchEffect(() => setTitle(t('planner.title')))
 	}
 }
 
+// How many tasks wait in the sheet, which a phone keeps closed.
+.sidebar-count {
+	position: absolute;
+	inset-block-start: -.3rem;
+	inset-inline-end: -.45rem;
+	min-inline-size: 1.1rem;
+	padding: 0 .25rem;
+	border-radius: 1rem;
+	background: var(--primary);
+	color: var(--white);
+	font-size: .65rem;
+	font-weight: 700;
+	line-height: 1.1rem;
+	text-align: center;
+}
+
+.placement-bar {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: .5rem;
+	margin-block-end: .5rem;
+	padding: .35rem .35rem .35rem .75rem;
+	border: 1px solid var(--primary);
+	border-radius: $radius;
+	background: hsla(var(--primary-h), var(--primary-s), var(--primary-l), .1);
+	font-size: .9rem;
+}
+
+.placement-text {
+	min-inline-size: 0;
+	overflow-wrap: anywhere;
+}
+
+.placement-duration {
+	margin-inline-start: .25rem;
+	padding: 0 .3rem;
+	border-radius: 3px;
+	background: var(--primary);
+	color: var(--white);
+	font-size: .75rem;
+	font-weight: 700;
+	white-space: nowrap;
+}
+
 .planner-body {
 	display: flex;
 	gap: .75rem;
 	flex: 1 1 auto;
 	min-block-size: 0;
+}
+
+.sidebar-backdrop {
+	position: fixed;
+	inset: 0;
+	z-index: 29;
+	background: hsla(0, 0%, 0%, .35);
+}
+
+@media screen and (max-width: $tablet) {
+	// The app's top bar already names the page.
+	.planner-heading {
+		display: none;
+	}
+
+	.planner-toolbar {
+		margin-block-end: .5rem;
+	}
+
+	.toolbar-controls {
+		inline-size: 100%;
+		gap: .4rem;
+	}
+
+	.toolbar-group {
+		flex: 1 1 100%;
+		flex-wrap: nowrap;
+		gap: .4rem;
+	}
+
+	.toolbar-view {
+		justify-content: space-between;
+	}
+
+	.range-label {
+		flex: 1 1 auto;
+		min-inline-size: 0;
+		font-size: .9rem;
+		text-align: end;
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+
+	// Fingers need more room than a pointer.
+	.nav-arrows :deep(button),
+	.zoom-controls :deep(button),
+	.sidebar-toggle {
+		min-inline-size: 2.25rem;
+		min-block-size: 2.25rem;
+		align-items: center;
+		justify-content: center;
+	}
+
+	.nav-arrows :deep(button),
+	.zoom-controls :deep(button) {
+		display: inline-flex;
+	}
 }
 </style>
 

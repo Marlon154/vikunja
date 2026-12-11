@@ -36,6 +36,21 @@ export interface PlannerQuickDone {
 
 export const PLANNER_QUICK_DONE: InjectionKey<PlannerQuickDone> = Symbol('plannerQuickDone')
 
+// Putting a task on the grid without a block to drag: by a native drag (a sidebar row, an all-day
+// chip), or by picking the task first and then clicking or tapping where it goes, which is the
+// only way that works with a finger and a keyboard.
+export interface PlannerPlacement {
+	// Seconds the task on its way would block on the time grid; null while there is none. A native
+	// drag only reveals its task on drop, so whoever starts one says how long the task is.
+	seconds: Ref<number | null>
+	startDrag: (task: TaskResponse) => void
+	// The task picked to be placed with the next click or tap on the grid.
+	picked: Ref<TaskResponse | null>
+	pick: (task: TaskResponse) => void
+}
+
+export const PLANNER_PLACEMENT: InjectionKey<PlannerPlacement> = Symbol('plannerPlacement')
+
 // Extra drag data next to the task id in text/plain. Browsers lowercase the type.
 // The day (YYYY-MM-DD) of the cell a chip was picked up from, so a drop on
 // another day can move the task by the difference instead of resetting its time.

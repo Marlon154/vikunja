@@ -89,12 +89,18 @@ func validateTaskForCreation(t *Task) error {
 }
 
 const MaxTaskTitleLength = 1000
+
+// MaxTaskDurationSeconds caps duration at ten years, like repeat_after.
+const MaxTaskDurationSeconds int64 = 10 * 365 * 24 * 3600
 const MaxRemindersPerTask = 100
 
 // validateTaskLimits only checks what an update changes, so tasks already over a limit stay editable. old is nil on create.
 func validateTaskLimits(t, old *Task) error {
 	if (old == nil || t.Title != old.Title) && utf8.RuneCountInString(t.Title) > MaxTaskTitleLength {
 		return InvalidFieldErrorWithMessage([]string{"title"}, fmt.Sprintf("The task title may be at most %d characters long.", MaxTaskTitleLength))
+	}
+	if (old == nil || t.Duration != old.Duration) && (t.Duration < 0 || t.Duration > MaxTaskDurationSeconds) {
+		return InvalidFieldErrorWithMessage([]string{"duration"}, fmt.Sprintf("The task duration must be between 0 and %d seconds.", MaxTaskDurationSeconds))
 	}
 	if (old == nil || len(t.Reminders) > len(old.Reminders)) && len(t.Reminders) > MaxRemindersPerTask {
 		return InvalidFieldErrorWithMessage([]string{"reminders"}, fmt.Sprintf("A task may have at most %d reminders.", MaxRemindersPerTask))
@@ -161,6 +167,8 @@ type Task struct {
 	StartDate time.Time `xorm:"DATETIME INDEX null 'start_date'" json:"start_date" query:"-"`
 	// When this task ends.
 	EndDate time.Time `xorm:"DATETIME INDEX null 'end_date'" json:"end_date" query:"-"`
+	// How long the task is planned to take, in seconds. 0 means no duration is set.
+	Duration int64 `xorm:"bigint not null default 0" json:"duration" minimum:"0" maximum:"315360000" doc:"How long the task is planned to take, in seconds; 0 when none is set. The server stores it as sent and does not derive it from start_date and end_date: clients that plan a task into a time slot use it as the slot's length and keep the two in step."`
 	// An array of users who are assigned to this task
 	Assignees []*user.User `xorm:"-" json:"assignees" readOnly:"true" doc:"The users assigned to this task. Read-only here; use the task-assignee endpoints to change assignments."`
 	// An array of labels which are associated with this task. This property is read-only, you must use the separate endpoint to add labels to a task.
@@ -327,7 +335,7 @@ type taskSearchOptions struct {
 // @Param page query int false "The page number. Used for pagination. If not provided, the first page of results is returned."
 // @Param per_page query int false "The maximum number of items per page. Note this parameter is limited by the configured maximum of items per page."
 // @Param s query string false "Search tasks by task text."
-// @Param sort_by query string false "The sorting parameter. You can pass this multiple times to get the tasks ordered by multiple different parametes, along with `order_by`. Possible values to sort by are `id`, `title`, `description`, `done`, `done_at`, `due_date`, `created_by_id`, `project_id`, `repeat_after`, `repeat_unit`, `priority`, `start_date`, `end_date`, `hex_color`, `percent_done`, `uid`, `created`, `updated`, `relevance`. `relevance` sorts by search relevance (most relevant first, requires `s`; ignored when the database cannot score the query). Default is `id`."
+// @Param sort_by query string false "The sorting parameter. You can pass this multiple times to get the tasks ordered by multiple different parametes, along with `order_by`. Possible values to sort by are `id`, `title`, `description`, `done`, `done_at`, `due_date`, `created_by_id`, `project_id`, `repeat_after`, `repeat_unit`, `priority`, `start_date`, `end_date`, `duration`, `hex_color`, `percent_done`, `uid`, `created`, `updated`, `relevance`. `relevance` sorts by search relevance (most relevant first, requires `s`; ignored when the database cannot score the query). Default is `id`."
 // @Param order_by query string false "The ordering parameter. Possible values to order by are `asc` or `desc`. Default is `asc`."
 // @Param filter query string false "The filter query to match tasks by. Check out https://vikunja.io/docs/filters for a full explanation of the feature."
 // @Param filter_timezone query string false "The time zone which should be used for date match (statements like "now" resolve to different actual times)"
@@ -1514,6 +1522,7 @@ func (t *Task) updateSingleTaskInViews(s *xorm.Session, a web.Auth, fields []str
 		"priority",
 		"start_date",
 		"end_date",
+		"duration",
 		"hex_color",
 		"percent_done",
 		"project_id",
@@ -1576,6 +1585,9 @@ func (t *Task) updateSingleTaskInViews(s *xorm.Session, a web.Auth, fields []str
 		}
 		if !fieldSet["end_date"] {
 			t.EndDate = ot.EndDate
+		}
+		if !fieldSet["duration"] {
+			t.Duration = ot.Duration
 		}
 		if !fieldSet["hex_color"] {
 			t.HexColor = ot.HexColor
@@ -1911,6 +1923,10 @@ func (t *Task) updateSingleTaskInViews(s *xorm.Session, a web.Auth, fields []str
 	// End date
 	if t.EndDate.IsZero() {
 		ot.EndDate = time.Time{}
+	}
+	// Duration
+	if t.Duration == 0 {
+		ot.Duration = 0
 	}
 	// Color
 	if t.HexColor == "" {

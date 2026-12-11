@@ -11,12 +11,12 @@ export interface ActiveToken {
 	to: number,
 	prefix: string,
 	quote: '"' | '\'' | '',
-	/** Dates and repeats only: the phrases that complete what was typed. */
+	/** Dates, repeats and durations only: the phrases that complete what was typed. */
 	phrases: PhraseCompletion[],
 }
 
 export interface PhraseCompletion {
-	kind: 'date' | 'repeat',
+	kind: 'date' | 'repeat' | 'duration',
 	phrase: string,
 }
 
@@ -68,6 +68,18 @@ function completePhrases(before: string): {fragment: string, phrases: PhraseComp
 		return withoutTyped(fragment, phrases)
 	}
 
+	// "for 2" could become two hours or two minutes; a bare "for" is too common a word to act on.
+	const lasting = lower.match(/(?:^| )(for (\d+) ?([a-z]*))$/)
+	if (lasting) {
+		const [, fragment, amount, unit] = lasting
+		const phrases = [`for ${amount}h`, `for ${amount} min`]
+			.filter(phrase => phrase.replace(' min', 'min').startsWith(`for ${amount}${unit}`))
+			.map(phrase => ({kind: 'duration', phrase}) as const)
+		if (phrases.length > 0) {
+			return withoutTyped(fragment, Number(amount) >= 10 ? phrases.reverse() : phrases)
+		}
+	}
+
 	let best: {fragment: string, phrases: PhraseCompletion[]} | null = null
 	const candidates: PhraseCompletion[] = [
 		...DATE_PHRASES.map(phrase => ({kind: 'date' as const, phrase})),
@@ -100,7 +112,7 @@ function withoutTyped(fragment: string, phrases: PhraseCompletion[]) {
 
 /**
  * The quick add token the caret is in, if suggestions make sense there: a prefix item being typed,
- * or the start of a date or repeat phrase.
+ * or the start of a date, repeat or duration phrase.
  */
 export function getActiveToken(text: string, caret: number, prefixesInput: PrefixesInput): ActiveToken | null {
 	const prefixes = toPrefixes(prefixesInput)

@@ -143,6 +143,15 @@ describe('task domain helpers', () => {
 		expect(task.assignees).toEqual([{id: 2, username: 'alice'}])
 		expect(parsed.labels).toEqual(['label'])
 	})
+	it('gives the task the duration that was typed', () => {
+		const task = buildQuickAddTask(
+			parseTaskText('Write report for 2h', PrefixMode.Default),
+			{title: 'Write report for 2h', project_id: 1},
+			PREFIXES[PrefixMode.Default],
+			[],
+		)
+		expect(task).toMatchObject({title: 'Write report', duration: 7200})
+	})
 	it('keeps the raw input title when quick add magic parses no text', () => {
 		const parsed: ParsedTaskText = {
 			text: '',
@@ -152,6 +161,7 @@ describe('task domain helpers', () => {
 			priority: null,
 			assignees: [],
 			repeats: null,
+			duration: null,
 		}
 		expect(
 			buildQuickAddTask(parsed, {title: ' *label ', project_id: 1}, PREFIXES[PrefixMode.Default], []),

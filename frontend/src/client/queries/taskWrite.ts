@@ -10,6 +10,7 @@ const writableFields = [
 	'due_date',
 	'start_date',
 	'end_date',
+	'duration',
 	'priority',
 	'hex_color',
 	'percent_done',

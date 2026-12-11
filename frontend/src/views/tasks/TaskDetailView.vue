@@ -442,6 +442,23 @@
 						</TaskPropertyRow>
 
 						<TaskPropertyRow
+							name="duration"
+							icon="stopwatch"
+							:label="$t('task.attributes.duration')"
+							:is-set="isSet.duration"
+							:can-write="canWrite"
+							:remove-label="$t('task.detail.removeDuration')"
+							@remove="setDuration(0)"
+						>
+							<DurationInput
+								:model-value="task.duration ?? 0"
+								aria-labelledby="task-property-duration-label"
+								:disabled="taskBusy || !canWrite"
+								@update:modelValue="setDuration"
+							/>
+						</TaskPropertyRow>
+
+						<TaskPropertyRow
 							name="reminders"
 							:icon="['far', 'clock']"
 							:label="$t('task.attributes.reminders')"
@@ -549,6 +566,7 @@ import {useTask} from '@/composables/useTask'
 import {getHexColor} from '@/helpers/task'
 import {createTaskDraft, mergeTask} from '@/helpers/task'
 import {moveEndWithStart} from '@/helpers/time/moveEndWithStart'
+import {plannedBlockSeconds} from '@/helpers/time/taskDuration'
 import {REPEAT_UNITS, isRepeatingTask} from '@/helpers/repeat'
 import {repeatSummary} from '@/helpers/repeatSummary'
 
@@ -576,6 +594,7 @@ import EditLabels from '@/components/tasks/partials/EditLabels.vue'
 import Heading from '@/components/tasks/partials/Heading.vue'
 import ProjectSearch from '@/components/tasks/partials/ProjectSearch.vue'
 import PercentDoneSelect from '@/components/tasks/partials/PercentDoneSelect.vue'
+import DurationInput from '@/components/tasks/partials/DurationInput.vue'
 import PrioritySelect from '@/components/tasks/partials/PrioritySelect.vue'
 import RelatedTasks from '@/components/tasks/partials/RelatedTasks.vue'
 import Reminders from '@/components/tasks/partials/Reminders.vue'
@@ -674,8 +693,9 @@ const task = ref(createTaskDraft())
 // parent repeats or someone else edits it, and saving the old ones back would
 // undo that.
 const DRAFT_DATE_FIELDS = ['due_date', 'start_date', 'end_date'] as const
+const DURATION_DATE_FIELDS = ['start_date', 'end_date'] as const
 const DRAFT_VALUE_FIELDS = [
-	'priority', 'percent_done',
+	'priority', 'percent_done', 'duration',
 	'repeat_after', 'repeat_mode', 'repeat_unit', 'repeat_interval', 'repeat_weekdays', 'repeat_from_completion',
 	'repeat_subtasks',
 ] as const
@@ -970,6 +990,7 @@ const isSet = computed(() => ({
 	dueDate: Boolean(parseDateOrNull(task.value.due_date)),
 	startDate: Boolean(parseDateOrNull(task.value.start_date)),
 	endDate: Boolean(parseDateOrNull(task.value.end_date)),
+	duration: (task.value.duration ?? 0) > 0,
 	reminders: (task.value.reminders?.length ?? 0) > 0,
 	repeatAfter: isRepeatingTask(task.value),
 	color: Boolean(color.value),
@@ -1120,6 +1141,15 @@ async function saveTask(
 		Boolean(parseDateOrNull(currentTask.due_date))
 	) {
 		currentTask.end_date = currentTask.due_date
+	}
+
+	// A save that moves the start or the end of a time slot changes how long the task takes.
+	const block = plannedBlockSeconds(currentTask)
+	const stored = taskQuery.task.value
+	if (block !== null && stored && DURATION_DATE_FIELDS.some(field =>
+		parseDateOrNull(currentTask[field])?.getTime() !== parseDateOrNull(stored[field])?.getTime())
+	) {
+		currentTask.duration = block
 	}
 
 	seedTask(mergeTask(task.value, await updateTask.mutateAsync({...currentTask, id: currentTask.id!})))
@@ -1290,6 +1320,25 @@ async function setPercentDone(percentDone: number) {
 	const newTask: ITask = {
 		...task.value,
 		percent_done: percentDone,
+	}
+
+	return saveTask(newTask)
+}
+
+// The time slot is as long as the task: a new duration moves the end of the slot, and gives a
+// start time its end. A start at midnight is a day without a time, which gets no slot.
+async function setDuration(duration: number) {
+	const newTask: ITask = {
+		...task.value,
+		duration,
+	}
+	const start = parseDateOrNull(newTask.start_date)
+	const hasSlot = plannedBlockSeconds(newTask) !== null
+	const startsAtATime = start !== null
+		&& !parseDateOrNull(newTask.end_date)
+		&& (start.getHours() !== 0 || start.getMinutes() !== 0)
+	if (duration > 0 && start && (hasSlot || startsAtATime)) {
+		newTask.end_date = new Date(start.getTime() + duration * 1000).toISOString()
 	}
 
 	return saveTask(newTask)

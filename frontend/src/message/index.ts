@@ -40,6 +40,8 @@ export interface Action {
 
 export type ToastOptions = {
 	takeFocus?: boolean,
+	// A toast shown under an id takes the place of the one already showing under it.
+	id?: number,
 }
 
 export type ToastData = {
@@ -55,7 +57,11 @@ function toast(type: 'error' | 'success', title: string, e: unknown, actions: Ac
 		actions,
 		takeFocus: options.takeFocus ?? false,
 	}
+	if (options.id !== undefined) {
+		notify.close(options.id)
+	}
 	notify({
+		id: options.id,
 		type,
 		title,
 		text: getErrorText(e),

@@ -1,4 +1,5 @@
 import {parseDate} from './dateParser'
+import {getDuration} from './durationParser'
 import {PREFIX_KINDS, toPrefixes, type PrefixesInput} from './prefixes'
 import {parseTaskText} from './quickAddMagic'
 import {getRepeats} from './repeatParser'
@@ -73,12 +74,12 @@ function toRanges(line: string, indices: number[], kind: QuickAddTokenKind): Qui
 }
 
 /**
- * The date and repeat parsers only report what is left of the text, so the spans they consumed
+ * The duration, repeat and date parsers only report what is left of the text, so the spans they consumed
  * are recovered by diffing their input against their output.
  */
 function scanDateTokens(line: string, prefixTokens: QuickAddToken[], now: Date): QuickAddToken[] {
 	// parseTaskText removes labels, the project and the priority (with the space after them)
-	// before it looks for repeats and dates. Assignees stay in.
+	// before it looks for durations, repeats and dates. Assignees stay in.
 	const removedFirst = new Set<number>()
 	for (const token of prefixTokens) {
 		if (token.kind === 'assignee') continue
@@ -97,6 +98,9 @@ function scanDateTokens(line: string, prefixTokens: QuickAddToken[], now: Date):
 		index = index.filter((_, i) => !removedSet.has(i))
 		text = after
 	}
+
+	const withoutDuration = getDuration(text)
+	if (withoutDuration.duration !== null) consume('duration', withoutDuration.textWithoutMatched)
 
 	const {textWithoutMatched, repeats} = getRepeats(text)
 	if (repeats !== null) consume('repeat', textWithoutMatched)

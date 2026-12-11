@@ -69,6 +69,7 @@ import {
 	faSort,
 	faSortUp,
 	faStar as faStarSolid,
+	faStopwatch,
 	faStop,
 	faTableColumns,
 	faTachometerAlt,
@@ -194,6 +195,7 @@ library.add(faSitemap)
 library.add(faSort)
 library.add(faSortUp)
 library.add(faStar)
+library.add(faStopwatch)
 library.add(faStarSolid)
 library.add(faStop)
 library.add(faSun)

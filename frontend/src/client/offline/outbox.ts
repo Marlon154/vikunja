@@ -33,6 +33,7 @@ export const QUEUEABLE_TASK_FIELDS: readonly (keyof TaskWritable)[] = [
 	'due_date',
 	'start_date',
 	'end_date',
+	'duration',
 	'priority',
 	'percent_done',
 	'hex_color',

@@ -370,6 +370,7 @@ func init() {
 		"ListUsersFromProject":                             reflect.ValueOf(models.ListUsersFromProject),
 		"MaxDatemathBusinessDays":                          reflect.ValueOf(constant.MakeFromLiteral("10000", token.INT, 0)),
 		"MaxRemindersPerTask":                              reflect.ValueOf(constant.MakeFromLiteral("100", token.INT, 0)),
+		"MaxTaskDurationSeconds":                           reflect.ValueOf(models.MaxTaskDurationSeconds),
 		"MaxTaskRepeatAfterSeconds":                        reflect.ValueOf(models.MaxTaskRepeatAfterSeconds),
 		"MaxTaskTitleLength":                               reflect.ValueOf(constant.MakeFromLiteral("1000", token.INT, 0)),
 		"MaxTasksPerBulkCreation":                          reflect.ValueOf(constant.MakeFromLiteral("100", token.INT, 0)),

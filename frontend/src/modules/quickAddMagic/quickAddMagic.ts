@@ -1,4 +1,5 @@
 import {parseDate} from './dateParser'
+import {getDuration} from './durationParser'
 import {PrefixMode, toPrefixes, type PrefixesInput} from './prefixes'
 import {getItemsFromPrefix, getLabelsFromPrefix, getProjectFromPrefix} from './prefixParser'
 import {getPriority} from './priorityParser'
@@ -24,6 +25,7 @@ export const parseTaskText = (
 		priority: null,
 		assignees: [],
 		repeats: null,
+		duration: null,
 	}
 
 	// If the entire text is wrapped in quotes, strip them and skip all parsing
@@ -51,6 +53,10 @@ export const parseTaskText = (
 	result.text = result.priority !== null ? cleanupItemText(result.text, [String(result.priority)], prefixes.priority) : result.text
 
 	result.assignees = getItemsFromPrefix(result.text, prefixes.assignee)
+
+	const withoutDuration = getDuration(result.text)
+	result.text = withoutDuration.textWithoutMatched
+	result.duration = withoutDuration.duration
 
 	const {textWithoutMatched, repeats} = getRepeats(result.text)
 	result.text = textWithoutMatched

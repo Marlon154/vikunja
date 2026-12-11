@@ -52,6 +52,7 @@ import {useQuickAddPrefixes} from '@/composables/useQuickAddPrefixes'
 import {PRIORITY_COLORS, PRIORITY_NAMES, useRepeatDescription} from '@/composables/useQuickAddSuggestions'
 import {matchQuickAddAssignee} from '@/helpers/task'
 import {formatDateShort} from '@/helpers/time/formatDate'
+import {formatDuration} from '@/helpers/time/taskDuration'
 import {getDisplayName} from '@/helpers/user'
 import {cleanupItemText, getActiveToken, parseTaskText} from '@/modules/quickAddMagic'
 
@@ -137,13 +138,14 @@ const title = computed(() => {
 
 const chips = computed<Chip[]>(() => {
 	if (magicOnly.value) {
-		return parsed.value.labels.length || parsed.value.project || parsed.value.priority || parsed.value.date
+		const {labels, project: projectName, priority, date, duration} = parsed.value
+		return labels.length || projectName || priority || date || duration
 			? [{key: 'magic-only', kind: '', value: t('task.quickAddMagic.preview.magicOnly'), tone: 'warn'}]
 			: []
 	}
 
 	const result: Chip[] = []
-	const {project: projectName, labels, date, repeats, priority} = parsed.value
+	const {project: projectName, labels, date, repeats, duration, priority} = parsed.value
 
 	if (projectName) {
 		result.push(project.value
@@ -183,6 +185,15 @@ const chips = computed<Chip[]>(() => {
 			key: 'repeat',
 			kind: t('task.quickAddMagic.preview.repeats'),
 			value: describeRepeat(repeats),
+			tone: 'neutral',
+		})
+	}
+
+	if (duration) {
+		result.push({
+			key: 'duration',
+			kind: t('task.attributes.duration'),
+			value: formatDuration(duration),
 			tone: 'neutral',
 		})
 	}

@@ -91,6 +91,7 @@ const API_ONLY_FILTER_FIELDS = [
 	'created_by_id',
 	'repeat_after',
 	'repeat_unit',
+	'duration',
 	'hex_color',
 	'uid',
 	'position',
