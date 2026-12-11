@@ -4,7 +4,7 @@
 - **Date:** 2026-06-23
 - **Branch:** fork `main` (planner commits); later additions straight on `prod` via feature branches
 - **Upstream:** Offered upstream as go-vikunja/vikunja#2957. Fork `main` is the head of that PR: never push to it while the PR is open.
-- **Commits:** on fork `main`: `5809b51`, `96451e2`, `cc7c596`, `848833d`, `7866e11`, `b858607`, `9416d7b`, `47dca6c`, `8b0a662`, `b66b77d`. On `prod` only: `12ac193`, `a2a1b48`, `c0b5f7e`, `0c7f573`, `ccc5677`, `f4c2ee0` and `f123fae` (review fixes, 2026-12-10)
+- **Commits:** on fork `main`: `5809b51`, `96451e2`, `cc7c596`, `848833d`, `7866e11`, `b858607`, `9416d7b`, `47dca6c`, `8b0a662`, `b66b77d`. On `prod` only: `12ac193`, `a2a1b48`, `c0b5f7e`, `0c7f573`, `ccc5677`, `f4c2ee0` and `f123fae` (review fixes, 2026-12-10), `0ab6620` (task duration, see [0011](0011-task-duration.md)), `034e0c4`, `57b44f1` and `b655261` (undo, phones, 2026-12-11)
 - **Touches:** frontend only, no API or DB change. `frontend/src/views/planner/`, plus shared files: `router/index.ts`, `Navigation.vue`, `ContentAuth.vue`, `stores/tasks.ts`, `stores/projects.ts`, `TaskDetailView.vue`, `FilterPopup.vue`, `Filters.vue`, `quickAddMagic/textCleanup.ts`, `i18n/lang/en.json`, `tests/e2e/planner/`
 
 ## Context
@@ -38,9 +38,27 @@ Added on `prod` only, after the PR was opened:
   - The grid's fetch bounds and the overdue cutoff are sent as instants of this browser's days. They were bare dates,
     which the API reads in the account's time zone, so with a different browser zone hours were missing at one edge.
 
+- Undo, phones and load (`034e0c4`, `57b44f1`, `b655261`, branch `ccr-e46d009a-7amndu`):
+  - Saves made by dragging, resizing or unscheduling offer Undo, which puts back the dates and duration they changed.
+    One toast at a time (shared `success()` in `message/index.ts` gained an optional toast `id` for that).
+  - Phones (≤ 768 px): the week shows 3 days from the anchor day, whatever the full-week setting (the owner left the
+    number to us). The task list is a bottom sheet. A task can be picked in the list with a button and placed with a tap
+    on a time or a day, on every screen size. A quick sideways swipe on the grid turns the page. "Today" scrolls to
+    the current time. The grid and sheet keep clear of the bottom banners.
+  - Every day header shows the time planned on it, red when it is more than the working hours. The sidebar shows what
+    the unscheduled tasks add up to.
+  - Dragging or resizing near the top or bottom of the grid scrolls it. Short blocks show time and title on one line,
+    narrow ones drop the project, the resize grip shows on hover or touch only. Month chips on phones drop the done
+    check.
+
 ## Alternatives
 
-Not recorded.
+Not recorded for the original planner.
+
+Open follow-ups noted on 2026-12-11: the grid ignores the sidebar filter; no conflict warning, free-slot search or
+auto-scheduling; no shading of hours outside the working day; single occurrences of a repeating task cannot be moved;
+no planned-versus-tracked time; no date picker and no URL state for date and view; no bulk move; no project chooser in
+the create modal; the month view shows no times and has no swipe; no calendar export of the plan.
 
 Keyboard support for the planner (`dccd4d8`, branch `feat-planner-keyboard`) was written in August 2026 and is not
 merged.
