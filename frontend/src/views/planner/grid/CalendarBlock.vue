@@ -77,7 +77,13 @@ import {formatDuration} from '@/helpers/time/taskDuration'
 import {isEditorContentEmpty} from '@/helpers/editorContentEmpty'
 import PriorityLabel from '@/components/tasks/partials/PriorityLabel.vue'
 import PlannerDoneCheck from '../PlannerDoneCheck.vue'
-import {ALL_DAY_DROP_TARGET, PLANNER_PLACEMENT, PLANNER_QUICK_DONE, type PlannedOccurrence} from '../helpers/types'
+import {
+	ALL_DAY_DROP_TARGET,
+	PLANNER_FOLD_HOVER,
+	PLANNER_PLACEMENT,
+	PLANNER_QUICK_DONE,
+	type PlannedOccurrence,
+} from '../helpers/types'
 import {plannerTaskColor} from '../helpers/taskColor'
 import {usePlannerTimeFormatter} from '../helpers/usePlannerTimeFormatter'
 import {atMinutesOfDay, daysBetween, minutesOfDay} from '../helpers/plannerDates'
@@ -104,6 +110,7 @@ const blockEl = ref<HTMLElement | null>(null)
 const allDayDropTarget = inject(ALL_DAY_DROP_TARGET, ref(null))
 const quickDone = inject(PLANNER_QUICK_DONE, null)
 const placement = inject(PLANNER_PLACEMENT, null)
+const foldHover = inject(PLANNER_FOLD_HOVER, null)
 
 const resizeDeltaMinutes = ref(0)
 const isInteracting = ref(false)
@@ -308,9 +315,10 @@ function onMovePointerDown(event: PointerEvent) {
 			rafId = requestAnimationFrame(() => {
 				previewPos.value = hitPos
 				// Mirror the HTML5 dragover highlight for pointer drags.
-				const hover = document.elementFromPoint(cursorPos.x, cursorPos.y)
-					?.closest<HTMLElement>('.all-day-cell, .day-head')
-				allDayDropTarget.value = hover?.dataset.day ?? null
+				const under = document.elementFromPoint(cursorPos.x, cursorPos.y)
+				allDayDropTarget.value = under?.closest<HTMLElement>('.all-day-cell, .day-head')?.dataset.day ?? null
+				// A touch drag keeps its pointer events on this block, so strips can't see it come by.
+				foldHover?.hover(under?.closest<HTMLElement>('[data-folded-day]')?.dataset.foldedDay ?? null)
 				rafId = null
 			})
 		}
@@ -323,6 +331,7 @@ function onMovePointerDown(event: PointerEvent) {
 			rafId = null
 		}
 		allDayDropTarget.value = null
+		foldHover?.hover(null)
 		isInteracting.value = false
 		isMoving.value = false
 	}
@@ -356,6 +365,10 @@ function onMovePointerDown(event: PointerEvent) {
 			?? cursorEl?.closest<HTMLElement>('.day-column')
 		const targetDay = dayColumn?.dataset.day ?? null
 
+		if (cursorEl?.closest('[data-folded-day]')) {
+			// Let go over a folded day before it opened: the block stays where it was.
+			return
+		}
 		if (overSidebar) {
 			// Drop on the sidebar → unschedule (back to the unscheduled list).
 			emit('update', {taskId, start: null, end: null})
