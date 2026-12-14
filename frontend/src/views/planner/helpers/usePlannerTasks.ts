@@ -13,36 +13,19 @@ import {i18n} from '@/i18n'
 import {playPopSound} from '@/helpers/playPop'
 import {isRepeatingTask} from '@/helpers/repeat'
 import {isOverdue, overdueAnchor, overdueCutoff} from './overdue'
+import {
+	DEFAULT_PLANNER_SIDEBAR_SORT,
+	PLANNER_SIDEBAR_SORTS,
+	type PlannerSidebarSort,
+} from '@/helpers/plannerSettings'
 
 export interface PlannerRange {
 	from: Date
 	to: Date
 }
 
-// Sidebar sort is a "<field>:<order>" string, or 'random' (no backend equivalent,
-// so we shuffle client-side). Date fields are intentionally excluded: dated tasks
-// live in the grid, not the unscheduled sidebar.
-export type PlannerSidebarSort =
-	| 'none'
-	| 'priority:desc' | 'priority:asc'
-	| 'title:asc' | 'title:desc'
-	| 'created:desc' | 'created:asc'
-	| 'percent_done:desc' | 'percent_done:asc'
-	| 'duration:desc' | 'duration:asc'
-	| 'random'
-
-export const PLANNER_SIDEBAR_SORTS: PlannerSidebarSort[] = [
-	'none',
-	'priority:desc', 'priority:asc',
-	'title:asc', 'title:desc',
-	'created:desc', 'created:asc',
-	'percent_done:desc', 'percent_done:asc',
-	'duration:desc', 'duration:asc',
-	'random',
-]
-
-// Default: no explicit sort — show the order the server returns.
-export const DEFAULT_PLANNER_SIDEBAR_SORT: PlannerSidebarSort = 'none'
+// The sorts are planner settings; kept importable from here for the planner's own modules.
+export {DEFAULT_PLANNER_SIDEBAR_SORT, PLANNER_SIDEBAR_SORTS, type PlannerSidebarSort}
 
 // How long a task just marked done stays listed after the click: long enough
 // to see the tick draw and the item fade out before the done filter drops it.

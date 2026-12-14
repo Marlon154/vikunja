@@ -1,7 +1,9 @@
 import {beforeEach, describe, expect, it, vi} from 'vitest'
 
 import type {SupportedLocale} from '@/i18n'
-import {createUserSettingsDraft, normalizeUserSettings} from './account'
+import {defaultPlannerSettings} from '@/helpers/plannerSettings'
+import {createUserSettingsDraft, diffUserSettings, normalizeUserSettings} from './account'
+import {mergeSettingsEdits, settingsMergePatch} from './settingsPatch'
 
 describe('normalizeUserSettings', () => {
 	beforeEach(() => {
@@ -62,5 +64,66 @@ describe('normalizeUserSettings', () => {
 				url: '/settings',
 			},
 		})
+	})
+})
+
+describe('planner settings in the account', () => {
+	it('leaves them out while the account has none', () => {
+		const settings = normalizeUserSettings({frontend_settings: {sidebar_width: 300}})
+
+		expect(settings.frontend_settings.planner).toBeUndefined()
+		expect('planner' in createUserSettingsDraft(settings).frontend_settings).toBe(false)
+	})
+
+	it('merges stored ones over the defaults, invalid values falling back', () => {
+		const settings = normalizeUserSettings({frontend_settings: {planner: {slot_minutes: 15, days_to_show: 0}}})
+
+		expect(settings.frontend_settings.planner).toStrictEqual({...defaultPlannerSettings(), slot_minutes: 15})
+	})
+
+	it('gives the form a copy of them', () => {
+		const stored = normalizeUserSettings({frontend_settings: {planner: {show_done: false}}})
+		const draft = createUserSettingsDraft(stored)
+
+		draft.frontend_settings.planner!.show_done = true
+
+		expect(stored.frontend_settings.planner!.show_done).toBe(false)
+	})
+
+	it('sends only the planner keys that changed', () => {
+		const initial = createUserSettingsDraft(normalizeUserSettings({}))
+		initial.frontend_settings.planner = defaultPlannerSettings()
+		const edited = createUserSettingsDraft(initial)
+		edited.frontend_settings.planner!.day_start = '07:00'
+		edited.frontend_settings.planner!.show_busy = true
+
+		expect(diffUserSettings(initial, edited)).toStrictEqual({
+			frontend_settings: {planner: {day_start: '07:00', show_busy: true}},
+		})
+		expect(diffUserSettings(initial, createUserSettingsDraft(initial))).toStrictEqual({frontend_settings: {}})
+	})
+})
+
+describe('mergeSettingsEdits', () => {
+	it('lets the later change win per key, planner keys included', () => {
+		const merged = mergeSettingsEdits(
+			{name: 'A', frontend_settings: {sidebar_width: 250, planner: {slot_minutes: 15, show_done: true}}},
+			{week_start: 1, frontend_settings: {comment_sort_order: 'desc', planner: {slot_minutes: 30}}},
+		)
+
+		expect(merged).toStrictEqual({
+			name: 'A',
+			week_start: 1,
+			frontend_settings: {
+				sidebar_width: 250,
+				comment_sort_order: 'desc',
+				planner: {slot_minutes: 30, show_done: true},
+			},
+		})
+	})
+
+	it('leaves undefined and empty parts out of the patch', () => {
+		expect(settingsMergePatch({name: undefined, frontend_settings: {sidebar_width: undefined, planner: {}}}))
+			.toStrictEqual({})
 	})
 })
