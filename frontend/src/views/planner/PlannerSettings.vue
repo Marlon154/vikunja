@@ -91,7 +91,10 @@ const authStore = useAuthStore()
 </script>
 
 <style lang="scss" scoped>
+// Positioned, so it lies above the hover bridge the dropdown spans over its menu: the labels of
+// the checkboxes would not take clicks otherwise.
 .planner-settings {
+	position: relative;
 	display: flex;
 	flex-direction: column;
 	gap: .6rem;
