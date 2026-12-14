@@ -2005,6 +2005,10 @@ export type ProjectView = {
      */
     readonly id?: number;
     /**
+     * Planner views only: show each user's scheduled tasks from other projects as busy time. null follows the user's own default.
+     */
+    planner_show_busy?: boolean | null;
+    /**
      * The position of this view in the project's list of views. Views are sorted ascending by this value.
      */
     position?: number;
@@ -2021,9 +2025,9 @@ export type ProjectView = {
      */
     readonly updated?: string;
     /**
-     * The kind of this view. One of list, gantt, table or kanban.
+     * The kind of this view. One of list, gantt, table, kanban or planner.
      */
-    view_kind?: 'list' | 'gantt' | 'table' | 'kanban';
+    view_kind?: 'list' | 'gantt' | 'table' | 'kanban' | 'planner';
 };
 
 export type ProjectViewBucketConfiguration = {
@@ -2075,6 +2079,10 @@ export type ProjectViewReadBody = {
      */
     readonly max_permission?: number;
     /**
+     * Planner views only: show each user's scheduled tasks from other projects as busy time. null follows the user's own default.
+     */
+    planner_show_busy?: boolean | null;
+    /**
      * The position of this view in the project's list of views. Views are sorted ascending by this value.
      */
     position?: number;
@@ -2091,9 +2099,9 @@ export type ProjectViewReadBody = {
      */
     readonly updated?: string;
     /**
-     * The kind of this view. One of list, gantt, table or kanban.
+     * The kind of this view. One of list, gantt, table, kanban or planner.
      */
-    view_kind?: 'list' | 'gantt' | 'table' | 'kanban';
+    view_kind?: 'list' | 'gantt' | 'table' | 'kanban' | 'planner';
 };
 
 export type Provider = {
@@ -5256,6 +5264,10 @@ export type ProjectViewWritable = {
      */
     filter?: TaskCollection;
     /**
+     * Planner views only: show each user's scheduled tasks from other projects as busy time. null follows the user's own default.
+     */
+    planner_show_busy?: boolean | null;
+    /**
      * The position of this view in the project's list of views. Views are sorted ascending by this value.
      */
     position?: number;
@@ -5264,9 +5276,9 @@ export type ProjectViewWritable = {
      */
     title?: string;
     /**
-     * The kind of this view. One of list, gantt, table or kanban.
+     * The kind of this view. One of list, gantt, table, kanban or planner.
      */
-    view_kind?: 'list' | 'gantt' | 'table' | 'kanban';
+    view_kind?: 'list' | 'gantt' | 'table' | 'kanban' | 'planner';
 };
 
 export type ProjectViewReadBodyWritable = {
@@ -5291,6 +5303,10 @@ export type ProjectViewReadBodyWritable = {
      */
     filter?: TaskCollection;
     /**
+     * Planner views only: show each user's scheduled tasks from other projects as busy time. null follows the user's own default.
+     */
+    planner_show_busy?: boolean | null;
+    /**
      * The position of this view in the project's list of views. Views are sorted ascending by this value.
      */
     position?: number;
@@ -5299,9 +5315,9 @@ export type ProjectViewReadBodyWritable = {
      */
     title?: string;
     /**
-     * The kind of this view. One of list, gantt, table or kanban.
+     * The kind of this view. One of list, gantt, table, kanban or planner.
      */
-    view_kind?: 'list' | 'gantt' | 'table' | 'kanban';
+    view_kind?: 'list' | 'gantt' | 'table' | 'kanban' | 'planner';
 };
 
 export type PublicInviteLinkWritable = {

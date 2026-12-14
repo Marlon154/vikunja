@@ -164,6 +164,8 @@ function getViewTitle(view: ProjectView) {
 			return t('project.table.title')
 		case 'Kanban':
 			return t('project.kanban.title')
+		case 'Planner':
+			return t('project.planner.title')
 	}
 
 	return view.title ?? ''

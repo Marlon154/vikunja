@@ -1,64 +1,138 @@
 <template>
 	<div class="month-grid">
-		<div class="month-head">
-			<div
-				v-for="day in days.slice(0, 7)"
-				:key="day.toISOString()"
-				class="month-weekday"
+		<div
+			class="month-head"
+			:style="columnsStyle"
+		>
+			<template
+				v-for="(column, index) in columns"
+				:key="column.weekday"
 			>
-				{{ formatWeekday(day) }}
-			</div>
+				<button
+					v-if="column.folded"
+					type="button"
+					class="month-weekday is-folded"
+					:aria-label="$t('planner.fold.openWeekday', {day: formatDate(days[index], 'dddd')})"
+					:title="$t('planner.fold.openWeekday', {day: formatDate(days[index], 'dddd')})"
+					@click="emit('openWeekday', column.weekday)"
+				>
+					{{ formatDate(days[index], 'dd') }}
+				</button>
+				<div
+					v-else
+					class="month-weekday"
+					:class="{'is-non-work': column.nonWork}"
+				>
+					{{ formatWeekday(days[index]) }}
+					<BaseButton
+						v-if="column.nonWork"
+						class="fold-button"
+						:aria-label="$t('planner.fold.foldWeekday', {day: formatDate(days[index], 'dddd')})"
+						:title="$t('planner.fold.foldWeekday', {day: formatDate(days[index], 'dddd')})"
+						@click="emit('foldWeekday', column.weekday)"
+					>
+						<Icon icon="angle-right" />
+						<Icon icon="angle-left" />
+					</BaseButton>
+				</div>
+			</template>
 		</div>
 
 		<div
 			ref="bodyEl"
 			class="month-body"
+			:style="columnsStyle"
 		>
 			<div
-				v-for="day in days"
+				v-for="(day, index) in days"
 				:key="day.toISOString()"
 				class="month-cell"
 				:class="{
 					'is-today': isToday(day),
 					'is-outside': !isCurrentMonth(day),
 					'is-drop-target': dropDay === dayKey(day),
+					'is-non-work': columns[index % 7].nonWork,
+					'is-folded': columns[index % 7].folded,
 				}"
+				:title="columns[index % 7].folded
+					? $t('planner.fold.openWeekday', {day: formatDate(day, 'dddd')})
+					: undefined"
 				:data-day="dayKey(day)"
 				@dragover.prevent="dropDay = dayKey(day)"
 				@dragleave="onDragLeave($event, day)"
 				@drop="onDrop($event, day)"
 				@dblclick="onDblClick($event, day)"
-				@click.capture="onPlace($event, day)"
+				@click.capture="onCellClick($event, day, columns[index % 7].folded)"
 			>
-				<div class="cell-head">
+				<template v-if="columns[index % 7].folded">
+					<div class="cell-head">
+						<span class="cell-number">{{ day.getDate() }}</span>
+						<span
+							v-if="itemsFor(day).length > 0"
+							class="cell-count"
+						>{{ itemsFor(day).length }}</span>
+					</div>
+					<div class="cell-bars">
+						<span
+							v-for="item in narrowItems(day)"
+							:key="item.task.id"
+							class="cell-bar"
+							:class="{'is-ghost': item.isGhost || access.isBusy(item.task)}"
+							:style="{backgroundColor: taskColor(item.task)}"
+						/>
+						<span
+							v-if="itemsFor(day).length > narrowItems(day).length"
+							class="cell-more"
+						>{{ $t('planner.fold.more', {count: itemsFor(day).length - narrowItems(day).length}) }}</span>
+					</div>
+				</template>
+
+				<div
+					v-else
+					class="cell-head"
+				>
 					<span class="cell-number">{{ day.getDate() }}</span>
 				</div>
 
-				<div class="cell-items">
+				<div
+					v-if="!columns[index % 7].folded"
+					class="cell-items"
+				>
 					<!-- The check is a sibling of the chip: a button can't hold another. -->
 					<div
 						v-for="item in visibleItems(day)"
 						:key="item.task.id"
 						class="month-item"
 						:class="{
-							'has-check': !item.isGhost,
+							'has-check': chipEditable(item),
 							'is-completing': quickDone?.isLeaving(item.task, 'grid'),
 						}"
 						:style="{'--chip-color': taskColor(item.task), '--chip-text': getTextColor(taskColor(item.task))}"
 					>
 						<button
 							class="month-chip"
-							:class="{'is-done': item.task.done, 'is-ghost': item.isGhost}"
+							:class="{
+								'is-done': item.task.done,
+								'is-ghost': item.isGhost,
+								'is-busy': access.isBusy(item.task),
+								'is-readonly': chipReadOnly(item),
+							}"
 							:title="chipTitle(item.task)"
-							:draggable="!item.isGhost"
+							:aria-label="chipLabel(item.task)"
+							:draggable="chipEditable(item)"
 							@dragstart="onChipDragStart($event, item.task, day)"
 							@click="emit('openTask', item.task.id)"
-							@keydown.t.exact.prevent="!item.isGhost && quickDone?.toggle(item.task)"
+							@keydown.t.exact.prevent="chipEditable(item) && quickDone?.toggle(item.task)"
 						>
+							<Icon
+								v-if="chipReadOnly(item)"
+								icon="lock"
+								class="chip-lock"
+							/>
 							{{ item.task.title }}
 						</button>
 						<PlannerDoneCheck
-							v-if="!item.isGhost"
+							v-if="chipEditable(item)"
 							:task="item.task"
 							class="chip-check"
 						/>
@@ -83,30 +157,42 @@ import {useResizeObserver} from '@vueuse/core'
 import dayjs from 'dayjs'
 
 import type {TaskResponse} from '@/client/queries/tasks'
+import BaseButton from '@/components/base/BaseButton.vue'
 import {getTextColor} from '@/helpers/color/getTextColor'
-import {useWeekDayFromDate} from '@/helpers/time/formatDate'
+import {formatDate, useWeekDayFromDate} from '@/helpers/time/formatDate'
 import {useProjects} from '@/composables/useProjects'
 import {dayKey, monthItemsByDay, type AllDayItem} from '../helpers/dayLayout'
 import {plannerTaskColor} from '../helpers/taskColor'
+import {monthColumns} from '../helpers/workWeek'
 import {PLANNER_DRAG_FROM_DAY, PLANNER_PLACEMENT, PLANNER_QUICK_DONE} from '../helpers/types'
 import PlannerDoneCheck from '../PlannerDoneCheck.vue'
+import {usePlannerAccess} from '../helpers/usePlannerAccess'
+import {useChipAccess} from '../helpers/useChipAccess'
 
 const props = defineProps<{
 	days: Date[]
 	tasks: TaskResponse[]
 	// Days outside this month are shown greyed; the grid always renders whole weeks.
 	month: Date
+	// The account's work week while the planner shows one, else null: the weekdays outside it
+	// are narrow columns unless they are in openedWeekdays.
+	workDays?: number | null
+	openedWeekdays?: ReadonlySet<number>
 }>()
 
 const emit = defineEmits<{
 	openTask: [taskId: number]
 	dropAllDay: [payload: {taskId: number, day: Date, fromDay?: Date}]
 	createAllDay: [payload: {day: Date}]
+	openWeekday: [weekday: number]
+	foldWeekday: [weekday: number]
 }>()
 
 const projectList = useProjects()
 const quickDone = inject(PLANNER_QUICK_DONE, null)
 const placement = inject(PLANNER_PLACEMENT, null)
+const access = usePlannerAccess()
+const {chipEditable, chipReadOnly, chipLabel} = useChipAccess()
 
 // A task picked in the sidebar goes to the day that is clicked or tapped, chips included.
 function onPlace(event: MouseEvent, day: Date) {
@@ -118,6 +204,32 @@ function onPlace(event: MouseEvent, day: Date) {
 	emit('dropAllDay', {taskId: picked.id, day})
 }
 const formatWeekday = useWeekDayFromDate()
+
+const columns = computed(() => monthColumns(
+	props.days[0]?.getDay() ?? 0,
+	props.workDays ?? null,
+	props.openedWeekdays ?? new Set(),
+))
+const columnsStyle = computed(() => ({
+	gridTemplateColumns: columns.value
+		.map(column => column.folded ? 'var(--month-folded-width)' : 'minmax(0, 1fr)')
+		.join(' '),
+}))
+
+// A click on a narrow column opens it, unless a picked task is being placed there. The click's
+// double-click would then land in the opened column and create a task.
+let openedByClick: string | null = null
+function onCellClick(event: MouseEvent, day: Date, folded: boolean) {
+	if (placement?.picked.value) {
+		onPlace(event, day)
+		return
+	}
+	openedByClick = null
+	if (folded) {
+		openedByClick = dayKey(day)
+		emit('openWeekday', day.getDay())
+	}
+}
 
 const itemsByDay = computed(() => monthItemsByDay(props.tasks, props.days))
 
@@ -141,7 +253,7 @@ const bodyEl = ref<HTMLElement>()
 const capacity = ref(FALLBACK_CAPACITY)
 
 function measureCapacity() {
-	const cell = bodyEl.value?.querySelector('.month-cell')
+	const cell = bodyEl.value?.querySelector('.month-cell:not(.is-folded)')
 	const items = cell?.querySelector('.cell-items')
 	if (!cell || !items) {
 		return
@@ -177,6 +289,20 @@ function visibleItems(day: Date): AllDayItem[] {
 
 function hiddenCount(day: Date): number {
 	return itemsFor(day).length - visibleItems(day).length
+}
+
+// A narrow cell shows a bar per task, in rows of this many, in about the room of its chip rows
+// less the one its count takes.
+const NARROW_BARS_PER_ROW = 4
+const narrowCapacity = computed(() => Math.max(Math.floor((capacity.value - 1) * 4 / 3), 1) * NARROW_BARS_PER_ROW)
+
+function narrowItems(day: Date): AllDayItem[] {
+	const items = itemsFor(day)
+	if (items.length <= narrowCapacity.value) {
+		return items
+	}
+	// The "+n" takes a row of its own.
+	return items.slice(0, Math.max(narrowCapacity.value - NARROW_BARS_PER_ROW, NARROW_BARS_PER_ROW))
 }
 
 function isToday(day: Date): boolean {
@@ -220,6 +346,10 @@ function onDrop(event: DragEvent, day: Date) {
 }
 
 function onChipDragStart(event: DragEvent, task: TaskResponse, day: Date) {
+	if (!access.canEdit(task)) {
+		event.preventDefault()
+		return
+	}
 	event.dataTransfer?.setData('text/plain', String(task.id))
 	event.dataTransfer?.setData(PLANNER_DRAG_FROM_DAY, dayKey(day))
 	if (event.dataTransfer) {
@@ -229,8 +359,12 @@ function onChipDragStart(event: DragEvent, task: TaskResponse, day: Date) {
 
 // Only an empty part of the cell creates; double-clicking a chip opens it.
 function onDblClick(event: MouseEvent, day: Date) {
+	if (openedByClick === dayKey(day)) {
+		openedByClick = null
+		return
+	}
 	const target = event.target
-	if (target instanceof HTMLElement && target.closest('.month-item, .month-more')) {
+	if (!access.canCreate.value || (target instanceof HTMLElement && target.closest('.month-item, .month-more'))) {
 		return
 	}
 	emit('createAllDay', {day})
@@ -239,6 +373,9 @@ function onDblClick(event: MouseEvent, day: Date) {
 
 <style lang="scss" scoped>
 .month-grid {
+	// About as wide, next to the other columns, as a folded day in the week.
+	--month-folded-width: 2.5rem;
+
 	display: flex;
 	flex-direction: column;
 	flex: 1;
@@ -251,23 +388,69 @@ function onDblClick(event: MouseEvent, day: Date) {
 
 .month-head {
 	display: grid;
-	grid-template-columns: repeat(7, 1fr);
 	border-block-end: 1px solid var(--grey-200);
 	background: var(--grey-50);
 }
 
 .month-weekday {
+	position: relative;
+	min-inline-size: 0;
 	padding: .35rem .5rem;
 	font-size: .75rem;
 	font-weight: 600;
 	color: var(--grey-500);
 	text-align: center;
 	text-transform: uppercase;
+
+	&.is-non-work {
+		background: var(--grey-100);
+	}
+
+	&.is-folded {
+		padding-inline: 0;
+		border: 0;
+		border-radius: 0;
+		background: var(--grey-100);
+		cursor: pointer;
+		transition: background-color $transition;
+
+		&:hover {
+			background: var(--grey-200);
+		}
+
+		&:focus-visible {
+			outline: 2px solid var(--primary);
+			outline-offset: -2px;
+		}
+	}
+}
+
+// Two chevrons pointing at each other: back to a narrow column.
+.fold-button {
+	position: absolute;
+	inset-block-start: 50%;
+	inset-inline-end: .25rem;
+	display: inline-flex;
+	align-items: center;
+	padding: .15rem .2rem;
+	border-radius: $radius;
+	color: var(--grey-500);
+	font-size: .65rem;
+	transform: translateY(-50%);
+
+	:deep(svg) {
+		inline-size: .45rem;
+	}
+
+	&:hover,
+	&:focus-visible {
+		background-color: var(--grey-200);
+		color: var(--grey-700);
+	}
 }
 
 .month-body {
 	display: grid;
-	grid-template-columns: repeat(7, 1fr);
 	grid-auto-rows: 1fr;
 	flex: 1;
 	min-block-size: 0;
@@ -302,6 +485,26 @@ function onDblClick(event: MouseEvent, day: Date) {
 		border-radius: 100%;
 	}
 
+	&.is-non-work {
+		background: var(--grey-100);
+	}
+
+	&.is-folded {
+		align-items: center;
+		padding-inline: 0;
+		cursor: pointer;
+
+		&:hover {
+			background: var(--grey-200);
+		}
+
+		.cell-head {
+			flex-direction: column;
+			align-items: center;
+			gap: .15rem;
+		}
+	}
+
 	&.is-drop-target {
 		background: var(--primary-light);
 	}
@@ -310,6 +513,46 @@ function onDblClick(event: MouseEvent, day: Date) {
 .cell-head {
 	display: flex;
 	justify-content: flex-end;
+}
+
+.cell-count {
+	min-inline-size: 1.1rem;
+	padding: 0 .25rem;
+	border-radius: 1rem;
+	background: var(--primary);
+	color: var(--white);
+	font-size: .65rem;
+	font-weight: 700;
+	line-height: 1.1rem;
+	text-align: center;
+}
+
+.cell-bars {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: center;
+	gap: 3px;
+	inline-size: 100%;
+	padding-inline: 2px;
+	overflow: hidden;
+}
+
+.cell-bar {
+	inline-size: 4px;
+	block-size: 12px;
+	border-radius: 2px;
+
+	&.is-ghost {
+		opacity: .5;
+	}
+}
+
+.cell-more {
+	flex: 1 0 100%;
+	color: var(--grey-500);
+	font-size: .65rem;
+	line-height: 1.2;
+	text-align: center;
 }
 
 .cell-number {
@@ -385,6 +628,31 @@ function onDblClick(event: MouseEvent, day: Date) {
 		opacity: .5;
 		cursor: default;
 	}
+
+	&.is-readonly {
+		cursor: pointer;
+	}
+
+	// Busy time: another project's task, shown faded like the timed busy blocks.
+	&.is-busy {
+		cursor: pointer;
+		background-color: var(--grey-100);
+		background-image: repeating-linear-gradient(
+			-45deg,
+			var(--grey-200),
+			var(--grey-200) 4px,
+			transparent 4px,
+			transparent 8px
+		);
+		color: var(--grey-600);
+		box-shadow: inset 3px 0 0 var(--chip-color);
+	}
+}
+
+.chip-lock {
+	margin-inline-end: .2rem;
+	font-size: .65em;
+	opacity: .75;
 }
 
 // A phone's month cell fits a handful of letters. They all go to the title; tasks are ticked

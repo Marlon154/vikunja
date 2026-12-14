@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {onBeforeMount, ref, watch} from 'vue'
+import {computed, onBeforeMount, ref, watch} from 'vue'
 
 import type {ProjectView, ProjectViewWritable, TaskCollection} from '@/client/generated'
 import type {EditableTaskCollection} from '@/types/EditableTaskCollection'
@@ -134,6 +134,15 @@ function save() {
 	})
 }
 
+// Busy time in a planner view: null follows each user's own setting.
+type PlannerBusyOption = 'default' | 'on' | 'off'
+const plannerBusy = computed<PlannerBusyOption>({
+	get: () => view.value.planner_show_busy === null ? 'default' : view.value.planner_show_busy ? 'on' : 'off',
+	set: option => {
+		view.value.planner_show_busy = option === 'default' ? null : option === 'on'
+	},
+})
+
 const titleValid = ref(true)
 
 function validateTitle() {
@@ -184,6 +193,9 @@ function handleBubbleSave(event: FocusEvent) {
 						<option value="kanban">
 							{{ $t('project.kanban.title') }}
 						</option>
+						<option value="planner">
+							{{ $t('project.planner.title') }}
+						</option>
 					</select>
 				</div>
 			</template>
@@ -218,6 +230,33 @@ function handleBubbleSave(event: FocusEvent) {
 				{{ $t('filters.attributes.includeNulls') }}
 			</FancyCheckbox>
 		</div>
+
+		<FormField
+			v-if="view.view_kind === 'planner'"
+			:label="$t('project.views.plannerBusy')"
+		>
+			<template #default="{ id }">
+				<div
+					v-tooltip="$t('project.views.plannerBusyHint')"
+					class="select"
+				>
+					<select
+						:id="id"
+						v-model="plannerBusy"
+					>
+						<option value="default">
+							{{ $t('project.views.plannerBusyDefault') }}
+						</option>
+						<option value="on">
+							{{ $t('project.views.plannerBusyOn') }}
+						</option>
+						<option value="off">
+							{{ $t('project.views.plannerBusyOff') }}
+						</option>
+					</select>
+				</div>
+			</template>
+		</FormField>
 
 		<div
 			v-if="view.view_kind === 'kanban'"

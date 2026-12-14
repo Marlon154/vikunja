@@ -211,7 +211,16 @@
         "privacy": "Privacy",
         "localization": "Localization",
         "appearance": "Appearance & Behavior",
-        "desktop": "Desktop App"
+        "desktop": "Desktop App",
+        "planner": "Planner"
+      },
+      "planner": {
+        "workingHoursHelp": "24-hour times. The planner opens on these hours; the rest of the day stays reachable by scrolling.",
+        "showBusy": "Show my tasks from other projects as busy time in project planner views",
+        "showBusyHelp": "Each project's planner view can change this for itself.",
+        "invalidTime": "Enter a time as HH:MM, for example 08:30.",
+        "invalidMinutes": "Enter a number of minutes from 1 to 1440.",
+        "invalidDays": "Enter a whole number of days from 1 to 31."
       },
       "desktop": {
         "quickEntryShortcut": "Quick Entry Shortcut",
@@ -629,6 +638,9 @@
       "columns": "Columns",
       "sortBy": "Sort by {column}"
     },
+    "planner": {
+      "title": "Planner"
+    },
     "kanban": {
       "title": "Kanban",
       "limit": "Limit: {limit}",
@@ -701,7 +713,12 @@
       "updateSuccess": "The view was updated successfully.",
       "includeSubprojects": "Include subprojects",
       "includeSubprojectsHint": "Show tasks from all subprojects of this project.",
-      "includeSubprojectsFromView": "Enabled in this view's settings. Change it there to turn it off."
+      "includeSubprojectsFromView": "Enabled in this view's settings. Change it there to turn it off.",
+      "plannerBusy": "Busy time",
+      "plannerBusyHint": "Show each user's scheduled tasks from other projects as busy time",
+      "plannerBusyDefault": "Default (each user's own setting)",
+      "plannerBusyOn": "On",
+      "plannerBusyOff": "Off"
     }
   },
   "filters": {
@@ -963,20 +980,40 @@
     "sortDurationDesc": "Duration (Longest first)",
     "sortDurationAsc": "Duration (Shortest first)",
     "someDays": "{count} days",
+    "workWeek": "Work week",
+    "someWorkDays": "{count} workdays",
+    "fold": {
+      "open": "Open {day}, nothing planned | Open {day}, {count} task | Open {day}, {count} tasks",
+      "fold": "Fold {day}",
+      "openWeekday": "Open the {day} column",
+      "foldWeekday": "Fold the {day} column",
+      "more": "+{count}"
+    },
     "placeTask": "Plan “{task}”: pick it, then choose a time on the grid",
     "placeHint": "Choose a time for “{task}”",
     "unscheduledTotal": "Time the unscheduled tasks take in total",
     "plannedTime": "Time planned on this day",
+    "readOnly": "You can only look at this task",
+    "readOnlyTask": "{task}, {time}, you can only look at it",
+    "busyTask": "Busy time from {project}: {task}, {time}",
     "settings": {
       "title": "View settings",
       "dayStart": "Day starts at",
       "dayEnd": "Day ends at",
       "defaultDuration": "Default duration (minutes)",
       "slotDuration": "Slot size (minutes)",
-      "fullWeek": "Show full week (off: rolling days)",
+      "weekShape": "Week",
+      "weekShapes": {
+        "full": "Full week",
+        "work": "Work week",
+        "days": "Number of days"
+      },
       "daysToShow": "Days to show",
       "showDone": "Show done tasks",
-      "showOverdue": "Show overdue tasks in the sidebar"
+      "showOverdue": "Show overdue tasks in the sidebar",
+      "showBusy": "Show my other tasks as busy time",
+      "showBusyFromView": "This view sets whether busy time shows.",
+      "moreInSettings": "Working hours and more in the settings"
     }
   },
   "misc": {

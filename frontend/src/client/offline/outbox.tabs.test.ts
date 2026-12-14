@@ -55,7 +55,7 @@ async function openTab() {
 	const client = new QueryClient()
 	client.setQueryData<PaginatedTaskResponse>(listKey, {items: [], page: 1, per_page: 50, total: 0, total_pages: 1})
 	await outbox.loadOutbox()
-	return {...outbox, client, titles: () => outbox.outboxEntries.value.map(entry => entry.title)}
+	return {...outbox, client, titles: () => outbox.outboxEntries.value.map(entry => 'title' in entry ? entry.title : entry.kind)}
 }
 
 function create(tab: Awaited<ReturnType<typeof openTab>>, title: string) {

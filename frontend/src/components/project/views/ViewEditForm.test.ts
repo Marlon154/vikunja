@@ -110,3 +110,62 @@ describe('ViewEditForm', () => {
 		expect(wrapper.emitted('update:modelValue')).toHaveLength(1)
 	})
 })
+
+describe('ViewEditForm busy time', () => {
+	const FormFieldStub = defineComponent({
+		name: 'FormField',
+		template: '<div><slot id="field" /></div>',
+	})
+
+	function mountPlannerForm(plannerShowBusy: boolean | null, viewKind: ProjectView['view_kind'] = 'planner') {
+		return shallowMount(ViewEditForm, {
+			props: {
+				modelValue: {
+					id: 4,
+					project_id: 1,
+					title: 'Planner',
+					view_kind: viewKind,
+					planner_show_busy: plannerShowBusy,
+					filter: {filter: '', filter_include_nulls: false},
+				},
+			},
+			global: {
+				stubs: {FilterEditor: FilterEditorStub, FormField: FormFieldStub},
+				mocks: {$t: (key: string) => key},
+				directives: {focus: () => {}, tooltip: () => {}},
+			},
+		})
+	}
+
+	async function saved(wrapper: ReturnType<typeof mountPlannerForm>) {
+		await wrapper.find('form').trigger('submit')
+		const emitted = wrapper.emitted('update:modelValue')
+		return emitted?.[emitted.length - 1]?.[0] as ProjectView
+	}
+
+	it.each([
+		[null, 'default'],
+		[true, 'on'],
+		[false, 'off'],
+	] as const)('shows %s as %s', (stored, option) => {
+		const select = mountPlannerForm(stored).findAll('select').find(s => s.find('option[value="default"]').exists())!
+		expect((select.element as HTMLSelectElement).value).toBe(option)
+	})
+
+	it.each([
+		['default', null],
+		['on', true],
+		['off', false],
+	] as const)('saves %s as %s', async (option, expected) => {
+		const wrapper = mountPlannerForm(expected === null ? true : null)
+		const select = wrapper.findAll('select').find(s => s.find('option[value="default"]').exists())!
+		await select.setValue(option)
+
+		expect((await saved(wrapper)).planner_show_busy).toBe(expected)
+	})
+
+	it('offers busy time on planner views only', () => {
+		const selects = mountPlannerForm(null, 'list').findAll('select')
+		expect(selects.some(s => s.find('option[value="default"]').exists())).toBe(false)
+	})
+})

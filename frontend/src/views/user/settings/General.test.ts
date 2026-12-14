@@ -192,6 +192,77 @@ describe('General user settings', () => {
 		expect((nameInput.element as HTMLInputElement).value).toBe('Old')
 		expect(wrapper?.find('.sticky-save button').exists()).toBe(true)
 	})
+	it('saves the planner settings that changed, key by key', async () => {
+		seedAccount()
+		sdk.patchUserSettingsRead.mockResolvedValue({data: {}, response: {status: 200}})
+		wrapper = await mountComponent()
+		await flushPromises()
+
+		const planner = wrapper.find('[data-cy=plannerSettings]')
+		expect((planner.find('input[data-cy=plannerDayStart]').element as HTMLInputElement).value).toBe('08:00')
+		expect(planner.find('[data-cy=plannerDaysToShow]').exists()).toBe(false)
+		await planner.find('input[data-cy=plannerDayStart]').setValue('07:30')
+		await planner.find('input[data-cy=plannerSlotMinutes]').setValue('15')
+		await planner.find('select[data-cy=plannerWeekShape]').setValue('days')
+		await planner.find('input[data-cy=plannerDaysToShow]').setValue('5')
+		const showBusy = wrapper.findAllComponents(FormCheckbox).find(box => box.attributes('data-cy') === 'plannerShowBusy')!
+		showBusy.vm.$emit('update:modelValue', true)
+		await flushPromises()
+		await wrapper.find('.sticky-save button').trigger('click')
+		await flushPromises()
+
+		expect(sdk.patchUserSettingsRead.mock.calls[0][0].body).toStrictEqual({
+			frontend_settings: {
+				planner: {
+					day_start: '07:30',
+					slot_minutes: 15,
+					week_shape: 'days',
+					days_to_show: 5,
+					show_busy: true,
+				},
+			},
+		})
+	})
+
+	it('holds back invalid planner values and keeps the working day in order', async () => {
+		seedAccount()
+		sdk.patchUserSettingsRead.mockResolvedValue({data: {}, response: {status: 200}})
+		wrapper = await mountComponent()
+		await flushPromises()
+		const dayStart = wrapper.find('input[data-cy=plannerDayStart]')
+		const dayEnd = wrapper.find('input[data-cy=plannerDayEnd]')
+		const duration = wrapper.find('input[data-cy=plannerDefaultDuration]')
+
+		// Half typed: left alone, but not saved.
+		await dayStart.setValue('9')
+		expect((dayStart.element as HTMLInputElement).value).toBe('9')
+		expect(dayStart.attributes('aria-invalid')).toBe('true')
+		expect(wrapper.find('.sticky-save button').attributes('disabled')).toBeDefined()
+		await wrapper.find('input[type="text"]').trigger('keyup.enter')
+		await flushPromises()
+		expect(sdk.patchUserSettingsRead).not.toHaveBeenCalled()
+
+		// A start after the end moves to the end once both are complete times.
+		await dayStart.setValue('19:00')
+		await flushPromises()
+		expect((dayStart.element as HTMLInputElement).value).toBe('18:00')
+		await dayEnd.setValue('06:00')
+		await flushPromises()
+		expect((dayEnd.element as HTMLInputElement).value).toBe('18:00')
+
+		await duration.setValue('')
+		expect(duration.attributes('aria-invalid')).toBe('true')
+		expect(wrapper.find('.sticky-save button').attributes('disabled')).toBeDefined()
+		await duration.setValue('45')
+		expect(wrapper.find('.sticky-save button').attributes('disabled')).toBeUndefined()
+		await wrapper.find('.sticky-save button').trigger('click')
+		await flushPromises()
+
+		expect(sdk.patchUserSettingsRead.mock.calls[0][0].body).toStrictEqual({
+			frontend_settings: {planner: {day_start: '18:00', default_duration_minutes: 45}},
+		})
+	})
+
 	it('maps the quick add magic characters and refuses a duplicate', async () => {
 		seedAccount()
 		sdk.patchUserSettingsRead.mockResolvedValue({data: {}, response: {status: 200}})

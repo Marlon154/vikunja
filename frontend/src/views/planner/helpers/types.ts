@@ -26,7 +26,7 @@ export const ALL_DAY_DROP_TARGET: InjectionKey<Ref<string | null>> = Symbol('pla
 // done tasks" setting) but never in the sidebar, which lists open tasks only.
 export type PlannerSurface = 'grid' | 'sidebar'
 
-// Quick "mark as done" from any planner item. Provided by PlannerView so the
+// Quick "mark as done" from any planner item. Provided by the planner so the
 // grids and the sidebar don't thread the handler through every level.
 export interface PlannerQuickDone {
 	toggle: (task: TaskResponse) => void
@@ -57,3 +57,27 @@ export const PLANNER_PLACEMENT: InjectionKey<PlannerPlacement> = Symbol('planner
 export const PLANNER_DRAG_FROM_DAY = 'application/x-vikunja-planner-day'
 // Marks a drag that started on a sidebar row.
 export const PLANNER_DRAG_FROM_SIDEBAR = 'application/x-vikunja-planner-sidebar'
+
+// A folded day (a strip in a work week) that a dragged or picked task is held over opens after a
+// moment. Provided by CalendarGrid; strips report native drags and picked tasks, blocks report
+// their pointer drags, with the day key of the strip under the pointer or null. Every part of a
+// strip carries its day key in `data-folded-day`.
+export interface PlannerFoldHover {
+	hovered: Readonly<Ref<string | null>>
+	hover: (key: string | null) => void
+}
+
+export const PLANNER_FOLD_HOVER: InjectionKey<PlannerFoldHover> = Symbol('plannerFoldHover')
+
+// What the planner may do with a task, and whether it may create any. Provided by the planner;
+// every surface (blocks, chips, sidebar rows, empty time) asks before it offers a gesture.
+export interface PlannerTaskAccess {
+	// Moving, resizing, unscheduling, placing and completing. Opening is always allowed.
+	canEdit: (task: TaskResponse) => boolean
+	// Busy time: a task from another project, shown read-only in a project's planner.
+	isBusy: (task: TaskResponse) => boolean
+	// Whether a click or drag on empty time creates a task.
+	canCreate: Readonly<Ref<boolean>>
+}
+
+export const PLANNER_TASK_ACCESS: InjectionKey<PlannerTaskAccess> = Symbol('plannerTaskAccess')

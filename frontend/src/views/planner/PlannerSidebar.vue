@@ -25,9 +25,9 @@
 					v-for="task in overdueTasks"
 					:key="task.id"
 					class="sidebar-task"
-					:class="{'is-completing': quickDone?.isLeaving(task, 'sidebar')}"
+					:class="{'is-completing': quickDone?.isLeaving(task, 'sidebar'), 'is-readonly': !access.canEdit(task)}"
 					:style="{'--task-color': taskColor(task)}"
-					draggable="true"
+					:draggable="access.canEdit(task)"
 					role="button"
 					tabindex="0"
 					@dragstart="onDragStart($event, task)"
@@ -38,6 +38,7 @@
 				>
 					<span class="task-title">{{ task.title }}</span>
 					<PlannerDoneCheck
+						v-if="access.canEdit(task)"
 						:task="task"
 						class="sidebar-check"
 					/>
@@ -59,6 +60,7 @@
 							:done="task.done"
 						/>
 						<button
+							v-if="access.canEdit(task)"
 							type="button"
 							class="task-plan"
 							:class="{'is-picked': placement?.picked.value?.id === task.id}"
@@ -70,6 +72,15 @@
 						>
 							<Icon icon="calendar-plus" />
 						</button>
+						<span
+							v-else
+							class="task-lock"
+							role="img"
+							:aria-label="$t('planner.readOnly')"
+							:title="$t('planner.readOnly')"
+						>
+							<Icon icon="lock" />
+						</span>
 					</span>
 				</li>
 			</ul>
@@ -87,7 +98,8 @@
 		<div class="sidebar-controls">
 			<FilterPopup
 				v-model="filter"
-				show-saved-filters
+				:view
+				:show-saved-filters="showSavedFilters"
 			/>
 			<div class="select is-small sort-select">
 				<select
@@ -117,9 +129,9 @@
 				v-for="task in tasks"
 				:key="task.id"
 				class="sidebar-task"
-				:class="{'is-completing': quickDone?.isLeaving(task, 'sidebar')}"
+				:class="{'is-completing': quickDone?.isLeaving(task, 'sidebar'), 'is-readonly': !access.canEdit(task)}"
 				:style="{'--task-color': taskColor(task)}"
-				draggable="true"
+				:draggable="access.canEdit(task)"
 				role="button"
 				tabindex="0"
 				@dragstart="onDragStart($event, task)"
@@ -130,6 +142,7 @@
 			>
 				<span class="task-title">{{ task.title }}</span>
 				<PlannerDoneCheck
+					v-if="access.canEdit(task)"
 					:task="task"
 					class="sidebar-check"
 				/>
@@ -154,6 +167,7 @@
 						class="task-percent"
 					>{{ Math.round(task.percent_done * 100) }}%</span>
 					<button
+						v-if="access.canEdit(task)"
 						type="button"
 						class="task-plan"
 						:class="{'is-picked': placement?.picked.value?.id === task.id}"
@@ -165,6 +179,15 @@
 					>
 						<Icon icon="calendar-plus" />
 					</button>
+					<span
+						v-else
+						class="task-lock"
+						role="img"
+						:aria-label="$t('planner.readOnly')"
+						:title="$t('planner.readOnly')"
+					>
+						<Icon icon="lock" />
+					</span>
 				</span>
 			</li>
 		</ul>
@@ -172,12 +195,13 @@
 </template>
 
 <script setup lang="ts">
-import {computed, inject, ref} from 'vue'
+import {computed, inject, ref, type DeepReadonly} from 'vue'
 
 import {useI18n} from 'vue-i18n'
 
 import type {TaskResponse} from '@/client/queries/tasks'
 import type {TaskFilterParams} from '@/client/queries/tasks'
+import type {ProjectView} from '@/client/generated'
 import {formatDate} from '@/helpers/time/formatDate'
 import {formatDuration} from '@/helpers/time/taskDuration'
 import {PLANNER_SIDEBAR_SORTS, type PlannerSidebarSort} from './helpers/usePlannerTasks'
@@ -189,12 +213,17 @@ import {plannerTaskColor} from './helpers/taskColor'
 import {overdueAnchor} from './helpers/overdue'
 import {PLANNER_DRAG_FROM_SIDEBAR, PLANNER_PLACEMENT, PLANNER_QUICK_DONE} from './helpers/types'
 import PlannerDoneCheck from './PlannerDoneCheck.vue'
+import {usePlannerAccess} from './helpers/usePlannerAccess'
 
 const props = defineProps<{
 	tasks: TaskResponse[]
 	overdueTasks: TaskResponse[]
 	// Shown as a sheet over the grid, as on a phone, instead of next to it.
 	sheet?: boolean
+	// A project view's planner: its filter popup works as in the project's other views.
+	view?: ProjectView | DeepReadonly<ProjectView>
+	// Saved filters are offered on the planner page only, which spans every project.
+	showSavedFilters?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -209,6 +238,7 @@ const sort = defineModel<PlannerSidebarSort>('sort', {required: true})
 const {t} = useI18n({useScope: 'global'})
 const quickDone = inject(PLANNER_QUICK_DONE, null)
 const placement = inject(PLANNER_PLACEMENT, null)
+const access = usePlannerAccess()
 
 // Typed Record so adding a sort to PLANNER_SIDEBAR_SORTS without a label (or
 // vice versa) fails the type check instead of silently hiding the option.
@@ -287,6 +317,10 @@ function overdueDateLabel(task: TaskResponse): string {
 }
 
 function onDragStart(event: DragEvent, task: TaskResponse) {
+	if (!access.canEdit(task)) {
+		event.preventDefault()
+		return
+	}
 	placement?.startDrag(task)
 	event.dataTransfer?.setData('text/plain', String(task.id))
 	event.dataTransfer?.setData(PLANNER_DRAG_FROM_SIDEBAR, '1')
@@ -552,6 +586,21 @@ function onDragStart(event: DragEvent, task: TaskResponse) {
 		padding: .4rem .6rem;
 		font-size: 1rem;
 	}
+}
+
+.sidebar-task.is-readonly {
+	cursor: pointer;
+}
+
+// Where a task that can be changed has its plan button: this one can only be opened.
+.task-lock {
+	flex: 0 0 auto;
+	display: inline-flex;
+	align-items: center;
+	margin-inline-start: auto;
+	padding: .15rem .3rem;
+	color: var(--grey-400);
+	font-size: .75rem;
 }
 
 .task-percent {

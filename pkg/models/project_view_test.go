@@ -17,6 +17,7 @@
 package models
 
 import (
+	"encoding/json"
 	"testing"
 
 	"code.vikunja.io/api/pkg/db"
@@ -647,5 +648,146 @@ func TestValidateProjectViewFilters(t *testing.T) {
 
 		err := validateProjectViewFilters(filterView(append(configs, validConfig())...))
 		assert.ErrorAs(t, err, &ValidationHTTPError{})
+	})
+}
+
+func TestProjectViewKind_JSON(t *testing.T) {
+	kinds := map[ProjectViewKind]string{
+		ProjectViewKindList:    `"list"`,
+		ProjectViewKindGantt:   `"gantt"`,
+		ProjectViewKindTable:   `"table"`,
+		ProjectViewKindKanban:  `"kanban"`,
+		ProjectViewKindPlanner: `"planner"`,
+	}
+	for kind, encoded := range kinds {
+		t.Run(encoded, func(t *testing.T) {
+			marshalled, err := json.Marshal(&ProjectView{ViewKind: kind})
+			require.NoError(t, err)
+			assert.Contains(t, string(marshalled), `"view_kind":`+encoded)
+
+			var view ProjectView
+			require.NoError(t, json.Unmarshal([]byte(`{"view_kind":`+encoded+`}`), &view))
+			assert.Equal(t, kind, view.ViewKind)
+		})
+	}
+
+	t.Run("planner is stored as 100", func(t *testing.T) {
+		assert.Equal(t, ProjectViewKindPlanner, ProjectViewKind(100))
+	})
+	t.Run("unknown kind", func(t *testing.T) {
+		var view ProjectView
+		require.Error(t, json.Unmarshal([]byte(`{"view_kind":"planer"}`), &view))
+	})
+	t.Run("schema lists planner", func(t *testing.T) {
+		var kind ProjectViewKind
+		assert.Contains(t, kind.Schema(nil).Enum, "planner")
+	})
+}
+
+func TestProjectView_PlannerShowBusyJSON(t *testing.T) {
+	for _, tc := range []struct {
+		encoded string
+		value   *bool
+	}{
+		{`null`, nil},
+		{`true`, new(true)},
+		{`false`, new(false)},
+	} {
+		t.Run(tc.encoded, func(t *testing.T) {
+			marshalled, err := json.Marshal(&ProjectView{PlannerShowBusy: tc.value})
+			require.NoError(t, err)
+			assert.Contains(t, string(marshalled), `"planner_show_busy":`+tc.encoded)
+
+			var view ProjectView
+			require.NoError(t, json.Unmarshal([]byte(`{"planner_show_busy":`+tc.encoded+`}`), &view))
+			assert.Equal(t, tc.value, view.PlannerShowBusy)
+		})
+	}
+}
+
+func TestProjectView_Planner(t *testing.T) {
+	u := &user.User{ID: 1}
+
+	t.Run("create behaves like a list view", func(t *testing.T) {
+		db.LoadAndAssertFixtures(t)
+		s := db.NewSession()
+		defer s.Close()
+
+		view := &ProjectView{
+			ProjectID: 1,
+			Title:     "Planner",
+			ViewKind:  ProjectViewKindPlanner,
+			// Only kanban views keep a bucket mode.
+			BucketConfigurationMode: BucketConfigurationModeManual,
+		}
+		require.NoError(t, view.Create(s, u))
+		require.NoError(t, s.Commit())
+
+		assert.Equal(t, BucketConfigurationModeNone, view.BucketConfigurationMode)
+		assert.Nil(t, view.PlannerShowBusy)
+		assert.Zero(t, view.DefaultBucketID)
+		assert.Zero(t, view.DoneBucketID)
+		db.AssertMissing(t, "buckets", map[string]interface{}{"project_view_id": view.ID})
+		// Positions are seeded as for every other non-kanban view.
+		db.AssertExists(t, "task_positions", map[string]interface{}{"project_view_id": view.ID}, false)
+	})
+
+	t.Run("planner_show_busy round-trips through update", func(t *testing.T) {
+		db.LoadAndAssertFixtures(t)
+		s := db.NewSession()
+		defer s.Close()
+
+		view := &ProjectView{ProjectID: 1, Title: "Planner", ViewKind: ProjectViewKindPlanner, PlannerShowBusy: new(true)}
+		require.NoError(t, view.Create(s, u))
+
+		stored, err := GetProjectViewByIDAndProject(s, view.ID, 1)
+		require.NoError(t, err)
+		assert.Equal(t, new(true), stored.PlannerShowBusy)
+
+		for _, value := range []*bool{new(false), nil, new(true), nil} {
+			update := &ProjectView{ID: view.ID, ProjectID: 1, Title: "Planner", ViewKind: ProjectViewKindPlanner, PlannerShowBusy: value}
+			require.NoError(t, update.Update(s, u))
+
+			stored, err = GetProjectViewByIDAndProject(s, view.ID, 1)
+			require.NoError(t, err)
+			assert.Equal(t, value, stored.PlannerShowBusy)
+		}
+		require.NoError(t, s.Commit())
+	})
+
+	t.Run("new projects get a planner view last", func(t *testing.T) {
+		db.LoadAndAssertFixtures(t)
+		s := db.NewSession()
+		defer s.Close()
+
+		project := &Project{Title: "Fresh"}
+		require.NoError(t, project.Create(s, u))
+		require.NoError(t, s.Commit())
+
+		views, err := getViewsForProject(s, project.ID)
+		require.NoError(t, err)
+		kinds := make([]ProjectViewKind, 0, len(views))
+		for _, v := range views {
+			kinds = append(kinds, v.ViewKind)
+		}
+		assert.Equal(t, []ProjectViewKind{ProjectViewKindList, ProjectViewKindGantt, ProjectViewKindTable, ProjectViewKindKanban, ProjectViewKindPlanner}, kinds)
+		assert.Equal(t, "Planner", views[4].Title)
+		assert.InDelta(t, 500, views[4].Position, 0)
+		assert.Equal(t, BucketConfigurationModeNone, views[4].BucketConfigurationMode)
+	})
+
+	t.Run("new saved filters get a planner view last", func(t *testing.T) {
+		db.LoadAndAssertFixtures(t)
+		s := db.NewSession()
+		defer s.Close()
+
+		sf := &SavedFilter{Title: "Fresh filter", Filters: &TaskCollection{Filter: "done = false"}}
+		require.NoError(t, sf.Create(s, u))
+		require.NoError(t, s.Commit())
+
+		views, err := getViewsForProject(s, getProjectIDFromSavedFilterID(sf.ID))
+		require.NoError(t, err)
+		require.Len(t, views, 5)
+		assert.Equal(t, ProjectViewKindPlanner, views[4].ViewKind)
 	})
 }

@@ -98,7 +98,14 @@ describe('project view queries', () => {
 			bucket_configuration: [],
 			default_bucket_id: 0,
 			done_bucket_id: 0,
+			planner_show_busy: null,
 		})
+	})
+
+	it('keeps the planner busy setting of the view it edits', () => {
+		expect(createProjectViewUpdate({view_kind: 'planner', planner_show_busy: false}).planner_show_busy).toBe(false)
+		expect(createProjectViewUpdate({view_kind: 'planner', planner_show_busy: true}).planner_show_busy).toBe(true)
+		expect(createProjectViewUpdate({view_kind: 'planner'}).planner_show_busy).toBeNull()
 	})
 
 	it('applies draft overrides and normalizes a null bucket configuration', () => {

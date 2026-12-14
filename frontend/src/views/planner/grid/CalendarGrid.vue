@@ -11,28 +11,52 @@
 			@touchend.passive="onTouchEnd"
 		>
 			<div class="axis-gutter" />
-			<!-- The date itself is a drop target meaning "this whole day": drops
-			here schedule all-day, same as the all-day row below it. -->
-			<div
-				v-for="day in days"
-				:key="day.toISOString()"
-				class="day-head"
-				:class="{'is-today': isToday(day), 'is-drop-target': allDayDropDay === formatDayKey(day)}"
-				:data-day="formatDayKey(day)"
-				@dragover.prevent="allDayDropDay = formatDayKey(day)"
-				@dragleave="onAllDayDragLeave($event, day)"
-				@drop="onAllDayDrop($event, day)"
-				@click.capture="onAllDayPlace($event, day)"
+			<template
+				v-for="{day, key, nonWork, folded} in columns"
+				:key="key"
 			>
-				<span class="day-name">{{ formatWeekday(day) }}</span>
-				<span class="day-number">{{ day.getDate() }}</span>
-				<span
-					v-if="plannedMinutes(day) > 0"
-					class="day-load"
-					:class="{'is-over': plannedMinutes(day) > workingMinutes}"
-					:title="$t('planner.plannedTime')"
-				>{{ formatDuration(plannedMinutes(day) * 60) }}</span>
-			</div>
+				<FoldedDayStrip
+					v-if="folded"
+					part="head"
+					v-bind="stripProps(day, key)"
+					@open="emit('openDay', key)"
+				/>
+				<!-- The date itself is a drop target meaning "this whole day": drops
+				here schedule all-day, same as the all-day row below it. -->
+				<div
+					v-else
+					class="day-head"
+					:class="{
+						'is-today': isToday(day),
+						'is-drop-target': allDayDropDay === key,
+						'is-non-work': nonWork,
+					}"
+					:data-day="key"
+					@dragover.prevent="allDayDropDay = key"
+					@dragleave="onAllDayDragLeave($event, day)"
+					@drop="onAllDayDrop($event, day)"
+					@click.capture="onAllDayPlace($event, day)"
+				>
+					<span class="day-name">{{ formatWeekday(day) }}</span>
+					<span class="day-number">{{ day.getDate() }}</span>
+					<span
+						v-if="plannedMinutes(day) > 0"
+						class="day-load"
+						:class="{'is-over': plannedMinutes(day) > workingMinutes}"
+						:title="$t('planner.plannedTime')"
+					>{{ formatDuration(plannedMinutes(day) * 60) }}</span>
+					<BaseButton
+						v-if="nonWork"
+						class="fold-button"
+						:aria-label="$t('planner.fold.fold', {day: formatDate(day, 'dddd')})"
+						:title="$t('planner.fold.fold', {day: formatDate(day, 'dddd')})"
+						@click="emit('foldDay', key)"
+					>
+						<Icon icon="angle-right" />
+						<Icon icon="angle-left" />
+					</BaseButton>
+				</div>
+			</template>
 		</div>
 
 		<div
@@ -42,48 +66,69 @@
 			<div class="axis-gutter all-day-label">
 				{{ $t('planner.allDay') }}
 			</div>
-			<div
-				v-for="day in days"
-				:key="day.toISOString()"
-				class="all-day-cell"
-				:class="{'is-drop-target': allDayDropDay === formatDayKey(day)}"
-				:data-day="formatDayKey(day)"
-				@dragover.prevent="allDayDropDay = formatDayKey(day)"
-				@dragleave="onAllDayDragLeave($event, day)"
-				@drop="onAllDayDrop($event, day)"
-				@dblclick="onAllDayDblClick($event, day)"
-				@pointerdown="onAllDayPointerDown($event, day)"
-				@click.capture="onAllDayPlace($event, day)"
+			<template
+				v-for="{day, key, nonWork, folded} in columns"
+				:key="key"
 			>
-				<!-- The check is a sibling of the chip: a button can't hold another. -->
+				<FoldedDayStrip
+					v-if="folded"
+					part="all-day"
+					v-bind="stripProps(day, key)"
+					@open="emit('openDay', key)"
+				/>
 				<div
-					v-for="item in allDayItemsByDay.get(formatDayKey(day)) ?? []"
-					:key="item.task.id"
-					class="all-day-item"
-					:class="{
-						'has-check': !item.isGhost,
-						'is-completing': quickDone?.isLeaving(item.task, 'grid'),
-					}"
-					:style="{'--chip-color': taskColor(item.task), '--chip-text': getTextColor(taskColor(item.task))}"
+					v-else
+					class="all-day-cell"
+					:class="{'is-drop-target': allDayDropDay === key, 'is-non-work': nonWork}"
+					:data-day="key"
+					@dragover.prevent="allDayDropDay = key"
+					@dragleave="onAllDayDragLeave($event, day)"
+					@drop="onAllDayDrop($event, day)"
+					@dblclick="onAllDayDblClick($event, day)"
+					@pointerdown="onAllDayPointerDown($event, day)"
+					@click.capture="onAllDayPlace($event, day)"
 				>
-					<button
-						class="all-day-chip"
-						:class="{'is-done': item.task.done, 'is-ghost': item.isGhost}"
-						:title="chipTitle(item.task)"
-						:draggable="!item.isGhost"
-						@dragstart="onChipDragStart($event, item.task, day)"
-						@click="emit('openTask', item.task.id)"
-						@keydown.t.exact.prevent="!item.isGhost && quickDone?.toggle(item.task)"
+					<!-- The check is a sibling of the chip: a button can't hold another. -->
+					<div
+						v-for="item in allDayItemsByDay.get(key) ?? []"
+						:key="item.task.id"
+						class="all-day-item"
+						:class="{
+							'has-check': chipEditable(item),
+							'is-completing': quickDone?.isLeaving(item.task, 'grid'),
+						}"
+						:style="{'--chip-color': taskColor(item.task), '--chip-text': getTextColor(taskColor(item.task))}"
 					>
-						{{ item.task.title }}
-					</button>
-					<PlannerDoneCheck
-						v-if="!item.isGhost"
-						:task="item.task"
-						class="chip-check"
-					/>
+						<button
+							class="all-day-chip"
+							:class="{
+								'is-done': item.task.done,
+								'is-ghost': item.isGhost,
+								'is-busy': access.isBusy(item.task),
+								'is-readonly': chipReadOnly(item),
+							}"
+							:title="chipTitle(item.task)"
+							:aria-label="chipLabel(item.task)"
+							:draggable="chipEditable(item)"
+							@dragstart="onChipDragStart($event, item.task, day)"
+							@click="emit('openTask', item.task.id)"
+							@keydown.t.exact.prevent="chipEditable(item) && quickDone?.toggle(item.task)"
+						>
+							<Icon
+								v-if="chipReadOnly(item)"
+								icon="lock"
+								class="chip-lock"
+							/>
+							{{ item.task.title }}
+						</button>
+						<PlannerDoneCheck
+							v-if="chipEditable(item)"
+							:task="item.task"
+							class="chip-check"
+						/>
+					</div>
 				</div>
-			</div>
+			</template>
 		</div>
 
 		<div
@@ -108,18 +153,29 @@
 					</div>
 				</div>
 				<div class="day-columns">
-					<CalendarDayColumn
-						v-for="day in days"
-						:key="day.toISOString()"
-						:day="day"
-						:blocks="timedBlocks.get(formatDayKey(day)) ?? []"
-						:px-per-minute="pxPerMinute"
-						:slot-minutes="slotMinutes"
-						@openTask="taskId => emit('openTask', taskId)"
-						@updateBlock="payload => emit('updateBlock', payload)"
-						@dropTask="payload => emit('dropTask', {...payload, day})"
-						@createTask="payload => emit('createTask', {...payload, day})"
-					/>
+					<template
+						v-for="{day, key, nonWork, folded} in columns"
+						:key="key"
+					>
+						<FoldedDayStrip
+							v-if="folded"
+							part="body"
+							v-bind="stripProps(day, key)"
+							@open="emit('openDay', key)"
+						/>
+						<CalendarDayColumn
+							v-else
+							:day="day"
+							:blocks="timedBlocks.get(key) ?? []"
+							:px-per-minute="pxPerMinute"
+							:slot-minutes="slotMinutes"
+							:non-work="nonWork"
+							@openTask="taskId => emit('openTask', taskId)"
+							@updateBlock="payload => emit('updateBlock', payload)"
+							@dropTask="payload => emit('dropTask', {...payload, day})"
+							@createTask="payload => emit('createTask', {...payload, day})"
+						/>
+					</template>
 				</div>
 			</div>
 		</div>
@@ -138,12 +194,24 @@ import {TIME_FORMAT} from '@/constants/timeFormat'
 import {getTextColor} from '@/helpers/color/getTextColor'
 import {formatDate, useWeekDayFromDate} from '@/helpers/time/formatDate'
 import {formatDuration} from '@/helpers/time/taskDuration'
+import BaseButton from '@/components/base/BaseButton.vue'
 import CalendarDayColumn from './CalendarDayColumn.vue'
+import FoldedDayStrip from './FoldedDayStrip.vue'
 import PlannerDoneCheck from '../PlannerDoneCheck.vue'
 import {allDayItemsByDay as buildAllDayItemsByDay, timedBlocksByDay, dayKey} from '../helpers/dayLayout'
-import {ALL_DAY_DROP_TARGET, PLANNER_DRAG_FROM_DAY, PLANNER_PLACEMENT, PLANNER_QUICK_DONE} from '../helpers/types'
+import {
+	ALL_DAY_DROP_TARGET,
+	PLANNER_DRAG_FROM_DAY,
+	PLANNER_FOLD_HOVER,
+	PLANNER_PLACEMENT,
+	PLANNER_QUICK_DONE,
+} from '../helpers/types'
 import {plannerTaskColor} from '../helpers/taskColor'
+import {useHoverOpen} from '../helpers/useHoverOpen'
 import {useLongPress} from '../helpers/useLongPress'
+import {weekColumns} from '../helpers/workWeek'
+import {usePlannerAccess} from '../helpers/usePlannerAccess'
+import {useChipAccess} from '../helpers/useChipAccess'
 
 const props = defineProps<{
 	days: Date[]
@@ -155,6 +223,10 @@ const props = defineProps<{
 	autoFit: boolean
 	// Changes whenever the grid should scroll to the current time.
 	nowSignal?: number
+	// The account's work week while the planner shows one, else null: days outside it are
+	// folded into strips unless they are in openedDays.
+	workDays?: number | null
+	openedDays?: ReadonlySet<string>
 }>()
 
 const emit = defineEmits<{
@@ -167,11 +239,15 @@ const emit = defineEmits<{
 	navigate: [delta: number]
 	page: [direction: 1 | -1]
 	'update:pxPerHour': [value: number]
+	openDay: [key: string]
+	foldDay: [key: string]
 }>()
 
 const projectList = useProjects()
 const quickDone = inject(PLANNER_QUICK_DONE, null)
 const placement = inject(PLANNER_PLACEMENT, null)
+const access = usePlannerAccess()
+const {chipEditable, chipReadOnly, chipLabel} = useChipAccess()
 const {store: timeFormat} = useTimeFormat()
 const bodyEl = ref<HTMLElement | null>(null)
 const scrollbarWidth = ref(0)
@@ -179,6 +255,17 @@ const allDayDropDay = ref<string | null>(null)
 // Blocks drive the same highlight during pointer drags (HTML5 dragover events
 // only fire for native drags from the sidebar/chips).
 provide(ALL_DAY_DROP_TARGET, allDayDropDay)
+
+const columns = computed(() => weekColumns(props.days, props.workDays ?? null, props.openedDays ?? new Set()))
+
+const foldHover = useHoverOpen(key => emit('openDay', key))
+provide(PLANNER_FOLD_HOVER, foldHover)
+useEventListener(document, ['dragend', 'drop'], () => foldHover.hover(null), {capture: true})
+watch(() => placement?.picked.value, picked => {
+	if (!picked) {
+		foldHover.hover(null)
+	}
+})
 
 function onAllDayDrop(event: DragEvent, day: Date) {
 	allDayDropDay.value = null
@@ -204,6 +291,10 @@ function onAllDayDragLeave(event: DragEvent, day: Date) {
 }
 
 function onChipDragStart(event: DragEvent, task: TaskResponse, day: Date) {
+	if (!access.canEdit(task)) {
+		event.preventDefault()
+		return
+	}
 	placement?.startDrag(task)
 	event.dataTransfer?.setData('text/plain', String(task.id))
 	event.dataTransfer?.setData(PLANNER_DRAG_FROM_DAY, formatDayKey(day))
@@ -216,7 +307,7 @@ function onChipDragStart(event: DragEvent, task: TaskResponse, day: Date) {
 // also on one of its chips: capturing keeps the chip from opening its task instead.
 function onAllDayPlace(event: MouseEvent, day: Date) {
 	const picked = placement?.picked.value
-	if (!picked) {
+	if (!picked || (event.target as HTMLElement | null)?.closest?.('.fold-button')) {
 		return
 	}
 	event.stopPropagation()
@@ -229,7 +320,7 @@ function onAllDayCell(target: EventTarget | null): boolean {
 
 // Desktop: double-click an empty all-day cell to create an all-day task.
 function onAllDayDblClick(event: MouseEvent, day: Date) {
-	if (onAllDayCell(event.target) && !placement?.picked.value) {
+	if (onAllDayCell(event.target) && !placement?.picked.value && access.canCreate.value) {
 		emit('createAllDay', {day})
 	}
 }
@@ -237,7 +328,7 @@ function onAllDayDblClick(event: MouseEvent, day: Date) {
 // Touch/pen: long-press an empty all-day cell to create.
 const longPress = useLongPress()
 function onAllDayPointerDown(event: PointerEvent, day: Date) {
-	if (!onAllDayCell(event.target) || placement?.picked.value) {
+	if (!onAllDayCell(event.target) || placement?.picked.value || !access.canCreate.value) {
 		return
 	}
 	longPress.start(event, () => emit('createAllDay', {day}))
@@ -357,6 +448,17 @@ function measureScrollbar() {
 	}
 }
 
+function stripProps(day: Date, key: string) {
+	return {
+		day,
+		dayKey: key,
+		blocks: timedBlocks.value.get(key) ?? [],
+		allDayItems: allDayItemsByDay.value.get(key) ?? [],
+		pxPerMinute: pxPerMinute.value,
+		slotMinutes: props.slotMinutes,
+	}
+}
+
 function taskColor(task: TaskResponse): string {
 	return plannerTaskColor(task.hex_color, projectList.projects[task.project_id]?.hex_color)
 }
@@ -461,11 +563,16 @@ $gutter-width-mobile: 2.6rem;
 }
 
 .day-head {
+	position: relative;
 	flex: 1 1 0;
 	min-inline-size: 0;
 	text-align: center;
 	padding: .25rem 0;
 	border-inline-start: 1px solid var(--grey-200);
+
+	&.is-non-work {
+		background-color: var(--grey-100);
+	}
 
 	&.is-today {
 		color: var(--primary);
@@ -474,6 +581,10 @@ $gutter-width-mobile: 2.6rem;
 
 	&.is-drop-target {
 		background-color: var(--grey-100);
+	}
+
+	&.is-non-work.is-drop-target {
+		background-color: var(--grey-200);
 	}
 
 	.day-name {
@@ -503,6 +614,29 @@ $gutter-width-mobile: 2.6rem;
 	}
 }
 
+// Two chevrons pointing at each other: back into a strip.
+.fold-button {
+	position: absolute;
+	inset-block-start: 2px;
+	inset-inline-end: 2px;
+	display: inline-flex;
+	align-items: center;
+	padding: .15rem .2rem;
+	border-radius: $radius;
+	color: var(--grey-500);
+	font-size: .65rem;
+
+	:deep(svg) {
+		inline-size: .45rem;
+	}
+
+	&:hover,
+	&:focus-visible {
+		background-color: var(--grey-200);
+		color: var(--grey-700);
+	}
+}
+
 .axis-gutter {
 	flex: 0 0 $gutter-width;
 	inline-size: $gutter-width;
@@ -527,8 +661,16 @@ $gutter-width-mobile: 2.6rem;
 	flex-direction: column;
 	gap: 2px;
 
+	&.is-non-work {
+		background-color: var(--grey-100);
+	}
+
 	&.is-drop-target {
 		background-color: var(--grey-100);
+	}
+
+	&.is-non-work.is-drop-target {
+		background-color: var(--grey-200);
 	}
 }
 
@@ -587,6 +729,31 @@ $gutter-width-mobile: 2.6rem;
 			transparent 8px
 		);
 	}
+
+	&.is-readonly {
+		cursor: pointer;
+	}
+
+	// Busy time: another project's task, shown faded like the timed busy blocks.
+	&.is-busy {
+		cursor: pointer;
+		background-color: var(--grey-100);
+		background-image: repeating-linear-gradient(
+			-45deg,
+			var(--grey-200),
+			var(--grey-200) 4px,
+			transparent 4px,
+			transparent 8px
+		);
+		color: var(--grey-600);
+		box-shadow: inset 3px 0 0 var(--chip-color);
+	}
+}
+
+.chip-lock {
+	margin-inline-end: .2rem;
+	font-size: .65em;
+	opacity: .75;
 }
 
 .grid-body {
