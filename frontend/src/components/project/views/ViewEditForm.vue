@@ -184,6 +184,9 @@ function handleBubbleSave(event: FocusEvent) {
 						<option value="kanban">
 							{{ $t('project.kanban.title') }}
 						</option>
+						<option value="planner">
+							{{ $t('project.planner.title') }}
+						</option>
 					</select>
 				</div>
 			</template>

@@ -54,6 +54,8 @@ export function createProjectViewDraft(view: Partial<ProjectViewWritable> = {}):
 		bucket_configuration: view.bucket_configuration ?? [],
 		default_bucket_id: view.default_bucket_id ?? 0,
 		done_bucket_id: view.done_bucket_id ?? 0,
+		// Updates replace the whole view, so an edit has to carry the stored value along.
+		planner_show_busy: view.planner_show_busy ?? null,
 	}
 }
 

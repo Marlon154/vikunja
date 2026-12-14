@@ -629,6 +629,9 @@
       "columns": "Columns",
       "sortBy": "Sort by {column}"
     },
+    "planner": {
+      "title": "Planner"
+    },
     "kanban": {
       "title": "Kanban",
       "limit": "Limit: {limit}",
