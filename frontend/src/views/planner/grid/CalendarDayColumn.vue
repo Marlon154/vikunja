@@ -2,7 +2,10 @@
 	<div
 		ref="columnEl"
 		class="day-column"
-		:class="{'is-drop-target': isDropTarget && dropPreview === null}"
+		:class="{
+			'is-drop-target': isDropTarget && dropPreview === null,
+			'is-non-work': nonWork,
+		}"
 		:data-day="dayKey"
 		@dragover.prevent="onDragOver"
 		@dragleave="onDragLeave"
@@ -83,6 +86,8 @@ const props = defineProps<{
 	blocks: TimedBlock[]
 	pxPerMinute: number
 	slotMinutes: number
+	// A day outside the work week, opened from its strip.
+	nonWork?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -282,8 +287,16 @@ function onCreatePointerDown(event: PointerEvent) {
 	min-inline-size: 0;
 	border-inline-start: 1px solid var(--grey-200);
 
+	&.is-non-work {
+		background-color: var(--grey-100);
+	}
+
 	&.is-drop-target {
 		background-color: var(--grey-100);
+	}
+
+	&.is-non-work.is-drop-target {
+		background-color: var(--grey-200);
 	}
 }
 

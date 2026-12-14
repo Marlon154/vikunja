@@ -48,7 +48,7 @@
 							:shadow="false"
 							@click="viewMode = 'week'"
 						>
-							{{ isMobile ? $t('planner.someDays', {count: MOBILE_WEEK_DAYS}) : $t('planner.week') }}
+							{{ weekLabel }}
 						</XButton>
 						<XButton
 							:variant="viewMode === 'day' ? 'primary' : 'secondary'"
@@ -152,9 +152,13 @@
 				:days="days"
 				:tasks="visibleGridTasks"
 				:month="monthStart.toDate()"
+				:work-days="workWeek ? workDays : null"
+				:opened-weekdays="openedWeekdays"
 				@openTask="openTask"
 				@dropAllDay="onDropAllDay"
 				@createAllDay="onCreateAllDay"
+				@openWeekday="weekday => openedWeekdays.add(weekday)"
+				@foldWeekday="weekday => openedWeekdays.delete(weekday)"
 			/>
 			<CalendarGrid
 				v-else
@@ -166,6 +170,8 @@
 				:px-per-hour="pxPerHour"
 				:auto-fit="!userZoomed"
 				:now-signal="nowSignal"
+				:work-days="workWeek && viewMode === 'week' ? workDays : null"
+				:opened-days="openedDays"
 				@openTask="openTask"
 				@updateBlock="onUpdateBlock"
 				@dropTask="onDropTask"
@@ -175,6 +181,8 @@
 				@createTask="onCreateTask"
 				@createAllDay="onCreateAllDay"
 				@update:pxPerHour="value => pxPerHour = value"
+				@openDay="key => openedDays.add(key)"
+				@foldDay="key => openedDays.delete(key)"
 			/>
 		</div>
 
@@ -188,7 +196,7 @@
 </template>
 
 <script setup lang="ts">
-import {computed, onMounted, provide, ref, watch, watchEffect} from 'vue'
+import {computed, onMounted, provide, reactive, ref, watch, watchEffect} from 'vue'
 import {useRouter} from 'vue-router'
 import {useI18n} from 'vue-i18n'
 import {useEventListener, useStorage} from '@vueuse/core'
@@ -222,6 +230,7 @@ import {
 } from './helpers/types'
 import {atMinutesOfDay, daysBetween, monthGridDays, moveTaskByDays} from './helpers/plannerDates'
 import {durationToKeep, slotSecondsFor} from './helpers/plannerDuration'
+import {addWorkDays, workDayMask, workDayWindow} from './helpers/workWeek'
 import {formatDuration, plannedBlockSeconds} from '@/helpers/time/taskDuration'
 import {useIsMobile} from '@/composables/useIsMobile'
 
@@ -291,12 +300,39 @@ const monthStart = computed(() => dayjs(anchor.value).startOf('month'))
 // The week view shows days from the anchor on instead of a calendar week.
 const rollingWeek = computed(() => isMobile.value || settings.value.week_shape === 'days')
 
+// Days outside the account's work week fold into strips, in the week and the month.
+const workWeek = computed(() => settings.value.week_shape === 'work')
+const workDays = computed(() => workDayMask(authStore.settings.work_days))
+// A phone's work week counts work days, with the days off between them as strips.
+const workDayPaging = computed(() => workWeek.value && isMobile.value && viewMode.value === 'week')
+
+const weekLabel = computed(() => {
+	if (isMobile.value) {
+		return workWeek.value
+			? t('planner.someWorkDays', {count: MOBILE_WEEK_DAYS})
+			: t('planner.someDays', {count: MOBILE_WEEK_DAYS})
+	}
+	return workWeek.value ? t('planner.workWeek') : t('planner.week')
+})
+
+// Days off opened in the week, by day key, and weekdays opened in the month. They stay open for
+// the page being looked at only: any move to another page, mode or shape folds them again.
+const openedDays = reactive(new Set<string>())
+const openedWeekdays = reactive(new Set<number>())
+watch([anchor, viewMode, () => settings.value.week_shape, isMobile], () => {
+	openedDays.clear()
+	openedWeekdays.clear()
+})
+
 const days = computed<Date[]>(() => {
 	if (viewMode.value === 'month') {
 		return monthGridDays(monthStart.value, authStore.settings.week_start ?? 0)
 	}
 	if (viewMode.value === 'day') {
 		return [dayjs(anchor.value).startOf('day').toDate()]
+	}
+	if (workDayPaging.value) {
+		return workDayWindow(anchor.value, MOBILE_WEEK_DAYS, workDays.value)
 	}
 	if (!rollingWeek.value) {
 		const start = startOfWeek(anchor.value)
@@ -382,8 +418,13 @@ useEventListener(document, 'keydown', event => {
 	}
 })
 
-// Page by the visible window (month=1 month, day=1, full week=7, rolling=daysToShow).
+// Page by the visible window (month=1 month, day=1, full week=7, rolling=daysToShow), and a
+// phone's work days by one work day.
 function page(direction: 1 | -1) {
+	if (workDayPaging.value) {
+		anchor.value = addWorkDays(days.value[0], direction, workDays.value)
+		return
+	}
 	anchor.value = viewMode.value === 'month'
 		? monthStart.value.add(direction, 'month').toDate()
 		: dayjs(anchor.value).add(direction * days.value.length, 'day').toDate()
@@ -409,6 +450,10 @@ function goToday() {
 // one-day shift is invisible (the week snaps back), so page by a whole week
 // there; rolling and day views slide a day at a time.
 function slideDays(delta: number) {
+	if (workDayPaging.value) {
+		anchor.value = addWorkDays(days.value[0], delta, workDays.value)
+		return
+	}
 	const unit = viewMode.value === 'week' && !rollingWeek.value ? 'week' : 'day'
 	anchor.value = dayjs(anchor.value).add(delta, unit).toDate()
 }
