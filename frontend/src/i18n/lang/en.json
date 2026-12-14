@@ -981,7 +981,7 @@
     "sortDurationAsc": "Duration (Shortest first)",
     "someDays": "{count} days",
     "workWeek": "Work week",
-    "someWorkDays": "{count} work days",
+    "someWorkDays": "{count} workdays",
     "fold": {
       "open": "Open {day}, nothing planned | Open {day}, {count} task | Open {day}, {count} tasks",
       "fold": "Fold {day}",

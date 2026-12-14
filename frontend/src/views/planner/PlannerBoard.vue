@@ -1017,6 +1017,12 @@ function openTask(taskId: number) {
 	.zoom-controls :deep(button) {
 		display: inline-flex;
 	}
+
+	// The mode buttons keep their label on one line, which is why the phone's labels are short.
+	.mode-toggle :deep(.button) {
+		padding-inline: .6em;
+		white-space: nowrap;
+	}
 }
 </style>
 

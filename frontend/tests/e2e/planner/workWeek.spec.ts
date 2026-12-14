@@ -4,7 +4,7 @@ import dayjs from 'dayjs'
 
 import {TaskFactory} from '../../factories/task'
 import {ProjectFactory} from '../../factories/project'
-import {updateUserSettings} from '../../support/updateUserSettings'
+import {seedPlannerSettings} from '../../support/plannerSettings'
 
 interface Project {
 	id: number
@@ -32,15 +32,14 @@ async function pointOnStrip(page: Page): Promise<{x: number, y: number}> {
 
 async function openWorkWeek(page: Page, apiContext: APIRequestContext, viewMode = 'week') {
 	await page.addInitScript(mode => {
-		localStorage.setItem('planner-settings-v2', JSON.stringify({week_shape: 'work'}))
 		localStorage.setItem('planner-view-mode', mode)
 	}, viewMode)
 	await page.goto('/planner')
 	const token = await page.evaluate(() => localStorage.getItem('token'))
-	await updateUserSettings(apiContext, token!, {
+	// The planner keeps its settings in the account.
+	await seedPlannerSettings(apiContext, token!, {week_shape: 'work'}, {
 		week_start: 1,
 		work_days: MON_FRI,
-		overdue_tasks_reminders_time: '9:00',
 	})
 	await page.reload()
 	await page.waitForLoadState('networkidle')
@@ -163,7 +162,11 @@ test.describe('Planner work week', () => {
 		test('shows three work days and moves by one work day', async ({authenticatedPage: page, apiContext}) => {
 			await openWorkWeek(page, apiContext)
 
-			await expect(page.getByRole('button', {name: '3 work days'})).toBeVisible()
+			const weekButton = page.getByRole('button', {name: '3 workdays'})
+			await expect(weekButton).toBeVisible()
+			// The label fits on one line, as the other mode buttons' do.
+			const dayButton = page.getByRole('button', {name: 'Day', exact: true})
+			expect((await weekButton.boundingBox())!.height).toBeCloseTo((await dayButton.boundingBox())!.height, 0)
 			await expect(page.locator('.day-head')).toHaveCount(3)
 			const workDays = page.locator('.day-head')
 			const first = dayjs(await workDays.first().getAttribute('data-day'))
