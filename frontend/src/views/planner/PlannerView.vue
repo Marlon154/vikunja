@@ -240,11 +240,10 @@ const anchor = ref(new Date())
 // filter_include_nulls must be defined: Filters.vue binds it to a Boolean
 // FancyCheckbox, which warns on undefined.
 const sidebarFilter = ref<TaskFilterParams>({filter: '', q: '', filter_include_nulls: false} as TaskFilterParams)
-const sidebarSort = useStorage<PlannerSidebarSort>('planner-sidebar-sort', DEFAULT_PLANNER_SIDEBAR_SORT)
-// An earlier build stored this as an object; reset any value that isn't a known option.
-if (!PLANNER_SIDEBAR_SORTS.includes(sidebarSort.value)) {
-	sidebarSort.value = DEFAULT_PLANNER_SIDEBAR_SORT
-}
+const sidebarSort = computed<PlannerSidebarSort>({
+	get: () => PLANNER_SIDEBAR_SORTS.includes(settings.value.sidebar_sort) ? settings.value.sidebar_sort : DEFAULT_PLANNER_SIDEBAR_SORT,
+	set: sort => settings.value.sidebar_sort = sort,
+})
 
 const isMobile = useIsMobile()
 // A phone is too narrow for seven readable day columns.
@@ -272,8 +271,8 @@ function hoursFromTime(time: string): number {
 	const [h, m] = (time || '0:0').split(':').map(Number)
 	return (h || 0) + (m || 0) / 60
 }
-const dayStartHour = computed(() => hoursFromTime(settings.value.dayStart))
-const dayEndHour = computed(() => hoursFromTime(settings.value.dayEnd))
+const dayStartHour = computed(() => hoursFromTime(settings.value.day_start))
+const dayEndHour = computed(() => hoursFromTime(settings.value.day_end))
 
 // A manual zoom sticks (disables auto-fit), but changing the working hours is
 // an explicit request for a new visible window — let auto-fit apply it.
@@ -290,7 +289,7 @@ function startOfWeek(date: Date): dayjs.Dayjs {
 const monthStart = computed(() => dayjs(anchor.value).startOf('month'))
 
 // The week view shows days from the anchor on instead of a calendar week.
-const rollingWeek = computed(() => isMobile.value || !settings.value.fullWeek)
+const rollingWeek = computed(() => isMobile.value || settings.value.week_shape === 'days')
 
 const days = computed<Date[]>(() => {
 	if (viewMode.value === 'month') {
@@ -305,7 +304,7 @@ const days = computed<Date[]>(() => {
 	}
 	const count = isMobile.value
 		? MOBILE_WEEK_DAYS
-		: Math.min(Math.max(settings.value.daysToShow || 7, 1), 31)
+		: Math.min(Math.max(settings.value.days_to_show || 7, 1), 31)
 	const start = dayjs(anchor.value).startOf('day')
 	return Array.from({length: count}, (_, i) => start.add(i, 'day').toDate())
 })
@@ -333,7 +332,7 @@ const rangeLabel = computed(() => {
 	return `${formatDate(first, 'll')} – ${formatDate(last, 'll')}`
 })
 
-const overdueEnabled = computed(() => settings.value.showOverdue)
+const overdueEnabled = computed(() => settings.value.show_overdue)
 const {sidebarTasks, gridTasks, overdueTasks, isLoading, loadError, updateTask, scheduleTask, toggleDone, isLingering, refresh} = usePlannerTasks(range, sidebarFilter, sidebarSort, overdueEnabled)
 
 function findTask(taskId: number): TaskResponse | undefined {
@@ -343,7 +342,7 @@ function findTask(taskId: number): TaskResponse | undefined {
 }
 
 const visibleGridTasks = computed(() =>
-	[...gridTasks.value.values()].filter(task => settings.value.showDone || !task.done || isLingering(task.id)),
+	[...gridTasks.value.values()].filter(task => settings.value.show_done || !task.done || isLingering(task.id)),
 )
 
 provide(PLANNER_QUICK_DONE, {
@@ -353,13 +352,13 @@ provide(PLANNER_QUICK_DONE, {
 	// the grid when the user shows them, but never in the open-task sidebar.
 	isLeaving: (task, surface) => task.done
 		&& isLingering(task.id)
-		&& (surface === 'sidebar' || !settings.value.showDone),
+		&& (surface === 'sidebar' || !settings.value.show_done),
 })
 
 // Guard the duration/slot inputs: a stray 0 or blank would yield NaN positions
 // and invalid dates downstream.
-const slotMinutes = computed(() => Math.max(Math.round(settings.value.slotMinutes) || 0, 5))
-const defaultDurationMinutes = computed(() => Math.max(Math.round(settings.value.defaultDurationMinutes) || 0, 5))
+const slotMinutes = computed(() => Math.max(Math.round(settings.value.slot_minutes) || 0, 5))
+const defaultDurationMinutes = computed(() => Math.max(Math.round(settings.value.default_duration_minutes) || 0, 5))
 
 const draggedSeconds = ref<number | null>(null)
 const picked = ref<TaskResponse | null>(null)

@@ -973,10 +973,16 @@
       "dayEnd": "Day ends at",
       "defaultDuration": "Default duration (minutes)",
       "slotDuration": "Slot size (minutes)",
-      "fullWeek": "Show full week (off: rolling days)",
+      "weekShape": "Week",
+      "weekShapes": {
+        "full": "Full week",
+        "work": "Work week",
+        "days": "Number of days"
+      },
       "daysToShow": "Days to show",
       "showDone": "Show done tasks",
-      "showOverdue": "Show overdue tasks in the sidebar"
+      "showOverdue": "Show overdue tasks in the sidebar",
+      "moreInSettings": "Working hours and more in the settings"
     }
   },
   "misc": {
