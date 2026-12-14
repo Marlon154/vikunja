@@ -3,7 +3,7 @@ import {clear, createStore, del, entries as storedEntries, set, setMany, type Us
 import isEqual from 'fast-deep-equal'
 import type {QueryClient} from '@tanstack/vue-query'
 
-import {patchTasksRead, tasksCreate, type Task, type TaskWritable} from '@/client/generated'
+import {patchTasksRead, patchUserSettingsRead, tasksCreate, type Task, type TaskWritable} from '@/client/generated'
 import {ApiError} from '@/client/problem'
 import {normalizeTask, taskKeys, type TaskResponse} from '@/client/queries/tasks'
 import {kanbanKeys, type BoardData} from '@/client/queries/kanban'
@@ -19,6 +19,12 @@ import {
 	replaceTaskEverywhere,
 } from '@/client/queries/taskCache'
 import {taskPatchBody, taskWriteBody} from '@/client/queries/taskWrite'
+import {
+	mergeSettingsEdits,
+	sendSettingsMergePatch,
+	settingsMergePatch,
+	type UserSettingsEdits,
+} from '@/client/queries/settingsPatch'
 import {i18n} from '@/i18n'
 import {error} from '@/message'
 import {isBrowserOffline, OfflineError} from './network'
@@ -68,7 +74,24 @@ type QueuedUpdate = {
 	changes: TaskWritable
 }
 
-export type OutboxEntry = QueuedCreate | QueuedUpdate
+// Account settings: a merge patch, sent as it is. Several changes made offline become one.
+type QueuedSettings = {
+	kind: 'settings'
+	id: string
+	owner: string
+	queuedAt: number
+	edits: UserSettingsEdits
+}
+
+type QueuedTaskChange = QueuedCreate | QueuedUpdate
+export type OutboxEntry = QueuedTaskChange | QueuedSettings
+
+function isTaskChange(entry: OutboxEntry): entry is QueuedTaskChange {
+	return entry.kind !== 'settings'
+}
+
+// accountKeys.current; importing the account queries here would make an import cycle.
+const ACCOUNT_QUERY_KEY = ['account', 'current'] as const
 
 // Every tab of the app shares this queue, so each change is a record of its own:
 // one tab saving must not write over what another queued. Older versions kept
@@ -103,7 +126,7 @@ function queuedAt(): number {
 // Tells the other tabs that the saved queue changed, and what became of a change that was sent.
 type OutboxMessage =
 	| {type: 'changed'}
-	| {type: 'sent', entry: OutboxEntry, task: TaskResponse}
+	| {type: 'sent', entry: OutboxEntry, task: TaskResponse | null}
 	| {type: 'dropped', entry: OutboxEntry}
 
 let channel: BroadcastChannel | null | undefined
@@ -235,7 +258,7 @@ function entryId(): string {
 }
 
 function nextTempId(): number {
-	const lowest = Math.min(0, ...entries.value.map(entry => entry.taskId))
+	const lowest = Math.min(0, ...entries.value.filter(isTaskChange).map(entry => entry.taskId))
 	return Math.min(-Date.now(), lowest - 1)
 }
 
@@ -283,7 +306,7 @@ export function queueTaskUpdate(input: Task & {id: number}, client: QueryClient)
 	if (fields.length === 0) return cached
 
 	const updated = normalizeTask({...cached, ...changes, id: input.id})
-	const pending = entries.value.find(entry => entry.taskId === input.id && entry.owner === owner)
+	const pending = entries.value.filter(isTaskChange).find(entry => entry.taskId === input.id && entry.owner === owner)
 	if (pending?.kind === 'create') {
 		pending.task = {...pending.task, ...changes}
 		pending.title = updated.title
@@ -340,12 +363,47 @@ export function queueTaskCreates(inputs: (Task & {project_id: number})[], client
 	return created
 }
 
+/**
+ * Queues a change of the account's settings made offline and returns the patch it will send.
+ * A change already queued takes it in: per key, the later one wins.
+ */
+export function queueSettingsUpdate(edits: UserSettingsEdits): UserSettingsEdits {
+	const owner = requireOwner()
+	const patch = settingsMergePatch(edits)
+	if (Object.keys(patch).length === 0) return patch
+	const pending = entries.value.find((entry): entry is QueuedSettings => entry.kind === 'settings' && entry.owner === owner)
+	if (pending) {
+		pending.edits = settingsMergePatch(mergeSettingsEdits(pending.edits, patch))
+		void save(pending)
+	} else {
+		const entry: OutboxEntry = {
+			kind: 'settings',
+			id: entryId(),
+			owner,
+			queuedAt: queuedAt(),
+			edits: patch,
+		}
+		entries.value.push(entry)
+		void save(entry)
+	}
+	return patch
+}
+
+/**
+ * For a settings change made online while older ones are still queued: those go first,
+ * or sent later they would undo the newer change.
+ */
+export async function sendQueuedSettingsFirst(client: QueryClient): Promise<void> {
+	const owner = currentOfflineOwner()
+	if (entries.value.some(entry => entry.kind === 'settings' && entry.owner === owner)) await flushOutbox(client)
+}
+
 // The real ids of tasks created offline, for whoever still holds the temporary one.
 const syncedIds = new Map<number, number>()
 
 function hasQueuedChanges(taskId: number): boolean {
 	const owner = currentOfflineOwner()
-	return entries.value.some(entry => entry.taskId === taskId && entry.owner === owner)
+	return entries.value.some(entry => isTaskChange(entry) && entry.taskId === taskId && entry.owner === owner)
 }
 
 /**
@@ -373,7 +431,12 @@ function isRetryable(cause: unknown): boolean {
 }
 
 // What a change that reached the server means for this tab's copy of the task.
-function applySent(entry: OutboxEntry, task: TaskResponse, client: QueryClient) {
+function applySent(entry: OutboxEntry, task: TaskResponse | null, client: QueryClient) {
+	if (entry.kind === 'settings' || task === null) {
+		// The settings already show the change; what the server made of it comes with the account.
+		void client.invalidateQueries({queryKey: ACCOUNT_QUERY_KEY})
+		return
+	}
 	if (entry.kind === 'create') {
 		syncedIds.set(entry.taskId, task.id)
 		mapTaskEverywhere(client, entry.taskId, () => task)
@@ -386,7 +449,11 @@ function applySent(entry: OutboxEntry, task: TaskResponse, client: QueryClient) 
 	replaceTaskEverywhere(client, task)
 }
 
-async function send(entry: OutboxEntry): Promise<TaskResponse> {
+async function send(entry: OutboxEntry): Promise<TaskResponse | null> {
+	if (entry.kind === 'settings') {
+		await sendSettingsMergePatch(entry.edits, patchUserSettingsRead)
+		return null
+	}
 	if (entry.kind === 'create') {
 		const {data} = await tasksCreate({
 			path: {project: entry.task.project_id},
@@ -403,7 +470,9 @@ async function send(entry: OutboxEntry): Promise<TaskResponse> {
 
 // What a change the server refused for good means for this tab's copy of the task.
 function applyDropped(entry: OutboxEntry, client: QueryClient) {
-	if (entry.kind === 'create') {
+	if (entry.kind === 'settings') {
+		void client.invalidateQueries({queryKey: ACCOUNT_QUERY_KEY})
+	} else if (entry.kind === 'create') {
 		removeTaskEverywhere(client, entry.taskId)
 	} else {
 		void invalidateTaskMembership(client, entry.taskId)
@@ -414,7 +483,7 @@ function dropFailed(entry: OutboxEntry, cause: unknown, client: QueryClient) {
 	applyDropped(entry, client)
 	error({
 		message: i18n.global.t('offline.syncFailed', {
-			title: entry.title,
+			title: isTaskChange(entry) ? entry.title : i18n.global.t('user.settings.title'),
 			reason: cause instanceof Error ? cause.message : String(cause),
 		}),
 	})
@@ -440,7 +509,7 @@ export function followOtherTabs(client: QueryClient): () => void {
 			} else {
 				applyDropped(message.entry, client)
 			}
-			void invalidateTaskMembership(client)
+			if (isTaskChange(message.entry)) void invalidateTaskMembership(client)
 		}
 		void refresh()
 	}
@@ -470,7 +539,7 @@ export function flushOutbox(client: QueryClient): Promise<void> {
 }
 
 async function runFlush(client: QueryClient) {
-	let sent = false
+	let sentTasks = false
 	for (;;) {
 		const owner = currentOfflineOwner()
 		if (owner === null || isBrowserOffline()) break
@@ -487,8 +556,8 @@ async function runFlush(client: QueryClient) {
 			dropFailed(entry, cause, client)
 			announce({type: 'dropped', entry})
 		}
-		sent = true
+		if (isTaskChange(entry)) sentTasks = true
 		await forget(entry)
 	}
-	if (sent) await invalidateTaskMembership(client)
+	if (sentTasks) await invalidateTaskMembership(client)
 }

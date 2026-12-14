@@ -27,6 +27,8 @@ import {resolvePlannerSettings} from '@/helpers/plannerSettings'
 import {getBrowserLanguage, i18n, setLanguage, type SupportedLocale} from '@/i18n'
 import {DEFAULT_WORK_DAYS} from '@/helpers/repeat'
 import {error} from '@/message'
+import {isBrowserOffline} from '@/client/offline/network'
+import {queueSettingsUpdate, sendQueuedSettingsFirst} from '@/client/offline/outbox'
 import {
 	mergeFrontendSettingsEdits,
 	sendSettingsMergePatch,
@@ -224,12 +226,21 @@ const ACCOUNT_SETTINGS_SCOPE = {id: 'account-settings'}
 
 async function saveSettingsEdits(
 	{id, type, edits}: AccountIdentity & {edits: UserSettingsEdits},
-	{request}: {request: ClientRequestContext},
+	{request, client}: {request: ClientRequestContext, client: QueryClient},
 ) {
 	if (request.identity?.id !== id || request.identity.type !== type) {
 		throw new DOMException('Account changed', 'AbortError')
 	}
+	// Applied at once and sent when back online; the result is what the server would merge.
+	if (isBrowserOffline()) return queueSettingsUpdate(edits)
+	// Settings changes still queued are older: sent after this one, they would undo it.
+	await sendQueuedSettingsFirst(client)
 	return sendSettingsMergePatch(edits, patchUserSettingsRead)
+}
+
+// Offline, the account cannot be read back; the queue does that once it has sent the change.
+function reconcileSentAccount(identity: AccountIdentity, client: QueryClient) {
+	return isBrowserOffline() ? Promise.resolve() : reconcileAccount(identity, client)
 }
 
 export function updateSettingsMutationOptions() {
@@ -240,7 +251,7 @@ export function updateSettingsMutationOptions() {
 				showMessage?: boolean
 			}, context) => saveSettingsEdits(input, context),
 			onSuccess: (patch, input, client) => applySettingsUpdate(patch, input, client),
-			onSettled: reconcileAccount,
+			onSettled: reconcileSentAccount,
 			successMessage: (_data, {showMessage}) => showMessage === false
 				? undefined
 				: i18n.global.t('user.settings.general.savedSuccess'),
@@ -272,7 +283,7 @@ export function updateFrontendSettingsMutationOptions() {
 				},
 			},
 			onSuccess: (patch, input, client) => applySettingsUpdate(patch, input, client),
-			onSettled: reconcileAccount,
+			onSettled: reconcileSentAccount,
 		}),
 		scope: ACCOUNT_SETTINGS_SCOPE,
 	})
