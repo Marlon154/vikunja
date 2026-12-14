@@ -211,7 +211,16 @@
         "privacy": "Privacy",
         "localization": "Localization",
         "appearance": "Appearance & Behavior",
-        "desktop": "Desktop App"
+        "desktop": "Desktop App",
+        "planner": "Planner"
+      },
+      "planner": {
+        "workingHoursHelp": "24-hour times. The planner opens on these hours; the rest of the day stays reachable by scrolling.",
+        "showBusy": "Show my tasks from other projects as busy time in project planner views",
+        "showBusyHelp": "Each project's planner view can change this for itself.",
+        "invalidTime": "Enter a time as HH:MM, for example 08:30.",
+        "invalidMinutes": "Enter a number of minutes from 1 to 1440.",
+        "invalidDays": "Enter a whole number of days from 1 to 31."
       },
       "desktop": {
         "quickEntryShortcut": "Quick Entry Shortcut",
