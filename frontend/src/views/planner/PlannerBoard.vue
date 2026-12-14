@@ -1,10 +1,13 @@
 <template>
 	<div
 		class="planner-view"
-		:class="{'is-placing': picked !== null}"
+		:class="{'is-placing': picked !== null, 'is-scoped': scope}"
 	>
 		<header class="planner-toolbar">
-			<h1 class="planner-heading">
+			<h1
+				v-if="!scope"
+				class="planner-heading"
+			>
 				{{ $t('planner.title') }}
 			</h1>
 
@@ -39,21 +42,21 @@
 						<XButton
 							:variant="viewMode === 'month' ? 'primary' : 'secondary'"
 							:shadow="false"
-							@click="viewMode = 'month'"
+							@click="setViewMode('month')"
 						>
 							{{ $t('planner.month') }}
 						</XButton>
 						<XButton
 							:variant="viewMode === 'week' ? 'primary' : 'secondary'"
 							:shadow="false"
-							@click="viewMode = 'week'"
+							@click="setViewMode('week')"
 						>
 							{{ weekLabel }}
 						</XButton>
 						<XButton
 							:variant="viewMode === 'day' ? 'primary' : 'secondary'"
 							:shadow="false"
-							@click="viewMode = 'day'"
+							@click="setViewMode('day')"
 						>
 							{{ $t('planner.day') }}
 						</XButton>
@@ -91,7 +94,7 @@
 						</BaseButton>
 					</div>
 
-					<PlannerSettings />
+					<PlannerSettings :busy="busySetting" />
 
 					<Loading
 						v-if="isLoading"
@@ -140,6 +143,8 @@
 				v-if="sidebarOpen"
 				v-model:filter="sidebarFilter"
 				v-model:sort="sidebarSort"
+				:view="scope?.view"
+				:show-saved-filters="!scope"
 				:tasks="sidebarTasks"
 				:overdue-tasks="overdueTasks"
 				:sheet="isMobile"
@@ -196,8 +201,8 @@
 </template>
 
 <script setup lang="ts">
-import {computed, onMounted, provide, reactive, ref, watch, watchEffect} from 'vue'
-import {useRouter} from 'vue-router'
+import {computed, provide, reactive, ref, watch} from 'vue'
+import {useRoute, useRouter} from 'vue-router'
 import {useI18n} from 'vue-i18n'
 import {useEventListener, useStorage} from '@vueuse/core'
 import dayjs from 'dayjs'
@@ -214,38 +219,107 @@ import CalendarGrid from './grid/CalendarGrid.vue'
 import MonthGrid from './grid/MonthGrid.vue'
 
 import {parseDateOrNull} from '@/helpers/parseDateOrNull'
-import {setTitle} from '@/helpers/setTitle'
 import {formatDate} from '@/helpers/time/formatDate'
 import {useAuthStore} from '@/stores/auth'
-import {useBaseStore} from '@/stores/base'
+import {useProjects} from '@/composables/useProjects'
+import {useCurrentProject} from '@/composables/useCurrentProject'
+import {useIncludeSubprojects} from '@/composables/useIncludeSubprojects'
 import type {TaskFilterParams} from '@/client/queries/tasks'
 import {useCalendarSettings} from './helpers/useCalendarSettings'
 import {usePlannerTimeFormatter} from './helpers/usePlannerTimeFormatter'
-import {usePlannerTasks, type PlannerRange, type PlannerSidebarSort, PLANNER_SIDEBAR_SORTS, DEFAULT_PLANNER_SIDEBAR_SORT} from './helpers/usePlannerTasks'
+import {
+	usePlannerTasks,
+	type PlannerRange,
+	type PlannerSidebarSort,
+	type PlannerTaskScope,
+	PLANNER_SIDEBAR_SORTS,
+	DEFAULT_PLANNER_SIDEBAR_SORT,
+} from './helpers/usePlannerTasks'
 import {
 	PLANNER_PLACEMENT,
 	PLANNER_QUICK_DONE,
+	PLANNER_TASK_ACCESS,
 	PLANNER_VIEW_MODES,
 	type PlannerViewMode,
 } from './helpers/types'
+import {
+	canCreateInPlanner,
+	canEditPlannerTask,
+	projectWithDescendants,
+	type PlannerAccessContext,
+	type PlannerScope,
+} from './helpers/plannerAccess'
+import {
+	PLANNER_DATE_PARAM,
+	PLANNER_MODE_PARAM,
+	formatPlannerDate,
+	parsePlannerDate,
+	parsePlannerMode,
+	plannerQuery,
+} from './helpers/plannerUrlState'
 import {atMinutesOfDay, daysBetween, monthGridDays, moveTaskByDays} from './helpers/plannerDates'
 import {durationToKeep, slotSecondsFor} from './helpers/plannerDuration'
 import {addWorkDays, workDayMask, workDayWindow} from './helpers/workWeek'
 import {formatDuration, plannedBlockSeconds} from '@/helpers/time/taskDuration'
 import {useIsMobile} from '@/composables/useIsMobile'
 
+const props = defineProps<{
+	// A project view's planner shows that view's tasks only; without one, the planner page
+	// shows every task.
+	scope?: PlannerScope | null
+}>()
+
 const router = useRouter()
+const route = useRoute()
 const {t} = useI18n({useScope: 'global'})
 const {settings} = useCalendarSettings()
 const authStore = useAuthStore()
-const baseStore = useBaseStore()
 
-const viewMode = useStorage<PlannerViewMode>('planner-view-mode', 'week')
+// The mode this device used last, for when the url names none.
+const storedViewMode = useStorage<PlannerViewMode>('planner-view-mode', 'week')
 // An earlier build only stored 'week' | 'day'; reset anything unrecognised.
-if (!PLANNER_VIEW_MODES.includes(viewMode.value)) {
-	viewMode.value = 'week'
+if (!PLANNER_VIEW_MODES.includes(storedViewMode.value)) {
+	storedViewMode.value = 'week'
 }
-const anchor = ref(new Date())
+
+// The date and the mode are in the url, so a reload or a shared link opens the same page.
+// While a task is open over the planner the route is the task's; the planner keeps out of it.
+const plannerRouteName = route.name
+const isPlannerRoute = () => route.name === plannerRouteName
+
+const viewMode = ref<PlannerViewMode>(parsePlannerMode(route.query[PLANNER_MODE_PARAM]) ?? storedViewMode.value)
+const anchor = ref(parsePlannerDate(route.query[PLANNER_DATE_PARAM]) ?? new Date())
+
+function setViewMode(mode: PlannerViewMode) {
+	viewMode.value = mode
+	storedViewMode.value = mode
+}
+
+// Navigating replaces the url instead of adding to the history: back leaves the planner.
+watch([anchor, viewMode], ([date, mode]) => {
+	if (!isPlannerRoute()) {
+		return
+	}
+	if (route.query[PLANNER_DATE_PARAM] === formatPlannerDate(date) && route.query[PLANNER_MODE_PARAM] === mode) {
+		return
+	}
+	router.replace({query: plannerQuery(route.query, date, mode)})
+})
+
+// A url changed from outside (back and forward, an edited address) moves the planner along.
+watch(() => [route.query[PLANNER_DATE_PARAM], route.query[PLANNER_MODE_PARAM]] as const, ([rawDate, rawMode]) => {
+	if (!isPlannerRoute()) {
+		return
+	}
+	const date = parsePlannerDate(rawDate)
+	if (date && formatPlannerDate(date) !== formatPlannerDate(anchor.value)) {
+		anchor.value = date
+	}
+	const mode = parsePlannerMode(rawMode)
+	if (mode && mode !== viewMode.value) {
+		viewMode.value = mode
+	}
+})
 // filter_include_nulls must be defined: Filters.vue binds it to a Boolean
 // FancyCheckbox, which warns on undefined.
 const sidebarFilter = ref<TaskFilterParams>({filter: '', q: '', filter_include_nulls: false} as TaskFilterParams)
@@ -368,8 +442,53 @@ const rangeLabel = computed(() => {
 	return `${formatDate(first, 'll')} – ${formatDate(last, 'll')}`
 })
 
+// A project view: its project (or saved filter) and whether the projects below it are included.
+const {currentProject: scopeProject} = useCurrentProject()
+const projectList = useProjects()
+const {includeSubprojects} = useIncludeSubprojects(() => props.scope?.view)
+const isLinkShare = computed(() => authStore.authLinkShare)
+
+const taskScope = computed<PlannerTaskScope | null>(() => props.scope
+	? {
+		project: props.scope.projectId,
+		view: props.scope.viewId,
+		includeSubprojects: props.scope.projectId > 0 && includeSubprojects.value,
+	}
+	: null)
+
+// Busy time: the view sets it, or each user's own default does. A link share has no other tasks.
+const showBusy = computed(() => !!props.scope
+	&& !isLinkShare.value
+	&& (props.scope.view.planner_show_busy ?? settings.value.show_busy))
+const busySetting = computed(() => props.scope && !isLinkShare.value
+	? {fromView: props.scope.view.planner_show_busy ?? null}
+	: null)
+const busyOwnProjects = computed<ReadonlySet<number> | null>(() => {
+	if (!showBusy.value || !taskScope.value) {
+		return null
+	}
+	const {project, includeSubprojects: withSubprojects} = taskScope.value
+	if (project < 0) {
+		// A saved filter's own tasks are what it lists.
+		return new Set()
+	}
+	return withSubprojects ? projectWithDescendants(project, projectList.projectsArray) : new Set([project])
+})
+
 const overdueEnabled = computed(() => settings.value.show_overdue)
-const {sidebarTasks, gridTasks, overdueTasks, isLoading, loadError, updateTask, scheduleTask, toggleDone, isLingering, refresh} = usePlannerTasks(range, sidebarFilter, sidebarSort, overdueEnabled)
+const {
+	sidebarTasks,
+	gridTasks,
+	busyTasks,
+	overdueTasks,
+	isLoading,
+	loadError,
+	updateTask,
+	scheduleTask,
+	toggleDone,
+	isLingering,
+	refresh,
+} = usePlannerTasks(range, sidebarFilter, sidebarSort, overdueEnabled, {scope: taskScope, busyOwnProjects})
 
 function findTask(taskId: number): TaskResponse | undefined {
 	return gridTasks.value.get(taskId)
@@ -377,12 +496,51 @@ function findTask(taskId: number): TaskResponse | undefined {
 		?? overdueTasks.value.find(t => t.id === taskId)
 }
 
-const visibleGridTasks = computed(() =>
-	[...gridTasks.value.values()].filter(task => settings.value.show_done || !task.done || isLingering(task.id)),
-)
+// What the user may change. Task lists carry no permissions, so a task's are its project's.
+const accessContext = computed<PlannerAccessContext>(() => {
+	const project = scopeProject.value
+	const projects = project && props.scope && project.id === props.scope.projectId
+		? {...projectList.projects, [project.id]: project}
+		: projectList.projects
+	return isLinkShare.value
+		? {projects, linkSharePermission: project?.max_permission ?? null}
+		: {projects}
+})
+const busyIds = computed(() => new Set(busyTasks.value.map(task => task.id)))
+
+function isBusy(task: TaskResponse): boolean {
+	return busyIds.value.has(task.id)
+}
+
+function canEdit(task: TaskResponse): boolean {
+	return !isBusy(task) && canEditPlannerTask(task, accessContext.value)
+}
+
+// Only a task of this planner's own lists can be changed from it.
+function canEditId(taskId: number): boolean {
+	const task = findTask(taskId)
+	return task !== undefined && canEdit(task)
+}
+
+const canCreate = computed(() => canCreateInPlanner(props.scope ?? null, {
+	...accessContext.value,
+	defaultProjectId: authStore.settings.default_project_id ?? 0,
+}))
+
+provide(PLANNER_TASK_ACCESS, {canEdit, isBusy, canCreate})
+
+// Busy time sits on the grid next to the view's own tasks and counts in each day's total.
+const visibleGridTasks = computed(() => [
+	...[...gridTasks.value.values()].filter(task => settings.value.show_done || !task.done || isLingering(task.id)),
+	...busyTasks.value,
+])
 
 provide(PLANNER_QUICK_DONE, {
-	toggle: toggleDone,
+	toggle: task => {
+		if (canEdit(task)) {
+			toggleDone(task)
+		}
+	},
 	// Only a task that is done right now fades: a repeating task comes back
 	// from the server open again, at its next occurrence. Done tasks stay on
 	// the grid when the user shows them, but never in the open-task sidebar.
@@ -405,6 +563,9 @@ provide(PLANNER_PLACEMENT, {
 	startDrag: task => draggedSeconds.value = slotSecondsFor(task, defaultDurationMinutes.value),
 	picked,
 	pick: task => {
+		if (!canEdit(task)) {
+			return
+		}
 		picked.value = task
 		// The sheet covers the grid the task is to be placed on.
 		sheetOpen.value = false
@@ -475,6 +636,9 @@ function hasPastDue(task: TaskResponse | undefined): boolean {
 
 function onDropTask({taskId, minutes, day}: {taskId: number, minutes: number, day: Date}) {
 	picked.value = null
+	if (!canEditId(taskId)) {
+		return
+	}
 	const start = atMinutesOfDay(day, minutes)
 	// A task takes up as much time as it lasts; the default is for tasks that don't say.
 	const seconds = slotSecondsFor(findTask(taskId), defaultDurationMinutes.value)
@@ -497,6 +661,9 @@ function onDropTask({taskId, minutes, day}: {taskId: number, minutes: number, da
 // Unscheduling must clear the due date too: any remaining date re-files the
 // task into the grid, so the drop onto the sidebar would silently no-op.
 function unscheduleTask(taskId: number) {
+	if (!canEditId(taskId)) {
+		return
+	}
 	const task = findTask(taskId)
 	// Dropping an already-unscheduled task back onto the sidebar changes nothing.
 	if (task && !parseDateOrNull(task.start_date) && !parseDateOrNull(task.end_date) && !parseDateOrNull(task.due_date)) {
@@ -512,6 +679,9 @@ function unscheduleTask(taskId: number) {
 }
 
 function onUpdateBlock({taskId, start, end}: {taskId: number, start: Date | null, end: Date | null}) {
+	if (!canEditId(taskId)) {
+		return
+	}
 	// Blocks only emit null dates when dropped on the sidebar → unschedule.
 	if (start === null && end === null) {
 		unscheduleTask(taskId)
@@ -529,6 +699,9 @@ function onUpdateBlock({taskId, start, end}: {taskId: number, start: Date | null
 
 function onDropAllDay({taskId, day, fromDay}: {taskId: number, day: Date, fromDay?: Date}) {
 	picked.value = null
+	if (!canEditId(taskId)) {
+		return
+	}
 	const midnight = dayjs(day).startOf('day').toDate()
 	const task = findTask(taskId)
 	// A chip dragged from one day to another moves by that many days: a timed
@@ -572,6 +745,9 @@ const formatTime = usePlannerTimeFormatter()
 const createCtx = ref<{startDate: Date, endDate: Date, label: string} | null>(null)
 
 function onCreateTask({day, startMinutes, endMinutes}: {day: Date, startMinutes: number, endMinutes: number | null}) {
+	if (!canCreate.value) {
+		return
+	}
 	const start = atMinutesOfDay(day, startMinutes)
 	const end = endMinutes !== null
 		? atMinutesOfDay(day, endMinutes)
@@ -584,6 +760,9 @@ function onCreateTask({day, startMinutes, endMinutes}: {day: Date, startMinutes:
 }
 
 function onCreateAllDay({day}: {day: Date}) {
+	if (!canCreate.value) {
+		return
+	}
 	const midnight = dayjs(day).startOf('day').toDate()
 	createCtx.value = {
 		startDate: midnight,
@@ -626,12 +805,6 @@ function openTask(taskId: number) {
 		state: {backdropView: router.currentRoute.value.fullPath},
 	})
 }
-
-// Standalone page: drop any stale project so the app header shows the planner
-// title instead of the last visited project.
-onMounted(() => baseStore.setCurrentProject(null))
-
-watchEffect(() => setTitle(t('planner.title')))
 </script>
 
 <style lang="scss" scoped>
@@ -646,6 +819,22 @@ watchEffect(() => setTitle(t('planner.title')))
 	@media screen and (max-width: $tablet) {
 		block-size: calc(100dvh - #{$navbar-height} - 1.5rem - var(--bottom-banners-end-height, 0px));
 	}
+
+	// In a project the view switcher sits above.
+	&.is-scoped {
+		block-size: calc(100dvh - #{$navbar-height} - 2.5rem - #{$switch-view-height});
+
+		@media screen and (max-width: $tablet) {
+			block-size: calc(100dvh - #{$navbar-height} - 2.5rem - #{$switch-view-height} - var(--bottom-banners-end-height, 0px));
+		}
+	}
+}
+
+// A link share has no app bar but its own title above the view; the planner takes most of the
+// screen and the page scrolls for the rest.
+:global(.link-share-view) .planner-view.is-scoped {
+	block-size: 85dvh;
+	min-block-size: 30rem;
 }
 
 .planner-toolbar {

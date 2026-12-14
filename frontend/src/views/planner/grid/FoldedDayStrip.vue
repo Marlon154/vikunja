@@ -31,7 +31,7 @@
 				v-for="item in allDayItems"
 				:key="item.task.id"
 				class="folded-bar"
-				:class="{'is-ghost': item.isGhost}"
+				:class="{'is-ghost': item.isGhost || access.isBusy(item.task)}"
 				:style="{backgroundColor: taskColor(item.task)}"
 			/>
 		</template>
@@ -40,7 +40,7 @@
 				v-for="block in blocks"
 				:key="block.occurrence.key"
 				class="folded-bar"
-				:class="{'is-ghost': block.occurrence.isGhost}"
+				:class="{'is-ghost': block.occurrence.isGhost || access.isBusy(block.occurrence.task)}"
 				:style="barStyle(block)"
 			/>
 		</template>
@@ -60,6 +60,7 @@ import {formatDate} from '@/helpers/time/formatDate'
 import type {AllDayItem, TimedBlock} from '../helpers/dayLayout'
 import {plannerTaskColor} from '../helpers/taskColor'
 import {PLANNER_FOLD_HOVER, PLANNER_PLACEMENT} from '../helpers/types'
+import {usePlannerAccess} from '../helpers/usePlannerAccess'
 
 const props = defineProps<{
 	part: 'head' | 'all-day' | 'body'
@@ -79,6 +80,7 @@ const {t} = useI18n({useScope: 'global'})
 const projectList = useProjects()
 const foldHover = inject(PLANNER_FOLD_HOVER, null)
 const placement = inject(PLANNER_PLACEMENT, null)
+const access = usePlannerAccess()
 
 const count = computed(() => props.blocks.length + props.allDayItems.length)
 const label = computed(() => t(

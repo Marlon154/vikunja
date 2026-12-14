@@ -94,24 +94,35 @@
 						:key="item.task.id"
 						class="all-day-item"
 						:class="{
-							'has-check': !item.isGhost,
+							'has-check': chipEditable(item),
 							'is-completing': quickDone?.isLeaving(item.task, 'grid'),
 						}"
 						:style="{'--chip-color': taskColor(item.task), '--chip-text': getTextColor(taskColor(item.task))}"
 					>
 						<button
 							class="all-day-chip"
-							:class="{'is-done': item.task.done, 'is-ghost': item.isGhost}"
+							:class="{
+								'is-done': item.task.done,
+								'is-ghost': item.isGhost,
+								'is-busy': access.isBusy(item.task),
+								'is-readonly': chipReadOnly(item),
+							}"
 							:title="chipTitle(item.task)"
-							:draggable="!item.isGhost"
+							:aria-label="chipLabel(item.task)"
+							:draggable="chipEditable(item)"
 							@dragstart="onChipDragStart($event, item.task, day)"
 							@click="emit('openTask', item.task.id)"
-							@keydown.t.exact.prevent="!item.isGhost && quickDone?.toggle(item.task)"
+							@keydown.t.exact.prevent="chipEditable(item) && quickDone?.toggle(item.task)"
 						>
+							<Icon
+								v-if="chipReadOnly(item)"
+								icon="lock"
+								class="chip-lock"
+							/>
 							{{ item.task.title }}
 						</button>
 						<PlannerDoneCheck
-							v-if="!item.isGhost"
+							v-if="chipEditable(item)"
 							:task="item.task"
 							class="chip-check"
 						/>
@@ -199,6 +210,8 @@ import {plannerTaskColor} from '../helpers/taskColor'
 import {useHoverOpen} from '../helpers/useHoverOpen'
 import {useLongPress} from '../helpers/useLongPress'
 import {weekColumns} from '../helpers/workWeek'
+import {usePlannerAccess} from '../helpers/usePlannerAccess'
+import {useChipAccess} from '../helpers/useChipAccess'
 
 const props = defineProps<{
 	days: Date[]
@@ -233,6 +246,8 @@ const emit = defineEmits<{
 const projectList = useProjects()
 const quickDone = inject(PLANNER_QUICK_DONE, null)
 const placement = inject(PLANNER_PLACEMENT, null)
+const access = usePlannerAccess()
+const {chipEditable, chipReadOnly, chipLabel} = useChipAccess()
 const {store: timeFormat} = useTimeFormat()
 const bodyEl = ref<HTMLElement | null>(null)
 const scrollbarWidth = ref(0)
@@ -276,6 +291,10 @@ function onAllDayDragLeave(event: DragEvent, day: Date) {
 }
 
 function onChipDragStart(event: DragEvent, task: TaskResponse, day: Date) {
+	if (!access.canEdit(task)) {
+		event.preventDefault()
+		return
+	}
 	placement?.startDrag(task)
 	event.dataTransfer?.setData('text/plain', String(task.id))
 	event.dataTransfer?.setData(PLANNER_DRAG_FROM_DAY, formatDayKey(day))
@@ -301,7 +320,7 @@ function onAllDayCell(target: EventTarget | null): boolean {
 
 // Desktop: double-click an empty all-day cell to create an all-day task.
 function onAllDayDblClick(event: MouseEvent, day: Date) {
-	if (onAllDayCell(event.target) && !placement?.picked.value) {
+	if (onAllDayCell(event.target) && !placement?.picked.value && access.canCreate.value) {
 		emit('createAllDay', {day})
 	}
 }
@@ -309,7 +328,7 @@ function onAllDayDblClick(event: MouseEvent, day: Date) {
 // Touch/pen: long-press an empty all-day cell to create.
 const longPress = useLongPress()
 function onAllDayPointerDown(event: PointerEvent, day: Date) {
-	if (!onAllDayCell(event.target) || placement?.picked.value) {
+	if (!onAllDayCell(event.target) || placement?.picked.value || !access.canCreate.value) {
 		return
 	}
 	longPress.start(event, () => emit('createAllDay', {day}))
@@ -710,6 +729,31 @@ $gutter-width-mobile: 2.6rem;
 			transparent 8px
 		);
 	}
+
+	&.is-readonly {
+		cursor: pointer;
+	}
+
+	// Busy time: another project's task, shown faded like the timed busy blocks.
+	&.is-busy {
+		cursor: pointer;
+		background-color: var(--grey-100);
+		background-image: repeating-linear-gradient(
+			-45deg,
+			var(--grey-200),
+			var(--grey-200) 4px,
+			transparent 4px,
+			transparent 8px
+		);
+		color: var(--grey-600);
+		box-shadow: inset 3px 0 0 var(--chip-color);
+	}
+}
+
+.chip-lock {
+	margin-inline-end: .2rem;
+	font-size: .65em;
+	opacity: .75;
 }
 
 .grid-body {

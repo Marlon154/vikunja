@@ -77,7 +77,7 @@
 							v-for="item in narrowItems(day)"
 							:key="item.task.id"
 							class="cell-bar"
-							:class="{'is-ghost': item.isGhost}"
+							:class="{'is-ghost': item.isGhost || access.isBusy(item.task)}"
 							:style="{backgroundColor: taskColor(item.task)}"
 						/>
 						<span
@@ -104,24 +104,35 @@
 						:key="item.task.id"
 						class="month-item"
 						:class="{
-							'has-check': !item.isGhost,
+							'has-check': chipEditable(item),
 							'is-completing': quickDone?.isLeaving(item.task, 'grid'),
 						}"
 						:style="{'--chip-color': taskColor(item.task), '--chip-text': getTextColor(taskColor(item.task))}"
 					>
 						<button
 							class="month-chip"
-							:class="{'is-done': item.task.done, 'is-ghost': item.isGhost}"
+							:class="{
+								'is-done': item.task.done,
+								'is-ghost': item.isGhost,
+								'is-busy': access.isBusy(item.task),
+								'is-readonly': chipReadOnly(item),
+							}"
 							:title="chipTitle(item.task)"
-							:draggable="!item.isGhost"
+							:aria-label="chipLabel(item.task)"
+							:draggable="chipEditable(item)"
 							@dragstart="onChipDragStart($event, item.task, day)"
 							@click="emit('openTask', item.task.id)"
-							@keydown.t.exact.prevent="!item.isGhost && quickDone?.toggle(item.task)"
+							@keydown.t.exact.prevent="chipEditable(item) && quickDone?.toggle(item.task)"
 						>
+							<Icon
+								v-if="chipReadOnly(item)"
+								icon="lock"
+								class="chip-lock"
+							/>
 							{{ item.task.title }}
 						</button>
 						<PlannerDoneCheck
-							v-if="!item.isGhost"
+							v-if="chipEditable(item)"
 							:task="item.task"
 							class="chip-check"
 						/>
@@ -155,6 +166,8 @@ import {plannerTaskColor} from '../helpers/taskColor'
 import {monthColumns} from '../helpers/workWeek'
 import {PLANNER_DRAG_FROM_DAY, PLANNER_PLACEMENT, PLANNER_QUICK_DONE} from '../helpers/types'
 import PlannerDoneCheck from '../PlannerDoneCheck.vue'
+import {usePlannerAccess} from '../helpers/usePlannerAccess'
+import {useChipAccess} from '../helpers/useChipAccess'
 
 const props = defineProps<{
 	days: Date[]
@@ -178,6 +191,8 @@ const emit = defineEmits<{
 const projectList = useProjects()
 const quickDone = inject(PLANNER_QUICK_DONE, null)
 const placement = inject(PLANNER_PLACEMENT, null)
+const access = usePlannerAccess()
+const {chipEditable, chipReadOnly, chipLabel} = useChipAccess()
 
 // A task picked in the sidebar goes to the day that is clicked or tapped, chips included.
 function onPlace(event: MouseEvent, day: Date) {
@@ -331,6 +346,10 @@ function onDrop(event: DragEvent, day: Date) {
 }
 
 function onChipDragStart(event: DragEvent, task: TaskResponse, day: Date) {
+	if (!access.canEdit(task)) {
+		event.preventDefault()
+		return
+	}
 	event.dataTransfer?.setData('text/plain', String(task.id))
 	event.dataTransfer?.setData(PLANNER_DRAG_FROM_DAY, dayKey(day))
 	if (event.dataTransfer) {
@@ -345,7 +364,7 @@ function onDblClick(event: MouseEvent, day: Date) {
 		return
 	}
 	const target = event.target
-	if (target instanceof HTMLElement && target.closest('.month-item, .month-more')) {
+	if (!access.canCreate.value || (target instanceof HTMLElement && target.closest('.month-item, .month-more'))) {
 		return
 	}
 	emit('createAllDay', {day})
@@ -609,6 +628,31 @@ function onDblClick(event: MouseEvent, day: Date) {
 		opacity: .5;
 		cursor: default;
 	}
+
+	&.is-readonly {
+		cursor: pointer;
+	}
+
+	// Busy time: another project's task, shown faded like the timed busy blocks.
+	&.is-busy {
+		cursor: pointer;
+		background-color: var(--grey-100);
+		background-image: repeating-linear-gradient(
+			-45deg,
+			var(--grey-200),
+			var(--grey-200) 4px,
+			transparent 4px,
+			transparent 8px
+		);
+		color: var(--grey-600);
+		box-shadow: inset 3px 0 0 var(--chip-color);
+	}
+}
+
+.chip-lock {
+	margin-inline-end: .2rem;
+	font-size: .65em;
+	opacity: .75;
 }
 
 // A phone's month cell fits a handful of letters. They all go to the title; tasks are ticked

@@ -80,6 +80,7 @@ import {useLongPress} from '../helpers/useLongPress'
 import {atMinutesOfDay, minutesOfDay} from '../helpers/plannerDates'
 import {PLANNER_PLACEMENT} from '../helpers/types'
 import {usePlannerTimeFormatter} from '../helpers/usePlannerTimeFormatter'
+import {usePlannerAccess} from '../helpers/usePlannerAccess'
 
 const props = defineProps<{
 	day: Date
@@ -100,6 +101,7 @@ const emit = defineEmits<{
 const columnEl = ref<HTMLElement | null>(null)
 const isDropTarget = ref(false)
 const placement = inject(PLANNER_PLACEMENT, null)
+const access = usePlannerAccess()
 const formatTime = usePlannerTimeFormatter()
 // Where the dragged task would start if it were dropped now.
 const dropMinutes = ref<number | null>(null)
@@ -226,14 +228,15 @@ function onEmptyArea(target: EventTarget | null): boolean {
 
 // Desktop: double-click an empty slot to create with the default duration.
 function onDblClick(event: MouseEvent) {
-	if (!onEmptyArea(event.target) || picked.value) {
+	if (!onEmptyArea(event.target) || picked.value || !access.canCreate.value) {
 		return
 	}
 	emit('createTask', {startMinutes: minutesAt(event.clientY), endMinutes: null})
 }
 
 function onCreatePointerDown(event: PointerEvent) {
-	if (!onEmptyArea(event.target) || picked.value || (event.pointerType === 'mouse' && event.button !== 0)) {
+	if (!onEmptyArea(event.target) || picked.value || !access.canCreate.value
+		|| (event.pointerType === 'mouse' && event.button !== 0)) {
 		return
 	}
 	const startY = event.clientY

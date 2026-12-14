@@ -46,7 +46,25 @@
 			<FancyCheckbox v-model="settings.show_overdue">
 				{{ $t('planner.settings.showOverdue') }}
 			</FancyCheckbox>
-			<p class="settings-hint">
+			<template v-if="busy">
+				<FancyCheckbox
+					:model-value="busy.fromView ?? settings.show_busy"
+					:disabled="busy.fromView !== null"
+					@update:modelValue="value => settings.show_busy = value"
+				>
+					{{ $t('planner.settings.showBusy') }}
+				</FancyCheckbox>
+				<p
+					v-if="busy.fromView !== null"
+					class="settings-hint"
+				>
+					{{ $t('planner.settings.showBusyFromView') }}
+				</p>
+			</template>
+			<p
+				v-if="!authStore.authLinkShare"
+				class="settings-hint"
+			>
 				<RouterLink :to="{name: 'user.settings.general'}">
 					{{ $t('planner.settings.moreInSettings') }}
 				</RouterLink>
@@ -60,8 +78,16 @@ import Dropdown from '@/components/misc/Dropdown.vue'
 import FormInput from '@/components/input/FormInput.vue'
 import FancyCheckbox from '@/components/input/FancyCheckbox.vue'
 import {PLANNER_WEEK_SHAPES, useCalendarSettings} from './helpers/useCalendarSettings'
+import {useAuthStore} from '@/stores/auth'
+
+defineProps<{
+	// A project view's planner offers busy time. `fromView` is the view's own setting, which
+	// wins over the account's default while it is set.
+	busy?: {fromView: boolean | null} | null
+}>()
 
 const {settings} = useCalendarSettings()
+const authStore = useAuthStore()
 </script>
 
 <style lang="scss" scoped>

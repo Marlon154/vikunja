@@ -14,6 +14,7 @@ import ProjectList from '@/components/project/views/ProjectList.vue'
 import ProjectGantt from '@/components/project/views/ProjectGantt.vue'
 import ProjectTable from '@/components/project/views/ProjectTable.vue'
 import ProjectKanban from '@/components/project/views/ProjectKanban.vue'
+import ProjectPlanner from '@/components/project/views/ProjectPlanner.vue'
 import ProjectInTrashNotice from '@/components/project/ProjectInTrashNotice.vue'
 
 import {saveProjectToHistory} from '@/modules/projectHistory'
@@ -127,6 +128,14 @@ watchEffect(() => baseStore.setCurrentProjectViewId(props.viewId))
 	/>
 	<ProjectKanban
 		v-if="currentView?.view_kind === 'kanban'"
+		:project-id="projectId"
+		:is-loading-project="isLoadingProject"
+		:view-id
+		:view="currentView"
+	/>
+	<ProjectPlanner
+		v-if="currentView?.view_kind === 'planner'"
+		:key="viewId"
 		:project-id="projectId"
 		:is-loading-project="isLoadingProject"
 		:view-id

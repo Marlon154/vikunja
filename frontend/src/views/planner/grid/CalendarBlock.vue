@@ -4,6 +4,8 @@
 		class="calendar-block"
 		:class="{
 			'is-ghost': occurrence.isGhost,
+			'is-busy': isBusy,
+			'is-readonly': isReadOnly,
 			'is-done': occurrence.task.done,
 			'is-dragging': isInteracting,
 			'is-moving': isMoving,
@@ -13,14 +15,16 @@
 		}"
 		:style="blockStyle"
 		:title="tooltip"
+		:aria-label="accessibleLabel"
 		role="button"
 		tabindex="0"
 		@pointerdown="onMovePointerDown"
+		@click="onReadOnlyClick"
 		@touchmove="onTouchMove"
 		@contextmenu="onContextMenu"
 		@keydown.enter.prevent="emit('open', occurrence.task.id)"
 		@keydown.space.prevent="emit('open', occurrence.task.id)"
-		@keydown.t.exact.prevent="!occurrence.isGhost && quickDone?.toggle(occurrence.task)"
+		@keydown.t.exact.prevent="editable && quickDone?.toggle(occurrence.task)"
 	>
 		<span class="block-time">{{ timeLabel }}</span>
 		<span class="block-title">{{ occurrence.task.title }}</span>
@@ -40,7 +44,7 @@
 			>{{ Math.round(occurrence.task.percent_done * 100) }}%</span>
 		</span>
 		<div
-			v-if="!occurrence.isGhost"
+			v-if="editable"
 			class="resize-handle"
 			@pointerdown.stop="onResizePointerDown"
 		>
@@ -50,9 +54,16 @@
 		</div>
 		<!-- Ghost occurrences are read-only projections, so they get no check. -->
 		<PlannerDoneCheck
-			v-if="!occurrence.isGhost"
+			v-if="editable"
 			:task="occurrence.task"
 		/>
+		<span
+			v-else-if="isReadOnly"
+			class="block-lock"
+			aria-hidden="true"
+		>
+			<Icon icon="lock" />
+		</span>
 	</div>
 
 	<Teleport to="body">
@@ -69,6 +80,7 @@
 
 <script setup lang="ts">
 import {computed, inject, onBeforeUnmount, ref} from 'vue'
+import {useI18n} from 'vue-i18n'
 import dayjs from 'dayjs'
 
 import {useProjects} from '@/composables/useProjects'
@@ -88,6 +100,7 @@ import {plannerTaskColor} from '../helpers/taskColor'
 import {usePlannerTimeFormatter} from '../helpers/usePlannerTimeFormatter'
 import {atMinutesOfDay, daysBetween, minutesOfDay} from '../helpers/plannerDates'
 import {createEdgeAutoScroll} from '../helpers/edgeAutoScroll'
+import {usePlannerAccess} from '../helpers/usePlannerAccess'
 
 const props = defineProps<{
 	occurrence: PlannedOccurrence
@@ -111,6 +124,13 @@ const allDayDropTarget = inject(ALL_DAY_DROP_TARGET, ref(null))
 const quickDone = inject(PLANNER_QUICK_DONE, null)
 const placement = inject(PLANNER_PLACEMENT, null)
 const foldHover = inject(PLANNER_FOLD_HOVER, null)
+const access = usePlannerAccess()
+const {t} = useI18n({useScope: 'global'})
+
+// Busy time and tasks of projects the user can only read are opened, never moved or changed.
+const isBusy = computed(() => access.isBusy(props.occurrence.task))
+const editable = computed(() => !props.occurrence.isGhost && access.canEdit(props.occurrence.task))
+const isReadOnly = computed(() => !props.occurrence.isGhost && !isBusy.value && !editable.value)
 
 const resizeDeltaMinutes = ref(0)
 const isInteracting = ref(false)
@@ -144,6 +164,18 @@ const tooltip = computed(() => {
 	}
 	const excerpt = text.length > 280 ? `${text.slice(0, 280)}…` : text
 	return `${heading}\n\n${excerpt}`
+})
+
+// Busy time and read-only blocks say so: their look alone does not.
+const accessibleLabel = computed(() => {
+	const task = props.occurrence.task
+	if (isBusy.value) {
+		return t('planner.busyTask', {task: task.title, project: projectName.value, time: rangeLabel.value})
+	}
+	if (isReadOnly.value) {
+		return t('planner.readOnlyTask', {task: task.title, time: rangeLabel.value})
+	}
+	return undefined
 })
 
 const effectiveTop = computed(() => props.topMinutes * props.pxPerMinute)
@@ -270,6 +302,10 @@ function onMovePointerDown(event: PointerEvent) {
 	if (props.occurrence.isGhost) {
 		// Ghosts are read-only, but still let the user open the underlying task.
 		emit('open', props.occurrence.task.id)
+		return
+	}
+	if (!editable.value) {
+		// A click opens it, see onReadOnlyClick; a finger moving on it scrolls the grid.
 		return
 	}
 
@@ -419,6 +455,12 @@ function onTouchMove(event: TouchEvent) {
 	}
 }
 
+function onReadOnlyClick() {
+	if (!props.occurrence.isGhost && !editable.value) {
+		emit('open', props.occurrence.task.id)
+	}
+}
+
 // Holding a finger still is also how a touch browser opens its context menu,
 // which would take the pointer away from the drag.
 function onContextMenu(event: MouseEvent) {
@@ -524,6 +566,26 @@ function onResizePointerDown(event: PointerEvent) {
 		);
 	}
 
+	// Busy time: another project's task, here only to show that the time is taken.
+	&.is-busy {
+		cursor: pointer;
+		background-color: var(--grey-100);
+		background-image: repeating-linear-gradient(
+			-45deg,
+			var(--grey-200),
+			var(--grey-200) 4px,
+			transparent 4px,
+			transparent 8px
+		);
+		color: var(--grey-600);
+		box-shadow: none;
+		opacity: .8;
+	}
+
+	&.is-readonly {
+		cursor: pointer;
+	}
+
 	&.is-done {
 		opacity: .6;
 
@@ -592,8 +654,18 @@ function onResizePointerDown(event: PointerEvent) {
 
 // Room for the done check in the top corner. Only the short time row gives it
 // up, so narrow side-by-side blocks keep their full width for the title.
-.calendar-block:not(.is-ghost) .block-time {
+.calendar-block:not(.is-ghost, .is-busy) .block-time {
 	padding-inline-end: 1.25rem;
+}
+
+// In the done check's corner: this one can only be opened.
+.block-lock {
+	position: absolute;
+	inset-block-start: 2px;
+	inset-inline-end: 4px;
+	font-size: .65rem;
+	opacity: .75;
+	pointer-events: none;
 }
 
 .block-title {

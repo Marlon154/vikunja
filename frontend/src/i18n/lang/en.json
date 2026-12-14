@@ -713,7 +713,12 @@
       "updateSuccess": "The view was updated successfully.",
       "includeSubprojects": "Include subprojects",
       "includeSubprojectsHint": "Show tasks from all subprojects of this project.",
-      "includeSubprojectsFromView": "Enabled in this view's settings. Change it there to turn it off."
+      "includeSubprojectsFromView": "Enabled in this view's settings. Change it there to turn it off.",
+      "plannerBusy": "Busy time",
+      "plannerBusyHint": "Show each user's scheduled tasks from other projects as busy time",
+      "plannerBusyDefault": "Default (each user's own setting)",
+      "plannerBusyOn": "On",
+      "plannerBusyOff": "Off"
     }
   },
   "filters": {
@@ -988,6 +993,9 @@
     "placeHint": "Choose a time for “{task}”",
     "unscheduledTotal": "Time the unscheduled tasks take in total",
     "plannedTime": "Time planned on this day",
+    "readOnly": "You can only look at this task",
+    "readOnlyTask": "{task}, {time}, you can only look at it",
+    "busyTask": "Busy time from {project}: {task}, {time}",
     "settings": {
       "title": "View settings",
       "dayStart": "Day starts at",
@@ -1003,6 +1011,8 @@
       "daysToShow": "Days to show",
       "showDone": "Show done tasks",
       "showOverdue": "Show overdue tasks in the sidebar",
+      "showBusy": "Show my other tasks as busy time",
+      "showBusyFromView": "This view sets whether busy time shows.",
       "moreInSettings": "Working hours and more in the settings"
     }
   },
