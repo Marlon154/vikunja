@@ -4,7 +4,7 @@
 - **Date:** 2026-06-23
 - **Branch:** fork `main` (planner commits); later additions straight on `prod` via feature branches
 - **Upstream:** Offered upstream as go-vikunja/vikunja#2957. Fork `main` is the head of that PR: never push to it while the PR is open.
-- **Commits:** on fork `main`: `5809b51`, `96451e2`, `cc7c596`, `848833d`, `7866e11`, `b858607`, `9416d7b`, `47dca6c`, `8b0a662`, `b66b77d`. On `prod` only: `12ac193`, `a2a1b48`, `c0b5f7e`, `0c7f573`, `ccc5677`, `f4c2ee0` and `f123fae` (review fixes, 2026-12-10), `0ab6620` (task duration, see [0011](0011-task-duration.md)), `034e0c4`, `57b44f1` and `b655261` (undo, phones, 2026-12-11)
+- **Commits:** on fork `main`: `5809b51`, `96451e2`, `cc7c596`, `848833d`, `7866e11`, `b858607`, `9416d7b`, `47dca6c`, `8b0a662`, `b66b77d`. On `prod` only: `12ac193`, `a2a1b48`, `c0b5f7e`, `0c7f573`, `ccc5677`, `f4c2ee0` and `f123fae` (review fixes, 2026-12-10), `0ab6620` (task duration, see [0011](0011-task-duration.md)), `034e0c4`, `57b44f1` and `b655261` (undo, phones, 2026-12-11), `5fe63b4` and `238c91b` (grid actions and done toggle moved into composables for the dashboard, see [0012](0012-dashboard-focus-day-plan.md))
 - **Touches:** frontend only, no API or DB change. `frontend/src/views/planner/`, plus shared files: `router/index.ts`, `Navigation.vue`, `ContentAuth.vue`, `stores/tasks.ts`, `stores/projects.ts`, `TaskDetailView.vue`, `FilterPopup.vue`, `Filters.vue`, `quickAddMagic/textCleanup.ts`, `i18n/lang/en.json`, `tests/e2e/planner/`
 
 ## Context
