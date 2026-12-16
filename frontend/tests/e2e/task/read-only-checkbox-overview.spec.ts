@@ -68,9 +68,9 @@ test.describe('Read-only checkbox on Overview', () => {
 		await page.goto('/')
 		await page.waitForLoadState('networkidle')
 
-		// Wait for both tasks to appear on the overview
-		const ownTaskRow = page.locator('.single-task', {hasText: 'Own Task'})
-		const readOnlyTaskRow = page.locator('.single-task', {hasText: 'Read Only Task'})
+		// Both are due tomorrow, so the focus tab lists them under "Coming up this week"
+		const ownTaskRow = page.locator('.focus-task', {hasText: 'Own Task'})
+		const readOnlyTaskRow = page.locator('.focus-task', {hasText: 'Read Only Task'})
 
 		await expect(ownTaskRow).toBeVisible({timeout: 10000})
 		await expect(readOnlyTaskRow).toBeVisible({timeout: 10000})

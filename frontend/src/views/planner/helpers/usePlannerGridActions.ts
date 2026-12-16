@@ -64,9 +64,12 @@ export function usePlannerGridActions({
 	const picked = ref<TaskResponse | null>(null)
 	const placementSeconds = computed(() => draggedSeconds.value
 		?? (picked.value ? slotSecondsFor(picked.value, defaultDurationMinutes.value) : null))
+	function startDrag(task: TaskResponse) {
+		draggedSeconds.value = slotSecondsFor(task, defaultDurationMinutes.value)
+	}
 	provide(PLANNER_PLACEMENT, {
 		seconds: placementSeconds,
-		startDrag: task => draggedSeconds.value = slotSecondsFor(task, defaultDurationMinutes.value),
+		startDrag,
 		picked,
 		pick: task => {
 			picked.value = task
@@ -243,6 +246,7 @@ export function usePlannerGridActions({
 	return {
 		picked,
 		placementSeconds,
+		startDrag,
 		createCtx,
 		onDropTask,
 		unscheduleTask,

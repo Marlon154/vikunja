@@ -246,6 +246,10 @@
   --danger-text-l: 40%;
   --danger-text: hsla(var(--danger-h), var(--danger-s), var(--danger-text-l), var(--danger-a));
 
+  // Darker than --warning: --warning as text fails WCAG contrast on white
+  --warning-text-l: 29%;
+  --warning-text: hsla(var(--warning-h), var(--warning-s), var(--warning-text-l), var(--warning-a));
+
   // var(--primary) / $blue is #1973ff
   --primary-h: 217deg;
   --primary-s: 98%;
@@ -338,6 +342,7 @@
       // Bright values already pass contrast on dark backgrounds; skip the light-theme darkening
       --danger-text: var(--danger);
       --success-text: var(--success);
+      --warning-text: var(--warning);
 
       --scheme-main-bis: var(--grey-100);
       --scheme-main-ter: var(--grey-100);
