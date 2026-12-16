@@ -1,13 +1,15 @@
-# 0012: Overview dashboard with Focus and Day plan tabs
+# 0013: Overview dashboard with Focus and Day plan tabs
 
 - **Status:** In prod
 - **Date:** 2026-12-16
 - **Branch:** worked on `prod` directly
-- **Upstream:** Upstream candidate, not offered. The Day plan tab and the two planner refactors depend on the planner
-  ([0001](0001-planner-view.md)); the durations in both tabs come from [0011](0011-task-duration.md).
+- **Upstream:** Upstream candidate, not offered. The Day plan tab and the planner refactors depend on the planner
+  ([0001](0001-planner-view.md), [0012](0012-planner-project-view.md)); the durations in both tabs come from
+  [0011](0011-task-duration.md).
 - **Commits:** `5fe63b4` and `238c91b` (planner refactors, mechanical), `d9b725e` (dashboard)
 - **Touches:** Frontend only. `src/views/Home.vue` rewritten, new `src/views/home/`, `usePlannerGridActions.ts` and
-  `useQuickDoneToggle.ts` split out of `PlannerView.vue` and `usePlannerTasks.ts`, new CSS variable `--warning-text`
+  `useQuickDoneToggle.ts` split out of the planner page (now `PlannerBoard.vue`) and `usePlannerTasks.ts`, new CSS
+  variable `--warning-text`
   in `colors.scss`, new `home.dashboard`, `home.focus` and `home.dayPlan` strings. E2E: new
   `tests/e2e/home/dashboard.spec.ts`; `overview.spec.ts`, `read-only-checkbox-overview.spec.ts`,
   `sidebar-resize.spec.ts`, `project-history.spec.ts` and `openid-login.spec.ts` follow the new page.
@@ -34,13 +36,18 @@ the Day plan too.
   chosen for the overview, as the old list did.
 - **Day plan** shows one day on the planner's grid, with a bar of planned against working time, a ranked queue of
   tasks without a time slot (due this week or undated) that can be dragged or picked into the day, and a suggestion
-  for the next free gap. It is not scoped by the overview filter, like the planner.
+  for the next free gap. It is not scoped by the overview filter, like the planner page. It applies the planner's
+  access rules from [0012](0012-planner-project-view.md): tasks in projects the user may only read are left out of
+  the queue and cannot be moved on the grid, and empty time only creates a task where the default project allows it.
+  Working hours, slot length, default duration and "show done" are the planner's settings from the account.
 - **All tasks** is the previous list, unchanged.
 - "Today" is the browser's day. Focus sends its date filters as instants and no time zone, so its query keys do not
   change when the account's time zone loads.
-- To reuse the planner's grid behaviour, the drop, resize, create and pick handlers moved out of `PlannerView.vue` into
-  `usePlannerGridActions`, and the done toggle with its undo into `useQuickDoneToggle`. Both moves are mechanical;
-  `onDropTask` now returns the update's promise and the grid actions also return `startDrag`.
+- To reuse the planner's grid behaviour, the drop, resize, create and pick handlers moved out of the planner page into
+  `usePlannerGridActions`, and the done toggle with its undo into `useQuickDoneToggle`. The moves are mechanical; the
+  access checks come in as `canEdit` and `canCreate` options, `onDropTask` returns the update's promise and the grid
+  actions also return `startDrag`. The handlers were first moved out of `PlannerView.vue`; the merge with the project
+  view work, which moved that page into `PlannerBoard.vue`, made the composable take over its handlers there too.
 
 ## Alternatives
 

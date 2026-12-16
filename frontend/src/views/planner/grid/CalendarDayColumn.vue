@@ -2,7 +2,10 @@
 	<div
 		ref="columnEl"
 		class="day-column"
-		:class="{'is-drop-target': isDropTarget && dropPreview === null}"
+		:class="{
+			'is-drop-target': isDropTarget && dropPreview === null,
+			'is-non-work': nonWork,
+		}"
 		:data-day="dayKey"
 		@dragover.prevent="onDragOver"
 		@dragleave="onDragLeave"
@@ -77,12 +80,15 @@ import {useLongPress} from '../helpers/useLongPress'
 import {atMinutesOfDay, minutesOfDay} from '../helpers/plannerDates'
 import {PLANNER_PLACEMENT} from '../helpers/types'
 import {usePlannerTimeFormatter} from '../helpers/usePlannerTimeFormatter'
+import {usePlannerAccess} from '../helpers/usePlannerAccess'
 
 const props = defineProps<{
 	day: Date
 	blocks: TimedBlock[]
 	pxPerMinute: number
 	slotMinutes: number
+	// A day outside the work week, opened from its strip.
+	nonWork?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -95,6 +101,7 @@ const emit = defineEmits<{
 const columnEl = ref<HTMLElement | null>(null)
 const isDropTarget = ref(false)
 const placement = inject(PLANNER_PLACEMENT, null)
+const access = usePlannerAccess()
 const formatTime = usePlannerTimeFormatter()
 // Where the dragged task would start if it were dropped now.
 const dropMinutes = ref<number | null>(null)
@@ -221,14 +228,15 @@ function onEmptyArea(target: EventTarget | null): boolean {
 
 // Desktop: double-click an empty slot to create with the default duration.
 function onDblClick(event: MouseEvent) {
-	if (!onEmptyArea(event.target) || picked.value) {
+	if (!onEmptyArea(event.target) || picked.value || !access.canCreate.value) {
 		return
 	}
 	emit('createTask', {startMinutes: minutesAt(event.clientY), endMinutes: null})
 }
 
 function onCreatePointerDown(event: PointerEvent) {
-	if (!onEmptyArea(event.target) || picked.value || (event.pointerType === 'mouse' && event.button !== 0)) {
+	if (!onEmptyArea(event.target) || picked.value || !access.canCreate.value
+		|| (event.pointerType === 'mouse' && event.button !== 0)) {
 		return
 	}
 	const startY = event.clientY
@@ -282,8 +290,16 @@ function onCreatePointerDown(event: PointerEvent) {
 	min-inline-size: 0;
 	border-inline-start: 1px solid var(--grey-200);
 
+	&.is-non-work {
+		background-color: var(--grey-100);
+	}
+
 	&.is-drop-target {
 		background-color: var(--grey-100);
+	}
+
+	&.is-non-work.is-drop-target {
+		background-color: var(--grey-200);
 	}
 }
 

@@ -5,6 +5,7 @@ import dayjs from 'dayjs'
 import {TaskFactory} from '../../factories/task'
 import {ProjectFactory} from '../../factories/project'
 import {updateUserSettings} from '../../support/updateUserSettings'
+import {seedPlannerSettings} from '../../support/plannerSettings'
 
 interface Project {
 	id: number
@@ -164,15 +165,47 @@ test.describe('Planner', () => {
 		await expect(dialog.locator('textarea')).toBeVisible()
 	})
 
-	test('renders the configured number of days in rolling mode', async ({authenticatedPage: page}) => {
-		// Seed planner settings before the app reads them (mergeDefaults fills the rest).
-		await page.addInitScript(() => {
-			localStorage.setItem('planner-settings', JSON.stringify({fullWeek: false, daysToShow: 10}))
-		})
+	test('renders the configured number of days in rolling mode', async ({authenticatedPage: page, apiContext, userToken}) => {
+		// The planner keeps its settings in the account.
+		await seedPlannerSettings(apiContext, userToken, {week_shape: 'days', days_to_show: 10})
 
 		await page.goto('/planner')
 
 		await expect(page.locator('.day-head')).toHaveCount(10)
+	})
+
+	test.describe('url', () => {
+		test('opens the date and mode the url names', async ({authenticatedPage: page}) => {
+			await page.goto('/planner?date=2027-03-10&mode=day')
+
+			await expect(page.locator('.day-head')).toHaveCount(1)
+			await expect(page.locator('.day-head')).toHaveAttribute('data-day', '2027-03-10')
+		})
+
+		test('keeps the url in step while navigating, without adding to the history', async ({authenticatedPage: page}) => {
+			await page.goto('/planner?date=2027-03-10&mode=day')
+			await expect(page.locator('.day-head')).toHaveAttribute('data-day', '2027-03-10')
+			const historyLength = await page.evaluate(() => history.length)
+
+			await page.getByRole('button', {name: 'Next', exact: true}).click()
+			await expect(page).toHaveURL(/date=2027-03-11/)
+			await expect(page).toHaveURL(/mode=day/)
+
+			await page.getByRole('button', {name: 'Week', exact: true}).click()
+			await expect(page).toHaveURL(/mode=week/)
+
+			await page.getByRole('button', {name: 'Today', exact: true}).click()
+			await expect(page).toHaveURL(new RegExp(`date=${dayjs().format('YYYY-MM-DD')}`))
+			expect(await page.evaluate(() => history.length)).toBe(historyLength)
+		})
+
+		test('falls back to today and the remembered mode for values it cannot read', async ({authenticatedPage: page}) => {
+			await page.addInitScript(() => localStorage.setItem('planner-view-mode', 'day'))
+			await page.goto('/planner?date=2027-02-30&mode=year')
+
+			await expect(page.locator('.day-head')).toHaveCount(1)
+			await expect(page.locator('.day-head')).toHaveAttribute('data-day', dayjs().format('YYYY-MM-DD'))
+		})
 	})
 
 	test('projects a daily recurring task into the next week', async ({authenticatedPage: page}) => {

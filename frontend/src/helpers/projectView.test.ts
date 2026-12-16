@@ -31,3 +31,15 @@ describe('getDefaultProjectView', () => {
 		expect(getDefaultProjectView([], 'first')).toBeUndefined()
 	})
 })
+
+describe('getDefaultProjectView with a planner view', () => {
+	const withPlanner = [...views, {id: 3, view_kind: 'planner'}] satisfies ProjectView[]
+
+	it('opens the planner when it is the preferred kind', () => {
+		expect(getDefaultProjectView(withPlanner, 'planner')).toBe(withPlanner[2])
+	})
+
+	it('falls back to the first view in a project without a planner', () => {
+		expect(getDefaultProjectView(views, 'planner')).toBe(views[0])
+	})
+})

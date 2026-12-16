@@ -2,7 +2,7 @@ import {computed, watch, type Ref} from 'vue'
 import {useQuery, useQueryClient} from '@tanstack/vue-query'
 import dayjs from 'dayjs'
 
-import {allTasksQuery, taskKeys, type TaskFilterParams, type TaskResponse} from '@/client/queries/tasks'
+import {allTasksQuery, taskKeys, type TaskFilterParams, type TaskResponse, type TaskScope} from '@/client/queries/tasks'
 import type {Task} from '@/client/generated'
 import {useUpdateTaskMutation} from '@/client/queries/taskMutations'
 
@@ -12,36 +12,20 @@ import {success} from '@/message'
 import {i18n} from '@/i18n'
 import {isOverdue, overdueAnchor, overdueCutoff} from './overdue'
 import {useQuickDoneToggle} from './useQuickDoneToggle'
+import {busyTasksFrom} from './plannerAccess'
+import {
+	DEFAULT_PLANNER_SIDEBAR_SORT,
+	PLANNER_SIDEBAR_SORTS,
+	type PlannerSidebarSort,
+} from '@/helpers/plannerSettings'
 
 export interface PlannerRange {
 	from: Date
 	to: Date
 }
 
-// Sidebar sort is a "<field>:<order>" string, or 'random' (no backend equivalent,
-// so we shuffle client-side). Date fields are intentionally excluded: dated tasks
-// live in the grid, not the unscheduled sidebar.
-export type PlannerSidebarSort =
-	| 'none'
-	| 'priority:desc' | 'priority:asc'
-	| 'title:asc' | 'title:desc'
-	| 'created:desc' | 'created:asc'
-	| 'percent_done:desc' | 'percent_done:asc'
-	| 'duration:desc' | 'duration:asc'
-	| 'random'
-
-export const PLANNER_SIDEBAR_SORTS: PlannerSidebarSort[] = [
-	'none',
-	'priority:desc', 'priority:asc',
-	'title:asc', 'title:desc',
-	'created:desc', 'created:asc',
-	'percent_done:desc', 'percent_done:asc',
-	'duration:desc', 'duration:asc',
-	'random',
-]
-
-// Default: no explicit sort — show the order the server returns.
-export const DEFAULT_PLANNER_SIDEBAR_SORT: PlannerSidebarSort = 'none'
+// The sorts are planner settings; kept importable from here for the planner's own modules.
+export {DEFAULT_PLANNER_SIDEBAR_SORT, PLANNER_SIDEBAR_SORTS, type PlannerSidebarSort}
 
 export {QUICK_DONE_LINGER_MS} from './useQuickDoneToggle'
 
@@ -110,44 +94,89 @@ export function plannerFetchBounds(range: PlannerRange): {from: string, to: stri
 	}
 }
 
+/**
+ * The tasks of one project view, as the planner asks for them: the view's tasks endpoint, which
+ * applies the view's own filter on top of the planner's.
+ */
+export interface PlannerTaskScope {
+	project: number
+	view: number
+	// The view or the user asked for the tasks of the projects below this one too.
+	includeSubprojects: boolean
+}
+
+/** Where a planner list is fetched from: all tasks, or the view's. */
+export function plannerTaskScope(scope: PlannerTaskScope | null, params: TaskFilterParams): TaskScope {
+	if (!scope) {
+		return {params}
+	}
+	return {
+		project: scope.project,
+		view: scope.view,
+		params: scope.includeSubprojects ? {...params, include_subprojects: true} : params,
+	}
+}
+
+/**
+ * The grid's fetch: every task with a date in the range, and every repeating task that may
+ * project an occurrence into it.
+ */
+export function plannerGridParams(range: PlannerRange, timezone: string | undefined): TaskFilterParams {
+	const {from, to} = plannerFetchBounds(range)
+	return {
+		sort_by: ['start_date', 'id'],
+		order_by: ['asc', 'desc'],
+		// Last clauses: recurring tasks whose stored dates are before the window
+		// still project occurrences into it (expandOccurrences walks forward),
+		// so fetch any repeater with a date on/before the range end, whichever
+		// of its dates it has. Every repeating task has a repeat_unit;
+		// repeat_after is 0 for monthly ones.
+		filter: '(' +
+			`(start_date >= "${from}" && start_date <= "${to}") || ` +
+			`(end_date >= "${from}" && end_date <= "${to}") || ` +
+			`(due_date >= "${from}" && due_date <= "${to}") || ` +
+			`(start_date <= "${from}" && end_date >= "${to}") || ` +
+			`(start_date <= "${to}" && repeat_unit != "") || ` +
+			`(end_date <= "${to}" && repeat_unit != "") || ` +
+			`(due_date <= "${to}" && repeat_unit != "")` +
+			')',
+		filter_include_nulls: false,
+		filter_timezone: timezone,
+		q: '',
+		expand: ['subtasks'],
+	}
+}
+
+export interface PlannerTaskOptions {
+	// The project view the planner shows; null or left out for all tasks.
+	scope?: Ref<PlannerTaskScope | null>
+	// Busy time, in a project view: the projects whose tasks are the view's own and never
+	// busy. Null while busy time is off.
+	busyOwnProjects?: Ref<ReadonlySet<number> | null>
+}
+
 export function usePlannerTasks(
 	range: Ref<PlannerRange>,
 	sidebarFilter: Ref<TaskFilterParams>,
 	sidebarSort: Ref<PlannerSidebarSort>,
 	overdueEnabled: Ref<boolean>,
+	options: PlannerTaskOptions = {},
 ) {
 	const authStore = useAuthStore()
 	const queryClient = useQueryClient()
 	const timezone = computed(() => authStore.settings.timezone)
+	const scope = computed(() => options.scope?.value ?? null)
 
-	const gridQuery = useQuery(computed(() => {
-		const {from, to} = plannerFetchBounds(range.value)
+	const gridQuery = useQuery(computed(() =>
+		allTasksQuery(plannerTaskScope(scope.value, plannerGridParams(range.value, timezone.value))),
+	))
 
-		return allTasksQuery({
-			params: {
-				sort_by: ['start_date', 'id'],
-				order_by: ['asc', 'desc'],
-				// Last clauses: recurring tasks whose stored dates are before the window
-				// still project occurrences into it (expandOccurrences walks forward),
-				// so fetch any repeater with a date on/before the range end, whichever
-				// of its dates it has. Every repeating task has a repeat_unit;
-				// repeat_after is 0 for monthly ones.
-				filter: '(' +
-					`(start_date >= "${from}" && start_date <= "${to}") || ` +
-					`(end_date >= "${from}" && end_date <= "${to}") || ` +
-					`(due_date >= "${from}" && due_date <= "${to}") || ` +
-					`(start_date <= "${from}" && end_date >= "${to}") || ` +
-					`(start_date <= "${to}" && repeat_unit != "") || ` +
-					`(end_date <= "${to}" && repeat_unit != "") || ` +
-					`(due_date <= "${to}" && repeat_unit != "")` +
-					')',
-				filter_include_nulls: false,
-				filter_timezone: timezone.value,
-				q: '',
-				expand: ['subtasks'],
-			},
-		})
-	}))
+	// The same fetch as the planner page's grid, so the two share their cache.
+	const busyOwnProjects = computed(() => scope.value ? options.busyOwnProjects?.value ?? null : null)
+	const busyQuery = useQuery(computed(() => ({
+		...allTasksQuery(plannerTaskScope(null, plannerGridParams(range.value, timezone.value))),
+		enabled: busyOwnProjects.value !== null,
+	})))
 
 	const sidebarQuery = useQuery(computed(() => {
 		// Combine the user's filter (already API-form from the Filters component)
@@ -156,18 +185,16 @@ export function usePlannerTasks(
 		const userFilter = sidebarFilter.value.filter?.trim()
 		const filter = userFilter ? `(${userFilter}) && done = false` : 'done = false'
 
-		return allTasksQuery({
-			params: {
-				filter,
-				// The sidebar's own null-date filtering happens client-side, so
-				// include_nulls stays the user's choice from the filter popup — the
-				// backend applies it to every condition of their filter.
-				filter_include_nulls: sidebarFilter.value.filter_include_nulls ?? false,
-				filter_timezone: timezone.value,
-				q: sidebarFilter.value.q ?? '',
-				expand: ['subtasks'],
-			},
-		})
+		return allTasksQuery(plannerTaskScope(scope.value, {
+			filter,
+			// The sidebar's own null-date filtering happens client-side, so
+			// include_nulls stays the user's choice from the filter popup — the
+			// backend applies it to every condition of their filter.
+			filter_include_nulls: sidebarFilter.value.filter_include_nulls ?? false,
+			filter_timezone: timezone.value,
+			q: sidebarFilter.value.q ?? '',
+			expand: ['subtasks'],
+		}))
 	}))
 
 	const overdueQuery = useQuery(computed(() => {
@@ -179,15 +206,13 @@ export function usePlannerTasks(
 		// zone, while isOverdue below judges by this browser's day.
 		const cutoff = overdueCutoff().toISOString()
 		return {
-			...allTasksQuery({
-				params: {
-					filter: `(due_date < "${cutoff}" || end_date < "${cutoff}" || start_date < "${cutoff}") && done = false`,
-					filter_include_nulls: false,
-					filter_timezone: timezone.value,
-					q: '',
-					expand: ['subtasks'],
-				},
-			}),
+			...allTasksQuery(plannerTaskScope(scope.value, {
+				filter: `(due_date < "${cutoff}" || end_date < "${cutoff}" || start_date < "${cutoff}") && done = false`,
+				filter_include_nulls: false,
+				filter_timezone: timezone.value,
+				q: '',
+				expand: ['subtasks'],
+			})),
 			enabled: overdueEnabled.value,
 		}
 	}))
@@ -272,11 +297,22 @@ export function usePlannerTasks(
 			.sort((a, b) => (overdueAnchor(a)?.getTime() ?? 0) - (overdueAnchor(b)?.getTime() ?? 0))
 	})
 
+	// Busy time: the user's other scheduled tasks, drawn read-only next to the view's own.
+	const busyTasks = computed<TaskResponse[]>(() => {
+		const projectIds = busyOwnProjects.value
+		if (projectIds === null) {
+			return []
+		}
+		return busyTasksFrom(busyQuery.data.value ?? [], {taskIds: new Set(tasksById.value.keys()), projectIds})
+	})
+
 	const isLoading = computed(() =>
-		gridQuery.isFetching.value || sidebarQuery.isFetching.value || overdueQuery.isFetching.value,
+		gridQuery.isFetching.value || sidebarQuery.isFetching.value || overdueQuery.isFetching.value
+		|| busyQuery.isFetching.value,
 	)
 	const loadError = computed(() =>
-		gridQuery.isError.value || sidebarQuery.isError.value || overdueQuery.isError.value,
+		gridQuery.isError.value || sidebarQuery.isError.value || overdueQuery.isError.value
+		|| busyQuery.isError.value,
 	)
 
 	// `before` is the task as it was, when the planner knows it: the save can then be undone,
@@ -341,6 +377,7 @@ export function usePlannerTasks(
 
 	return {
 		gridTasks,
+		busyTasks,
 		sidebarTasks,
 		overdueTasks,
 		isLoading,

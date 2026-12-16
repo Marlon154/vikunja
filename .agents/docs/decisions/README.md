@@ -46,10 +46,10 @@ What to watch for when syncing upstream into prod.
 
 ## Diff to upstream
 
-As of 2026-12-16: `prod` is based on upstream `main` at `d8f9e6f` (2026-12-07); upstream had 188 commits since then
-on 2026-12-11 (not re-counted).
-`prod` carries 79 commits that upstream does not have (not counting the commits of this log): the 76 counted on
-2026-12-11 and the 3 of [0012](0012-dashboard-focus-day-plan.md), not re-counted against upstream. All are listed in
+As of 2026-12-16: `prod` is based on upstream `main` at `d8f9e6f` (2026-12-07); upstream has 188 commits since then
+(not re-counted).
+`prod` carries 93 commits that upstream does not have (not counting the commits of this log): the 89 counted on
+2026-12-14 and the 4 of [0013](0013-dashboard-focus-day-plan.md), not re-counted against upstream. All are listed in
 the records below.
 
 | Record | What | Upstream | Schema / config / API |
@@ -65,7 +65,8 @@ the records below.
 | [0009](0009-decision-log.md) | This decision log | Fork only | `.agents/docs/decisions/` |
 | [0010](0010-task-project-pen.md) | Change a task's project from a pen in the breadcrumb | Candidate | Frontend only |
 | [0011](0011-task-duration.md) | Task duration; the planner blocks as long as a task lasts | Candidate | **Migration** `20261210214823`, new task field `duration` |
-| [0012](0012-dashboard-focus-day-plan.md) | Overview dashboard: Focus, Day plan and All tasks tabs | Candidate | Frontend only |
+| [0012](0012-planner-project-view.md) | Planner as a project view (kind 100), settings in the account, work week, busy time | Fork only | **Migration** `20261214123341`, new view kind `planner`, view field `planner_show_busy`, `frontend_settings.planner` |
+| [0013](0013-dashboard-focus-day-plan.md) | Overview dashboard: Focus, Day plan and All tasks tabs | Candidate | Frontend only |
 
 Branches with fork work that is **not** in `prod`:
 

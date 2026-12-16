@@ -8,7 +8,6 @@ import {
 	userGetAvatarProvider,
 } from '@/client/generated'
 import type {
-	JsonPatchOp,
 	UserGeneralSettings,
 	UserInfoBody,
 } from '@/client/generated'
@@ -24,9 +23,20 @@ import {
 	type FrontendSettings,
 	type UserSettings,
 } from '@/helpers/userSettings'
+import {resolvePlannerSettings} from '@/helpers/plannerSettings'
 import {getBrowserLanguage, i18n, setLanguage, type SupportedLocale} from '@/i18n'
 import {DEFAULT_WORK_DAYS} from '@/helpers/repeat'
 import {error} from '@/message'
+import {isBrowserOffline} from '@/client/offline/network'
+import {queueSettingsUpdate, sendQueuedSettingsFirst} from '@/client/offline/outbox'
+import {
+	mergeFrontendSettingsEdits,
+	sendSettingsMergePatch,
+	type FrontendSettingsEdits,
+	type UserSettingsEdits,
+} from './settingsPatch'
+
+export {sendSettingsMergePatch, type FrontendSettingsEdits, type UserSettingsEdits}
 
 export const accountKeys = {
 	current: ['account', 'current'] as const,
@@ -54,7 +64,7 @@ export function normalizeUserInfo(user: UserInfoBody): UserInfoResponse {
 }
 
 export function normalizeUserSettings(data: UserGeneralSettings = {}): UserSettings {
-	const frontend = typeof data.frontend_settings === 'object' && data.frontend_settings !== null
+	const {planner, ...frontend} = typeof data.frontend_settings === 'object' && data.frontend_settings !== null
 		? data.frontend_settings as Partial<FrontendSettings> : {}
 	return {
 		name: data.name ?? '',
@@ -88,6 +98,8 @@ export function normalizeUserSettings(data: UserGeneralSettings = {}): UserSetti
 			quick_add_default_reminders: Array.isArray(frontend.quick_add_default_reminders)
 				? frontend.quick_add_default_reminders.map(reminder => ({...reminder}))
 				: [],
+			// Left out while the account has none, so the planner knows to bring over a device's own.
+			...(typeof planner === 'object' && planner !== null ? {planner: resolvePlannerSettings(planner)} : {}),
 		},
 	}
 }
@@ -101,12 +113,9 @@ export function createUserSettingsDraft(settings: DeepReadonly<UserSettings>): U
 			...settings.frontend_settings,
 			quick_add_default_reminders: settings.frontend_settings.quick_add_default_reminders
 				.map(reminder => ({...reminder})),
+			...(settings.frontend_settings.planner ? {planner: {...settings.frontend_settings.planner}} : {}),
 		},
 	}
-}
-
-export type UserSettingsEdits = Partial<Omit<UserSettings, 'frontend_settings'>> & {
-	frontend_settings?: Partial<FrontendSettings>
 }
 
 function changedEntries<T extends object>(initial: T, edited: T): Partial<T> {
@@ -115,11 +124,17 @@ function changedEntries<T extends object>(initial: T, edited: T): Partial<T> {
 }
 
 export function diffUserSettings(initial: UserSettings, edited: UserSettings): UserSettingsEdits {
-	const {frontend_settings: initialFrontend, ...initialRest} = initial
-	const {frontend_settings: editedFrontend, ...editedRest} = edited
+	const {frontend_settings: {planner: initialPlanner, ...initialFrontend}, ...initialRest} = initial
+	const {frontend_settings: {planner: editedPlanner, ...editedFrontend}, ...editedRest} = edited
+	const frontend: FrontendSettingsEdits = changedEntries(initialFrontend, editedFrontend)
+	// Key by key, so a save here does not undo a planner change made elsewhere meanwhile.
+	const planner = editedPlanner
+		? changedEntries(resolvePlannerSettings(initialPlanner), editedPlanner)
+		: {}
+	if (Object.keys(planner).length > 0) frontend.planner = planner
 	return {
 		...changedEntries(initialRest, editedRest),
-		frontend_settings: changedEntries(initialFrontend, editedFrontend),
+		frontend_settings: frontend,
 	}
 }
 
@@ -128,10 +143,16 @@ function withSettingsEdits(settings: DeepReadonly<UserSettings>, edits: UserSett
 	return {
 		...draft,
 		...edits,
-		frontend_settings: {
-			...draft.frontend_settings,
-			...edits.frontend_settings,
-		},
+		frontend_settings: withFrontendSettingsEdits(draft.frontend_settings, edits.frontend_settings),
+	}
+}
+
+function withFrontendSettingsEdits(settings: FrontendSettings, edits: FrontendSettingsEdits | undefined): FrontendSettings {
+	const {planner, ...merged} = mergeFrontendSettingsEdits(settings, edits)
+	return {
+		...settings,
+		...merged,
+		...(planner ? {planner: resolvePlannerSettings(planner)} : {}),
 	}
 }
 
@@ -203,47 +224,23 @@ export function reconcileAccount({id, type}: AccountIdentity, client: QueryClien
 // The server applies a PATCH as read, merge, write, so overlapping ones could revert each other.
 const ACCOUNT_SETTINGS_SCOPE = {id: 'account-settings'}
 
-function definedEntries<T extends object>(value: T): Partial<T> {
-	return Object.fromEntries(Object.entries(value).filter(([, entry]) => entry !== undefined)) as Partial<T>
-}
-
-function settingsMergePatch({frontend_settings: frontend, ...rest}: UserSettingsEdits): UserSettingsEdits {
-	const patch: UserSettingsEdits = definedEntries(rest)
-	const frontendPatch = definedEntries(frontend ?? {})
-	if (Object.keys(frontendPatch).length > 0) patch.frontend_settings = frontendPatch
-	return patch
-}
-
-type SettingsMergePatchRequest = {
-	body: JsonPatchOp[]
-	headers: {'Content-Type': 'application/merge-patch+json'}
-	throwOnError: false
-}
-
-export async function sendSettingsMergePatch(
-	edits: UserSettingsEdits,
-	send: (request: SettingsMergePatchRequest) => Promise<{error?: unknown, response?: Response}>,
-): Promise<UserSettingsEdits> {
-	const patch = settingsMergePatch(edits)
-	const {error, response} = await send({
-		// Typed as JSON Patch only, which cannot add a key below a null frontend_settings.
-		body: patch as unknown as JsonPatchOp[],
-		headers: {'Content-Type': 'application/merge-patch+json'},
-		throwOnError: false,
-	})
-	// A patch that changes nothing gets an empty 304.
-	if (error !== undefined && response?.status !== 304) throw error
-	return patch
-}
-
 async function saveSettingsEdits(
 	{id, type, edits}: AccountIdentity & {edits: UserSettingsEdits},
-	{request}: {request: ClientRequestContext},
+	{request, client}: {request: ClientRequestContext, client: QueryClient},
 ) {
 	if (request.identity?.id !== id || request.identity.type !== type) {
 		throw new DOMException('Account changed', 'AbortError')
 	}
+	// Applied at once and sent when back online; the result is what the server would merge.
+	if (isBrowserOffline()) return queueSettingsUpdate(edits)
+	// Settings changes still queued are older: sent after this one, they would undo it.
+	await sendQueuedSettingsFirst(client)
 	return sendSettingsMergePatch(edits, patchUserSettingsRead)
+}
+
+// Offline, the account cannot be read back; the queue does that once it has sent the change.
+function reconcileSentAccount(identity: AccountIdentity, client: QueryClient) {
+	return isBrowserOffline() ? Promise.resolve() : reconcileAccount(identity, client)
 }
 
 export function updateSettingsMutationOptions() {
@@ -254,7 +251,7 @@ export function updateSettingsMutationOptions() {
 				showMessage?: boolean
 			}, context) => saveSettingsEdits(input, context),
 			onSuccess: (patch, input, client) => applySettingsUpdate(patch, input, client),
-			onSettled: reconcileAccount,
+			onSettled: reconcileSentAccount,
 			successMessage: (_data, {showMessage}) => showMessage === false
 				? undefined
 				: i18n.global.t('user.settings.general.savedSuccess'),
@@ -271,7 +268,7 @@ export function updateFrontendSettingsMutationOptions() {
 	return mutationOptions({
 		...contextMutationOptions({
 			mutationFn: ({id, type, frontendSettings}: AccountIdentity & {
-				frontendSettings: Partial<FrontendSettings>
+				frontendSettings: FrontendSettingsEdits
 			}, context) => saveSettingsEdits({
 				id,
 				type,
@@ -286,7 +283,7 @@ export function updateFrontendSettingsMutationOptions() {
 				},
 			},
 			onSuccess: (patch, input, client) => applySettingsUpdate(patch, input, client),
-			onSettled: reconcileAccount,
+			onSettled: reconcileSentAccount,
 		}),
 		scope: ACCOUNT_SETTINGS_SCOPE,
 	})

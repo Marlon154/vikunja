@@ -21,7 +21,8 @@ service worker rule kept `/api/v1` out of the cache but not `/api/v2`.
 - The query cache of projects, tasks, Kanban, labels, filters and comments is kept in IndexedDB for seven days, per
   server and user, and cleared on logout.
 - Creating tasks and changing title, description, done, dates, priority, progress and colour are queued and sent in
-  order when back online. Other writes fail with a clear message. A banner shows the offline state and the number of
+  order when back online. Since 2026-12-14 the account's settings changes are queued too, merged per key
+  ([0012](0012-planner-project-view.md), `3ff2b78`). Other writes fail with a clear message. A banner shows the offline state and the number of
   pending changes.
 - Manifest shortcuts open quick add (`/?new_task=1`), upcoming, the planner and the projects list.
 - Review fixes (`75f24c6`): the cache restored at start is kept only for the account it was saved for (before, a

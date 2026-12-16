@@ -13,6 +13,7 @@ import {DATE_DISPLAY} from '@/constants/dateDisplay'
 import {TIME_FORMAT} from '@/constants/timeFormat'
 import {RELATION_KIND} from '@/types/IRelationKind'
 import {REMINDER_PERIOD_RELATIVE_TO_TYPES} from '@/types/IReminderPeriodRelativeTo'
+import type {PlannerSettings} from '@/helpers/plannerSettings'
 
 export interface FrontendSettings {
 	play_sound_when_done: boolean
@@ -38,6 +39,11 @@ export interface FrontendSettings {
 	quick_add_default_reminders: {relative_period?: number}[]
 	time_tracking_default_start?: string
 	default_due_time?: string
+	/**
+	 * The planner's settings, complete once the account has any. Absent until a device
+	 * saved some: the first planner opened then brings over what that device kept locally.
+	 */
+	planner?: PlannerSettings
 }
 
 export function taskRemindersFromSettings(

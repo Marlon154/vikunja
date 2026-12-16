@@ -8,6 +8,7 @@ import type {TaskFilterParams} from '@/client/queries/tasks'
 
 const sdk = vi.hoisted(() => ({
 	tasksList: vi.fn(),
+	projectViewTasksList: vi.fn(),
 	patchTasksRead: vi.fn(),
 }))
 const message = vi.hoisted(() => ({success: vi.fn(), error: vi.fn()}))
@@ -19,7 +20,13 @@ vi.mock('@/helpers/playPop', () => pop)
 vi.mock('@/i18n', () => ({i18n: {global: {t: (key: string) => key}}}))
 vi.mock('@/stores/auth', () => ({useAuthStore: () => ({settings: {timezone: 'UTC'}})}))
 
-import {QUICK_DONE_LINGER_MS, plannerFetchBounds, usePlannerTasks} from './usePlannerTasks'
+import {
+	QUICK_DONE_LINGER_MS,
+	plannerFetchBounds,
+	plannerTaskScope,
+	usePlannerTasks,
+	type PlannerTaskOptions,
+} from './usePlannerTasks'
 
 const scheduled: Task = {
 	id: 7,
@@ -59,7 +66,7 @@ function patched(id: number, ops: JsonPatchOp[]): Task {
 	return task
 }
 
-function mountPlanner() {
+function mountPlanner(options: PlannerTaskOptions = {}, overdue = false) {
 	let api!: ReturnType<typeof usePlannerTasks>
 	const Host = defineComponent({
 		setup() {
@@ -67,7 +74,8 @@ function mountPlanner() {
 				ref({from: new Date('2026-12-07T00:00:00Z'), to: new Date('2026-12-13T23:59:59Z')}),
 				ref({filter: '', q: '', filter_include_nulls: false} as TaskFilterParams),
 				ref('none'),
-				ref(false),
+				ref(overdue),
+				options,
 			)
 			return () => null
 		},
@@ -246,5 +254,73 @@ describe('usePlannerTasks quick done', () => {
 		expect(message.success).not.toHaveBeenCalled()
 		expect(pop.playPopSound).not.toHaveBeenCalled()
 		expect(api.gridTasks.value.get(7)!.done).toBe(false)
+	})
+})
+
+describe('plannerTaskScope', () => {
+	const params = {filter: 'done = false'} as TaskFilterParams
+
+	it('fetches every task without a scope', () => {
+		expect(plannerTaskScope(null, params)).toEqual({params})
+	})
+
+	it('fetches a view\'s tasks, and those of its subprojects only when asked to', () => {
+		expect(plannerTaskScope({project: 3, view: 12, includeSubprojects: false}, params))
+			.toEqual({project: 3, view: 12, params})
+		expect(plannerTaskScope({project: 3, view: 12, includeSubprojects: true}, params))
+			.toEqual({project: 3, view: 12, params: {...params, include_subprojects: true}})
+	})
+})
+
+describe('usePlannerTasks in a project view', () => {
+	const own: Task = {id: 20, title: 'Own', project_id: 3, start_date: '2026-12-08T09:00:00Z', end_date: '2026-12-08T10:00:00Z'}
+	const ownUnscheduled: Task = {id: 21, title: 'Own unscheduled', project_id: 3}
+	const other: Task = {id: 30, title: 'Dentist', project_id: 5, start_date: '2026-12-08T11:00:00Z', end_date: '2026-12-08T12:00:00Z'}
+	const sameProjectFiltered: Task = {id: 31, title: 'Filtered out', project_id: 3, start_date: '2026-12-09T11:00:00Z', end_date: '2026-12-09T12:00:00Z'}
+
+	beforeEach(() => {
+		sdk.tasksList.mockReset()
+		sdk.tasksList.mockImplementation(async () => ({data: {items: [own, ownUnscheduled, other, sameProjectFiltered], total_pages: 1}}))
+		sdk.projectViewTasksList.mockReset()
+		sdk.projectViewTasksList.mockImplementation(async () => ({data: {items: [own, ownUnscheduled], total_pages: 1}}))
+	})
+
+	it('fetches the grid, the sidebar and the overdue list from the view', async () => {
+		const api = mountPlanner({scope: ref({project: 3, view: 12, includeSubprojects: true})}, true)
+		await flushPromises()
+
+		expect(sdk.projectViewTasksList).toHaveBeenCalledTimes(3)
+		for (const [options] of sdk.projectViewTasksList.mock.calls) {
+			expect(options.path).toEqual({project: 3, view: 12})
+			expect(options.query.include_subprojects).toBe(true)
+		}
+		// Busy time is off: nothing is fetched across projects.
+		expect(sdk.tasksList).not.toHaveBeenCalled()
+		expect([...api.gridTasks.value.keys()]).toEqual([20])
+		expect(api.sidebarTasks.value.map(task => task.id)).toEqual([21])
+		expect(api.busyTasks.value).toEqual([])
+	})
+
+	it('shows the user\'s other scheduled tasks as busy time, never the view\'s own', async () => {
+		const api = mountPlanner({
+			scope: ref({project: 3, view: 12, includeSubprojects: false}),
+			busyOwnProjects: ref(new Set([3])),
+		})
+		await flushPromises()
+
+		// Busy time is the planner page's grid fetch.
+		expect(sdk.tasksList).toHaveBeenCalledOnce()
+		expect(String(sdk.tasksList.mock.lastCall![0].query.filter)).toContain('start_date >=')
+		expect(api.busyTasks.value.map(task => task.id)).toEqual([30])
+		expect(api.gridTasks.value.has(30)).toBe(false)
+	})
+
+	it('shows no busy time on the planner page', async () => {
+		const api = mountPlanner({scope: ref(null), busyOwnProjects: ref(new Set())})
+		await flushPromises()
+
+		expect(sdk.projectViewTasksList).not.toHaveBeenCalled()
+		expect(api.busyTasks.value).toEqual([])
+		expect(api.gridTasks.value.has(30)).toBe(true)
 	})
 })

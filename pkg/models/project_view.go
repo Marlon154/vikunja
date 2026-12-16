@@ -44,6 +44,8 @@ func (p *ProjectViewKind) MarshalJSON() ([]byte, error) {
 		return []byte(`"table"`), nil
 	case ProjectViewKindKanban:
 		return []byte(`"kanban"`), nil
+	case ProjectViewKindPlanner:
+		return []byte(`"planner"`), nil
 	}
 
 	return []byte(`null`), nil
@@ -65,6 +67,8 @@ func (p *ProjectViewKind) UnmarshalJSON(bytes []byte) error {
 		*p = ProjectViewKindTable
 	case "kanban":
 		*p = ProjectViewKindKanban
+	case "planner":
+		*p = ProjectViewKindPlanner
 	default:
 		return fmt.Errorf("unknown project view kind: %s", value)
 	}
@@ -79,7 +83,7 @@ func (p *ProjectViewKind) UnmarshalJSON(bytes []byte) error {
 func (*ProjectViewKind) Schema(_ huma.Registry) *huma.Schema {
 	return &huma.Schema{
 		Type: "string",
-		Enum: []any{"list", "gantt", "table", "kanban"},
+		Enum: []any{"list", "gantt", "table", "kanban", "planner"},
 	}
 }
 
@@ -93,6 +97,10 @@ const (
 	ProjectViewKindTable
 	ProjectViewKindKanban
 )
+
+// ProjectViewKindPlanner is fork-only. It sits far away from upstream's iota
+// range so a kind upstream adds later can never collide with stored rows.
+const ProjectViewKindPlanner ProjectViewKind = 100
 
 type BucketConfigurationModeKind int
 
@@ -161,8 +169,8 @@ type ProjectView struct {
 	Title string `xorm:"varchar(255) not null" json:"title" valid:"required,runelength(1|250)" minLength:"1" maxLength:"250" doc:"The title of this view."`
 	// The project this view belongs to
 	ProjectID int64 `xorm:"not null index" json:"project_id" param:"project" readOnly:"true" doc:"The project this view belongs to. Taken from the URL path; ignored on write."`
-	// The kind of this view. Can be `list`, `gantt`, `table` or `kanban`.
-	ViewKind ProjectViewKind `xorm:"not null" json:"view_kind" swaggertype:"string" enums:"list,gantt,table,kanban" doc:"The kind of this view. One of list, gantt, table or kanban."`
+	// The kind of this view. Can be `list`, `gantt`, `table`, `kanban` or `planner`.
+	ViewKind ProjectViewKind `xorm:"not null" json:"view_kind" swaggertype:"string" enums:"list,gantt,table,kanban,planner" doc:"The kind of this view. One of list, gantt, table, kanban or planner."`
 
 	// The filter query to match tasks by. Check out https://vikunja.io/docs/filters for a full explanation.
 	Filter *TaskCollection `xorm:"json null default null" query:"filter" json:"filter" doc:"The filter query used to match tasks shown in this view. Combine conditions with && or || (not and/or) and group them with parentheses. Operators: =, !=, >, >=, <, <=, like, in, not in. See https://vikunja.io/docs/filters."`
@@ -177,6 +185,9 @@ type ProjectView struct {
 	DefaultBucketID int64 `xorm:"bigint INDEX null" json:"default_bucket_id" doc:"The id of the bucket new tasks without a bucket are added to. Defaults to the leftmost bucket."`
 	// If tasks are moved to the done bucket, they are marked as done. If they are marked as done individually, they are moved into the done bucket.
 	DoneBucketID int64 `xorm:"bigint INDEX null" json:"done_bucket_id" doc:"The id of the done bucket. Tasks moved here are marked done, and tasks marked done are moved here."`
+
+	// Planner views only: show each user's scheduled tasks from other projects as busy time. null follows the user's own default.
+	PlannerShowBusy *bool `xorm:"null default null" json:"planner_show_busy" doc:"Planner views only: show each user's scheduled tasks from other projects as busy time. null follows the user's own default."`
 
 	// A timestamp when this view was updated. You cannot change this value.
 	Updated time.Time `xorm:"updated not null" json:"updated" readOnly:"true" doc:"A timestamp when this view was last updated. You cannot change this value."`
@@ -677,6 +688,7 @@ func (pv *ProjectView) Update(s *xorm.Session, a web.Auth) (err error) {
 		"position",
 		"bucket_configuration_mode",
 		"bucket_configuration",
+		"planner_show_busy",
 	}
 	// A view without buckets has no business writing bucket ids - keeping the
 	// stored ones is what lets healBucketIDs restore them on the way back.
@@ -820,7 +832,7 @@ func GetProjectViewByID(s *xorm.Session, id int64) (view *ProjectView, err error
 	return
 }
 
-// DefaultProjectViews returns the unsaved List, Gantt, Table and Kanban views every new project gets.
+// DefaultProjectViews returns the unsaved List, Gantt, Table, Kanban and Planner views every new project gets.
 func DefaultProjectViews(createDefaultListFilter bool) []*ProjectView {
 	list := &ProjectView{Title: "List", ViewKind: ProjectViewKindList, Position: 100}
 	if createDefaultListFilter {
@@ -831,6 +843,7 @@ func DefaultProjectViews(createDefaultListFilter bool) []*ProjectView {
 		{Title: "Gantt", ViewKind: ProjectViewKindGantt, Position: 200},
 		{Title: "Table", ViewKind: ProjectViewKindTable, Position: 300},
 		{Title: "Kanban", ViewKind: ProjectViewKindKanban, Position: 400, BucketConfigurationMode: BucketConfigurationModeManual},
+		{Title: "Planner", ViewKind: ProjectViewKindPlanner, Position: 500},
 	}
 }
 

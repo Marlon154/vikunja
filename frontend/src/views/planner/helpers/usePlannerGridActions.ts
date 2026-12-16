@@ -27,6 +27,10 @@ export interface PlannerGridActionsOptions {
 	// Done tasks stay on the grid while this is true.
 	showDone: () => boolean
 	defaultDurationMinutes: Ref<number>
+	// Whether a task may be moved, resized, unscheduled, placed or completed. Default: always.
+	canEdit?: (task: TaskResponse) => boolean
+	// Whether a click or drag on empty time creates a task. Default: always.
+	canCreate?: Readonly<Ref<boolean>>
 	// Called when a task is picked for placement, so a sheet over the grid can close.
 	onPick?: () => void
 }
@@ -45,13 +49,25 @@ export function usePlannerGridActions({
 	refresh,
 	showDone,
 	defaultDurationMinutes,
+	canEdit = () => true,
+	canCreate = ref(true),
 	onPick,
 }: PlannerGridActionsOptions) {
 	const router = useRouter()
 	const {t} = useI18n({useScope: 'global'})
 
+	// Only a task of this planner's own lists can be changed from it.
+	function canEditId(taskId: number): boolean {
+		const task = findTask(taskId)
+		return task !== undefined && canEdit(task)
+	}
+
 	provide(PLANNER_QUICK_DONE, {
-		toggle: toggleDone,
+		toggle: task => {
+			if (canEdit(task)) {
+				toggleDone(task)
+			}
+		},
 		// Only a task that is done right now fades: a repeating task comes back
 		// from the server open again, at its next occurrence. Done tasks stay on
 		// the grid when the user shows them, but never in the open-task sidebar.
@@ -72,6 +88,9 @@ export function usePlannerGridActions({
 		startDrag,
 		picked,
 		pick: task => {
+			if (!canEdit(task)) {
+				return
+			}
 			picked.value = task
 			onPick?.()
 		},
@@ -91,6 +110,9 @@ export function usePlannerGridActions({
 
 	function onDropTask({taskId, minutes, day}: {taskId: number, minutes: number, day: Date}) {
 		picked.value = null
+		if (!canEditId(taskId)) {
+			return
+		}
 		const start = atMinutesOfDay(day, minutes)
 		// A task takes up as much time as it lasts; the default is for tasks that don't say.
 		const seconds = slotSecondsFor(findTask(taskId), defaultDurationMinutes.value)
@@ -113,6 +135,9 @@ export function usePlannerGridActions({
 	// Unscheduling must clear the due date too: any remaining date re-files the
 	// task into the grid, so the drop onto the sidebar would silently no-op.
 	function unscheduleTask(taskId: number) {
+		if (!canEditId(taskId)) {
+			return
+		}
 		const task = findTask(taskId)
 		// Dropping an already-unscheduled task back onto the sidebar changes nothing.
 		if (task && !parseDateOrNull(task.start_date) && !parseDateOrNull(task.end_date) && !parseDateOrNull(task.due_date)) {
@@ -128,6 +153,9 @@ export function usePlannerGridActions({
 	}
 
 	function onUpdateBlock({taskId, start, end}: {taskId: number, start: Date | null, end: Date | null}) {
+		if (!canEditId(taskId)) {
+			return
+		}
 		// Blocks only emit null dates when dropped on the sidebar → unschedule.
 		if (start === null && end === null) {
 			unscheduleTask(taskId)
@@ -145,6 +173,9 @@ export function usePlannerGridActions({
 
 	function onDropAllDay({taskId, day, fromDay}: {taskId: number, day: Date, fromDay?: Date}) {
 		picked.value = null
+		if (!canEditId(taskId)) {
+			return
+		}
 		const midnight = dayjs(day).startOf('day').toDate()
 		const task = findTask(taskId)
 		// A chip dragged from one day to another moves by that many days: a timed
@@ -188,6 +219,9 @@ export function usePlannerGridActions({
 	const createCtx = ref<{startDate: Date, endDate: Date, label: string} | null>(null)
 
 	function onCreateTask({day, startMinutes, endMinutes}: {day: Date, startMinutes: number, endMinutes: number | null}) {
+		if (!canCreate.value) {
+			return
+		}
 		const start = atMinutesOfDay(day, startMinutes)
 		const end = endMinutes !== null
 			? atMinutesOfDay(day, endMinutes)
@@ -200,6 +234,9 @@ export function usePlannerGridActions({
 	}
 
 	function onCreateAllDay({day}: {day: Date}) {
+		if (!canCreate.value) {
+			return
+		}
 		const midnight = dayjs(day).startOf('day').toDate()
 		createCtx.value = {
 			startDate: midnight,

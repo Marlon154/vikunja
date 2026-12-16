@@ -106,6 +106,106 @@
 	</Card>
 
 	<Card
+		:title="$t('user.settings.sections.planner')"
+		class="general-settings section-block"
+		:loading="saving"
+	>
+		<div
+			class="field-group"
+			data-cy="plannerSettings"
+		>
+			<FormField
+				v-model="planner.day_start"
+				:label="$t('planner.settings.dayStart')"
+				:error="plannerErrors.day_start"
+				layout="two-col"
+				type="text"
+				placeholder="HH:MM"
+				pattern="[0-2][0-9]:[0-5][0-9]"
+				inputmode="numeric"
+				data-cy="plannerDayStart"
+			/>
+			<FormField
+				v-model="planner.day_end"
+				:label="$t('planner.settings.dayEnd')"
+				:error="plannerErrors.day_end"
+				layout="two-col"
+				type="text"
+				placeholder="HH:MM"
+				pattern="[0-2][0-9]:[0-5][0-9]"
+				inputmode="numeric"
+				data-cy="plannerDayEnd"
+			/>
+			<p class="help">
+				{{ $t('user.settings.planner.workingHoursHelp') }}
+			</p>
+			<FormField
+				:model-value="planner.default_duration_minutes"
+				:label="$t('planner.settings.defaultDuration')"
+				:error="plannerErrors.default_duration_minutes"
+				layout="two-col"
+				type="number"
+				min="5"
+				step="5"
+				data-cy="plannerDefaultDuration"
+				@update:modelValue="value => planner.default_duration_minutes = asNumber(value)"
+			/>
+			<FormField
+				:model-value="planner.slot_minutes"
+				:label="$t('planner.settings.slotDuration')"
+				:error="plannerErrors.slot_minutes"
+				layout="two-col"
+				type="number"
+				min="5"
+				step="5"
+				data-cy="plannerSlotMinutes"
+				@update:modelValue="value => planner.slot_minutes = asNumber(value)"
+			/>
+			<FormField
+				:label="$t('planner.settings.weekShape')"
+				layout="two-col"
+			>
+				<FormSelect
+					v-model="planner.week_shape"
+					:options="weekShapeOptions"
+					data-cy="plannerWeekShape"
+				/>
+			</FormField>
+			<FormField
+				v-if="planner.week_shape === 'days'"
+				:model-value="planner.days_to_show"
+				:label="$t('planner.settings.daysToShow')"
+				:error="plannerErrors.days_to_show"
+				layout="two-col"
+				type="number"
+				min="1"
+				max="31"
+				step="1"
+				data-cy="plannerDaysToShow"
+				@update:modelValue="value => planner.days_to_show = asNumber(value)"
+			/>
+			<FormCheckbox
+				v-model="planner.show_done"
+				:label="$t('planner.settings.showDone')"
+				data-cy="plannerShowDone"
+			/>
+			<FormCheckbox
+				v-model="planner.show_overdue"
+				:label="$t('planner.settings.showOverdue')"
+				data-cy="plannerShowOverdue"
+			/>
+			<FormCheckbox
+				v-model="planner.show_busy"
+				:label="$t('user.settings.planner.showBusy')"
+				data-cy="plannerShowBusy"
+			/>
+			<p class="help">
+				{{ $t('user.settings.planner.showBusyHelp') }}
+			</p>
+		</div>
+	</Card>
+
+	<Card
 		:title="$t('user.settings.sections.localization')"
 		class="general-settings section-block"
 		:loading="saving"
@@ -359,7 +459,7 @@
 				v-if="isDirty"
 				v-cy="'saveGeneralSettings'"
 				:loading="saving"
-				:disabled="customPrefixesError !== null"
+				:disabled="customPrefixesError !== null || hasPlannerErrors"
 				class="is-fullwidth"
 				@click="updateSettings()"
 			>
@@ -417,6 +517,13 @@ import {isDesktopApp} from '@/helpers/desktopAuth'
 import ShortcutRecorder from '@/components/misc/ShortcutRecorder.vue'
 import Reminders from '@/components/tasks/partials/Reminders.vue'
 import {REMINDER_PERIOD_RELATIVE_TO_TYPES} from '@/types/IReminderPeriodRelativeTo'
+import {
+	defaultPlannerSettings,
+	isValidPlannerSetting,
+	PLANNER_WEEK_SHAPES,
+	plannerTimeToMinutes,
+	type PlannerSettingKey,
+} from '@/helpers/plannerSettings'
 
 const props = defineProps<{
 	initialSettings: DeepReadonly<UserSettings>
@@ -514,8 +621,61 @@ const timeTrackingEnabled = computed(() => configStore.isProFeatureEnabled(PRO_F
 
 // eslint-disable-next-line vue/no-setup-props-reactivity-loss -- seeded once; parents key the form
 const seed = createUserSettingsDraft(props.initialSettings)
+// An account without planner settings uses the defaults; only what is changed here gets saved.
+seed.frontend_settings.planner ??= defaultPlannerSettings()
 const savedSettings = ref(seed)
 const settings = ref(createUserSettingsDraft(seed))
+
+const weekShapeOptions = computed(() => PLANNER_WEEK_SHAPES.map(shape => ({
+	value: shape,
+	label: t(`planner.settings.weekShapes.${shape}`),
+})))
+
+const planner = computed(() => settings.value.frontend_settings.planner ?? defaultPlannerSettings())
+
+const PLANNER_FIELD_ERRORS: Partial<Record<PlannerSettingKey, string>> = {
+	day_start: 'user.settings.planner.invalidTime',
+	day_end: 'user.settings.planner.invalidTime',
+	default_duration_minutes: 'user.settings.planner.invalidMinutes',
+	slot_minutes: 'user.settings.planner.invalidMinutes',
+	days_to_show: 'user.settings.planner.invalidDays',
+}
+
+const plannerErrors = computed(() => {
+	const errors: Partial<Record<PlannerSettingKey, string>> = {}
+	for (const [key, message] of Object.entries(PLANNER_FIELD_ERRORS) as [PlannerSettingKey, string][]) {
+		// Days to show only counts while it is shown.
+		if (key === 'days_to_show' && planner.value.week_shape !== 'days') continue
+		if (!isValidPlannerSetting(key, planner.value[key])) errors[key] = t(message)
+	}
+	return errors
+})
+const hasPlannerErrors = computed(() => Object.keys(plannerErrors.value).length > 0)
+
+// An emptied field stays empty while typing; the validation above holds the save back.
+function asNumber(value: string | number): number {
+	return (value === '' ? '' : Number(value)) as number
+}
+
+// Plain 24h "HH:MM" text fields (no native time picker, so no OS-locale AM/PM).
+// Compare as minutes, not lexically, and only once both fields hold complete
+// valid times — the watcher fires per keystroke, and clamping a half-typed
+// value (e.g. '9') would hijack the input. After rendering: clamped back to the
+// value the field showed before, it would not render again and keep the typed time.
+watch(() => planner.value.day_start, start => {
+	const startMinutes = plannerTimeToMinutes(start)
+	const endMinutes = plannerTimeToMinutes(planner.value.day_end)
+	if (startMinutes !== null && endMinutes !== null && startMinutes > endMinutes) {
+		planner.value.day_start = planner.value.day_end
+	}
+}, {flush: 'post'})
+watch(() => planner.value.day_end, end => {
+	const endMinutes = plannerTimeToMinutes(end)
+	const startMinutes = plannerTimeToMinutes(planner.value.day_start)
+	if (endMinutes !== null && startMinutes !== null && endMinutes < startMinutes) {
+		planner.value.day_end = planner.value.day_start
+	}
+}, {flush: 'post'})
 
 const quickAddDefaultReminders = computed({
 	get: () => taskRemindersFromSettings(settings.value.frontend_settings.quick_add_default_reminders),
@@ -630,7 +790,7 @@ const filterUsedInOverview = computed({
 const hasFilters = computed(() => projectList.projectsArray.some(isSavedFilterProject))
 
 function updateSettings() {
-	if (props.saving || customPrefixesError.value !== null) return
+	if (props.saving || customPrefixesError.value !== null || hasPlannerErrors.value) return
 	const submitted = createUserSettingsDraft(settings.value)
 	emit('save', diffUserSettings(savedSettings.value, submitted), submitted)
 }

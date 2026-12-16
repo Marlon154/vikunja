@@ -293,7 +293,7 @@ function timeOfDay(date: string | null | undefined): Date | null {
 }
 
 const day = computed(() => {
-	const {start, end} = workingHours(props.now, calendarSettings.value.dayStart, calendarSettings.value.dayEnd)
+	const {start, end} = workingHours(props.now, calendarSettings.value.day_start, calendarSettings.value.day_end)
 	const workdaySeconds = Math.max((end - start) / 1000, 0)
 	const leftSeconds = Math.max((end - Math.max(props.now.getTime(), start)) / 1000, 0)
 	const open = props.focus.needsNow.value.filter(ranked => !ranked.task.done)

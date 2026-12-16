@@ -135,11 +135,13 @@ const caret = ref<number | null>(null)
 const prefixes = useQuickAddPrefixes()
 const taskCount = computed(() => parseSubtasksViaIndention(newTaskTitle.value, prefixes.value).length)
 
+// A saved filter or the favorites (negative ids) is no project to create in: new tasks go to
+// the default project, as they do outside any project.
 const currentProjectId = computed(() => {
-	const routeProjectId = router.currentRoute.value.params.projectId
-	return typeof routeProjectId === 'undefined'
-		? authStore.settings.default_project_id
-		: Number(routeProjectId)
+	const routeProjectId = Number(router.currentRoute.value.params.projectId)
+	return routeProjectId > 0
+		? routeProjectId
+		: authStore.settings.default_project_id
 })
 
 const errorMessage = ref('')

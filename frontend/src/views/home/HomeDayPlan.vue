@@ -263,7 +263,7 @@
 </template>
 
 <script setup lang="ts">
-import {computed, ref} from 'vue'
+import {computed, provide, ref} from 'vue'
 import {useI18n} from 'vue-i18n'
 import dayjs from 'dayjs'
 
@@ -282,6 +282,10 @@ import {formatDuration} from '@/helpers/time/taskDuration'
 import {useCalendarSettings} from '@/views/planner/helpers/useCalendarSettings'
 import {usePlannerTasks, type PlannerRange, type PlannerSidebarSort} from '@/views/planner/helpers/usePlannerTasks'
 import {usePlannerGridActions} from '@/views/planner/helpers/usePlannerGridActions'
+import {canCreateInPlanner, canEditPlannerTask, type PlannerAccessContext} from '@/views/planner/helpers/plannerAccess'
+import {PLANNER_TASK_ACCESS} from '@/views/planner/helpers/types'
+import {useProjects} from '@/composables/useProjects'
+import {useAuthStore} from '@/stores/auth'
 import {usePlannerTimeFormatter} from '@/views/planner/helpers/usePlannerTimeFormatter'
 import {slotSecondsFor} from '@/views/planner/helpers/plannerDuration'
 import {minutesOfDay} from '@/views/planner/helpers/plannerDates'
@@ -332,10 +336,10 @@ function hoursFromTime(time: string): number {
 	const [h, m] = (time || '0:0').split(':').map(Number)
 	return (h || 0) + (m || 0) / 60
 }
-const dayStartHour = computed(() => hoursFromTime(settings.value.dayStart))
-const dayEndHour = computed(() => hoursFromTime(settings.value.dayEnd))
-const slotMinutes = computed(() => Math.max(Math.round(settings.value.slotMinutes) || 0, 5))
-const defaultDurationMinutes = computed(() => Math.max(Math.round(settings.value.defaultDurationMinutes) || 0, 5))
+const dayStartHour = computed(() => hoursFromTime(settings.value.day_start))
+const dayEndHour = computed(() => hoursFromTime(settings.value.day_end))
+const slotMinutes = computed(() => Math.max(Math.round(settings.value.slot_minutes) || 0, 5))
+const defaultDurationMinutes = computed(() => Math.max(Math.round(settings.value.default_duration_minutes) || 0, 5))
 const pxPerHour = ref(48)
 
 // The queue below is this page's own list, so the planner's sidebar filter and sort stay out of it.
@@ -361,6 +365,22 @@ function findTask(taskId: number): TaskResponse | undefined {
 		?? overdueTasks.value.find(task => task.id === taskId)
 }
 
+// What the user may change, as on the planner page: a task's permissions are its project's.
+const projectList = useProjects()
+const authStore = useAuthStore()
+const accessContext = computed<PlannerAccessContext>(() => ({projects: projectList.projects}))
+
+function canEdit(task: TaskResponse): boolean {
+	return canEditPlannerTask(task, accessContext.value)
+}
+
+const canCreate = computed(() => canCreateInPlanner(null, {
+	...accessContext.value,
+	defaultProjectId: authStore.settings.default_project_id ?? 0,
+}))
+
+provide(PLANNER_TASK_ACCESS, {canEdit, isBusy: () => false, canCreate})
+
 const {
 	picked,
 	startDrag,
@@ -379,16 +399,21 @@ const {
 	toggleDone,
 	isLingering,
 	refresh,
-	showDone: () => settings.value.showDone,
+	showDone: () => settings.value.show_done,
 	defaultDurationMinutes,
+	canEdit,
+	canCreate,
 })
 
 function placementPick(task: TaskResponse) {
+	if (!canEdit(task)) {
+		return
+	}
 	picked.value = picked.value?.id === task.id ? null : task
 }
 
 const visibleGridTasks = computed(() =>
-	[...gridTasks.value.values()].filter(task => settings.value.showDone || !task.done || isLingering(task.id)),
+	[...gridTasks.value.values()].filter(task => settings.value.show_done || !task.done || isLingering(task.id)),
 )
 
 const blockSpans = computed(() => {
@@ -402,7 +427,7 @@ const blockSpans = computed(() => {
 	}))
 })
 
-const hours = computed(() => workingHours(day.value, settings.value.dayStart, settings.value.dayEnd))
+const hours = computed(() => workingHours(day.value, settings.value.day_start, settings.value.day_end))
 
 const capacity = computed(() => {
 	const spans = blockSpans.value
@@ -433,6 +458,7 @@ function hasTimeSlot(task: TaskResponse): boolean {
 
 // Open tasks without a time slot that matter this week, and every task without any date,
 // most important first. A block that ended in the past without being done is back in the queue.
+// Tasks the user may not change can't be planned from here, so they are left out.
 const queue = computed(() => {
 	const candidates = new Map<number, TaskResponse>()
 	for (const task of overdueTasks.value) {
@@ -447,7 +473,7 @@ const queue = computed(() => {
 		}
 		candidates.set(task.id, task)
 	}
-	return rankByImportance([...candidates.values()], props.now)
+	return rankByImportance([...candidates.values()].filter(canEdit), props.now)
 		.filter(ranked => ranked.importance.tier <= IMPORTANCE_TIER.THIS_WEEK || !hasAnyDate(ranked.task))
 })
 
