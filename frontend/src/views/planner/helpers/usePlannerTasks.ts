@@ -1,4 +1,4 @@
-import {computed, reactive, watch, type Ref} from 'vue'
+import {computed, watch, type Ref} from 'vue'
 import {useQuery, useQueryClient} from '@tanstack/vue-query'
 import dayjs from 'dayjs'
 
@@ -10,9 +10,8 @@ import {useAuthStore} from '@/stores/auth'
 import {parseDateOrNull} from '@/helpers/parseDateOrNull'
 import {success} from '@/message'
 import {i18n} from '@/i18n'
-import {playPopSound} from '@/helpers/playPop'
-import {isRepeatingTask} from '@/helpers/repeat'
 import {isOverdue, overdueAnchor, overdueCutoff} from './overdue'
+import {useQuickDoneToggle} from './useQuickDoneToggle'
 
 export interface PlannerRange {
 	from: Date
@@ -44,9 +43,7 @@ export const PLANNER_SIDEBAR_SORTS: PlannerSidebarSort[] = [
 // Default: no explicit sort — show the order the server returns.
 export const DEFAULT_PLANNER_SIDEBAR_SORT: PlannerSidebarSort = 'none'
 
-// How long a task just marked done stays listed after the click: long enough
-// to see the tick draw and the item fade out before the done filter drops it.
-export const QUICK_DONE_LINGER_MS = 450
+export {QUICK_DONE_LINGER_MS} from './useQuickDoneToggle'
 
 // Dates reach the planner as `Date`s from drag gestures; null clears the field.
 export interface PlannerTaskDates {
@@ -195,13 +192,11 @@ export function usePlannerTasks(
 		}
 	}))
 
-	// Tasks just marked done from the planner, kept in the lists for
-	// QUICK_DONE_LINGER_MS so they can animate out instead of vanishing.
-	const lingering = reactive(new Set<TaskResponse['id']>())
+	// The shared mutation applies the change to every cached list up front and
+	// rolls it back (with an error toast) if the request fails.
+	const updateMutation = useUpdateTaskMutation(true)
 
-	function isLingering(taskId: TaskResponse['id']): boolean {
-		return lingering.has(taskId)
-	}
+	const {toggleDone, isLingering} = useQuickDoneToggle(updateMutation)
 
 	// One pool for all three lists. The query cache patches an edited task inside
 	// whichever list already holds it (replaceTaskEverywhere) but never moves it
@@ -284,10 +279,6 @@ export function usePlannerTasks(
 		gridQuery.isError.value || sidebarQuery.isError.value || overdueQuery.isError.value,
 	)
 
-	// The shared mutation applies the change to every cached list up front and
-	// rolls it back (with an error toast) if the request fails.
-	const updateMutation = useUpdateTaskMutation(true)
-
 	// `before` is the task as it was, when the planner knows it: the save can then be undone,
 	// which puts back exactly the fields it changed.
 	async function patchDates({id, duration, ...dates}: PlannerTaskDates, before?: TaskResponse) {
@@ -340,56 +331,6 @@ export function usePlannerTasks(
 		dates: {start_date: Date | null, end_date: Date | null, duration?: number},
 	) {
 		await patchDates({id: taskId, ...dates})
-	}
-
-	// Tasks with a done toggle on its way. A second toggle before the first one
-	// answers (a held key, a double click) would act on the stale task, and
-	// would move a repeating task on by two occurrences.
-	const toggling = new Set<TaskResponse['id']>()
-
-	async function toggleDone(task: TaskResponse) {
-		if (toggling.has(task.id)) {
-			return
-		}
-		toggling.add(task.id)
-		const done = !task.done
-		// The optimistic update replaces the cached task right away; keep the
-		// state to restore on undo.
-		const before = {...task}
-		if (done) {
-			lingering.add(task.id)
-			setTimeout(() => lingering.delete(task.id), QUICK_DONE_LINGER_MS)
-		}
-
-		try {
-			await updateMutation.mutateAsync({id: task.id, done})
-		} catch {
-			// The shared mutation already rolled back and reported the error.
-			return
-		} finally {
-			toggling.delete(task.id)
-		}
-
-		if (done) {
-			playPopSound()
-		}
-		success({message: i18n.global.t(done ? 'task.doneSuccess' : 'task.undoneSuccess')}, [{
-			title: i18n.global.t('task.undo'),
-			// Completing a repeating task moves its dates and reminders on and
-			// unchecks its checklist instead of setting done, so undo has to put
-			// those back as well. Only those: the rest may have changed since.
-			callback: () => updateMutation.mutate(isRepeatingTask(before)
-				? {
-					id: task.id,
-					done: before.done,
-					due_date: before.due_date,
-					start_date: before.start_date,
-					end_date: before.end_date,
-					reminders: before.reminders,
-					description: before.description,
-				}
-				: {id: task.id, done: before.done}),
-		}])
 	}
 
 	// Pull the lists back from the server — needed after creating tasks, which
