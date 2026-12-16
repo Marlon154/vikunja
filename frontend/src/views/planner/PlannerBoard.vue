@@ -204,11 +204,10 @@
 import {computed, provide, reactive, ref, watch} from 'vue'
 import {useRoute, useRouter} from 'vue-router'
 import {useI18n} from 'vue-i18n'
-import {useEventListener, useStorage} from '@vueuse/core'
+import {useStorage} from '@vueuse/core'
 import dayjs from 'dayjs'
 
 import type {TaskResponse} from '@/client/queries/tasks'
-import type {Task} from '@/client/generated'
 import BaseButton from '@/components/base/BaseButton.vue'
 import Loading from '@/components/misc/Loading.vue'
 import Message from '@/components/misc/Message.vue'
@@ -218,7 +217,6 @@ import PlannerCreateTaskModal from './PlannerCreateTaskModal.vue'
 import CalendarGrid from './grid/CalendarGrid.vue'
 import MonthGrid from './grid/MonthGrid.vue'
 
-import {parseDateOrNull} from '@/helpers/parseDateOrNull'
 import {formatDate} from '@/helpers/time/formatDate'
 import {useAuthStore} from '@/stores/auth'
 import {useProjects} from '@/composables/useProjects'
@@ -226,7 +224,7 @@ import {useCurrentProject} from '@/composables/useCurrentProject'
 import {useIncludeSubprojects} from '@/composables/useIncludeSubprojects'
 import type {TaskFilterParams} from '@/client/queries/tasks'
 import {useCalendarSettings} from './helpers/useCalendarSettings'
-import {usePlannerTimeFormatter} from './helpers/usePlannerTimeFormatter'
+import {usePlannerGridActions} from './helpers/usePlannerGridActions'
 import {
 	usePlannerTasks,
 	type PlannerRange,
@@ -236,8 +234,6 @@ import {
 	DEFAULT_PLANNER_SIDEBAR_SORT,
 } from './helpers/usePlannerTasks'
 import {
-	PLANNER_PLACEMENT,
-	PLANNER_QUICK_DONE,
 	PLANNER_TASK_ACCESS,
 	PLANNER_VIEW_MODES,
 	type PlannerViewMode,
@@ -257,10 +253,9 @@ import {
 	parsePlannerMode,
 	plannerQuery,
 } from './helpers/plannerUrlState'
-import {atMinutesOfDay, daysBetween, monthGridDays, moveTaskByDays} from './helpers/plannerDates'
-import {durationToKeep, slotSecondsFor} from './helpers/plannerDuration'
+import {monthGridDays} from './helpers/plannerDates'
 import {addWorkDays, workDayMask, workDayWindow} from './helpers/workWeek'
-import {formatDuration, plannedBlockSeconds} from '@/helpers/time/taskDuration'
+import {formatDuration} from '@/helpers/time/taskDuration'
 import {useIsMobile} from '@/composables/useIsMobile'
 
 const props = defineProps<{
@@ -516,12 +511,6 @@ function canEdit(task: TaskResponse): boolean {
 	return !isBusy(task) && canEditPlannerTask(task, accessContext.value)
 }
 
-// Only a task of this planner's own lists can be changed from it.
-function canEditId(taskId: number): boolean {
-	const task = findTask(taskId)
-	return task !== undefined && canEdit(task)
-}
-
 const canCreate = computed(() => canCreateInPlanner(props.scope ?? null, {
 	...accessContext.value,
 	defaultProjectId: authStore.settings.default_project_id ?? 0,
@@ -535,48 +524,36 @@ const visibleGridTasks = computed(() => [
 	...busyTasks.value,
 ])
 
-provide(PLANNER_QUICK_DONE, {
-	toggle: task => {
-		if (canEdit(task)) {
-			toggleDone(task)
-		}
-	},
-	// Only a task that is done right now fades: a repeating task comes back
-	// from the server open again, at its next occurrence. Done tasks stay on
-	// the grid when the user shows them, but never in the open-task sidebar.
-	isLeaving: (task, surface) => task.done
-		&& isLingering(task.id)
-		&& (surface === 'sidebar' || !settings.value.show_done),
-})
-
 // Guard the duration/slot inputs: a stray 0 or blank would yield NaN positions
 // and invalid dates downstream.
 const slotMinutes = computed(() => Math.max(Math.round(settings.value.slot_minutes) || 0, 5))
 const defaultDurationMinutes = computed(() => Math.max(Math.round(settings.value.default_duration_minutes) || 0, 5))
 
-const draggedSeconds = ref<number | null>(null)
-const picked = ref<TaskResponse | null>(null)
-const placementSeconds = computed(() => draggedSeconds.value
-	?? (picked.value ? slotSecondsFor(picked.value, defaultDurationMinutes.value) : null))
-provide(PLANNER_PLACEMENT, {
-	seconds: placementSeconds,
-	startDrag: task => draggedSeconds.value = slotSecondsFor(task, defaultDurationMinutes.value),
+const {
 	picked,
-	pick: task => {
-		if (!canEdit(task)) {
-			return
-		}
-		picked.value = task
-		// The sheet covers the grid the task is to be placed on.
-		sheetOpen.value = false
-	},
-})
-// On the document, as the row or chip a drag started on can be gone by the time it ends.
-useEventListener(document, ['dragend', 'drop'], () => draggedSeconds.value = null, {capture: true})
-useEventListener(document, 'keydown', event => {
-	if (event.key === 'Escape' && picked.value) {
-		picked.value = null
-	}
+	placementSeconds,
+	createCtx,
+	onDropTask,
+	unscheduleTask,
+	onUpdateBlock,
+	onDropAllDay,
+	onCreateTask,
+	onCreateAllDay,
+	onCreated,
+	openTask,
+} = usePlannerGridActions({
+	findTask,
+	updateTask,
+	scheduleTask,
+	toggleDone,
+	isLingering,
+	refresh,
+	showDone: () => settings.value.show_done,
+	defaultDurationMinutes,
+	canEdit,
+	canCreate,
+	// The sheet covers the grid the task is to be placed on.
+	onPick: () => sheetOpen.value = false,
 })
 
 // Page by the visible window (month=1 month, day=1, full week=7, rolling=daysToShow), and a
@@ -629,182 +606,6 @@ function zoomOut() {
 	pxPerHour.value = Math.max(pxPerHour.value - 12, 16)
 }
 
-function hasPastDue(task: TaskResponse | undefined): boolean {
-	const dueDate = task && parseDateOrNull(task.due_date)
-	return !!dueDate && dayjs(dueDate).isBefore(dayjs().startOf('day'))
-}
-
-function onDropTask({taskId, minutes, day}: {taskId: number, minutes: number, day: Date}) {
-	picked.value = null
-	if (!canEditId(taskId)) {
-		return
-	}
-	const start = atMinutesOfDay(day, minutes)
-	// A task takes up as much time as it lasts; the default is for tasks that don't say.
-	const seconds = slotSecondsFor(findTask(taskId), defaultDurationMinutes.value)
-	const end = start.add(seconds, 'second')
-	const partial: Parameters<typeof updateTask>[0] = {
-		id: taskId,
-		start_date: start.toDate(),
-		end_date: end.toDate(),
-		duration: seconds,
-	}
-	// Rescheduling an overdue task also defers its missed deadline — otherwise
-	// it would stay "overdue" despite now being planned. Future deadlines are
-	// left alone: timeboxing work doesn't move its due date.
-	if (hasPastDue(findTask(taskId))) {
-		partial.due_date = end.toDate()
-	}
-	updateTask(partial)
-}
-
-// Unscheduling must clear the due date too: any remaining date re-files the
-// task into the grid, so the drop onto the sidebar would silently no-op.
-function unscheduleTask(taskId: number) {
-	if (!canEditId(taskId)) {
-		return
-	}
-	const task = findTask(taskId)
-	// Dropping an already-unscheduled task back onto the sidebar changes nothing.
-	if (task && !parseDateOrNull(task.start_date) && !parseDateOrNull(task.end_date) && !parseDateOrNull(task.due_date)) {
-		return
-	}
-	updateTask({
-		id: taskId,
-		start_date: null,
-		end_date: null,
-		due_date: null,
-		duration: durationToKeep(task),
-	})
-}
-
-function onUpdateBlock({taskId, start, end}: {taskId: number, start: Date | null, end: Date | null}) {
-	if (!canEditId(taskId)) {
-		return
-	}
-	// Blocks only emit null dates when dropped on the sidebar → unschedule.
-	if (start === null && end === null) {
-		unscheduleTask(taskId)
-		return
-	}
-	// A moved or resized slot is how long the task takes now. Without a slot (the all-day row)
-	// the task keeps the length it had.
-	updateTask({
-		id: taskId,
-		start_date: start,
-		end_date: end,
-		duration: plannedBlockSeconds({start_date: start, end_date: end}) ?? durationToKeep(findTask(taskId)),
-	})
-}
-
-function onDropAllDay({taskId, day, fromDay}: {taskId: number, day: Date, fromDay?: Date}) {
-	picked.value = null
-	if (!canEditId(taskId)) {
-		return
-	}
-	const midnight = dayjs(day).startOf('day').toDate()
-	const task = findTask(taskId)
-	// A chip dragged from one day to another moves by that many days: a timed
-	// task keeps its time, a task over several days its length.
-	if (task && fromDay) {
-		const days = daysBetween(fromDay, day)
-		const moved = moveTaskByDays(task, days)
-		if (days === 0 || Object.keys(moved).length === 0) {
-			return
-		}
-		const partial: Parameters<typeof updateTask>[0] = {id: taskId, ...moved}
-		if (!moved.due_date && hasPastDue(task)) {
-			partial.due_date = moved.end_date ?? moved.start_date
-		}
-		updateTask(partial)
-		return
-	}
-	// A due-only task dropped on a day keeps its due-only nature: the drag
-	// moves the deadline instead of converting it to an all-day span.
-	if (task && !parseDateOrNull(task.start_date) && !parseDateOrNull(task.end_date) && parseDateOrNull(task.due_date)) {
-		updateTask({id: taskId, due_date: midnight})
-		return
-	}
-	// All-day = start and end pinned to midnight of that day.
-	const partial: Parameters<typeof updateTask>[0] = {
-		id: taskId,
-		start_date: midnight,
-		end_date: midnight,
-		duration: durationToKeep(task),
-	}
-	if (hasPastDue(task)) {
-		partial.due_date = midnight
-	}
-	updateTask(partial)
-}
-
-const formatTime = usePlannerTimeFormatter()
-
-// The pending create gesture: target dates plus a label shown in the modal.
-// null while no create is in flight (and drives whether the modal is mounted).
-const createCtx = ref<{startDate: Date, endDate: Date, label: string} | null>(null)
-
-function onCreateTask({day, startMinutes, endMinutes}: {day: Date, startMinutes: number, endMinutes: number | null}) {
-	if (!canCreate.value) {
-		return
-	}
-	const start = atMinutesOfDay(day, startMinutes)
-	const end = endMinutes !== null
-		? atMinutesOfDay(day, endMinutes)
-		: start.add(defaultDurationMinutes.value, 'minute')
-	createCtx.value = {
-		startDate: start.toDate(),
-		endDate: end.toDate(),
-		label: `${formatDate(start.toDate(), 'll')} · ${formatTime.value(start.toDate())} – ${formatTime.value(end.toDate())}`,
-	}
-}
-
-function onCreateAllDay({day}: {day: Date}) {
-	if (!canCreate.value) {
-		return
-	}
-	const midnight = dayjs(day).startOf('day').toDate()
-	createCtx.value = {
-		startDate: midnight,
-		endDate: midnight,
-		label: t('planner.createAllDay', {date: formatDate(day, 'll')}),
-	}
-}
-
-// AddTask emits the whole batch at once, so every line of a multi-line input
-// lands in the same painted slot.
-async function onCreated(tasks: Task[]) {
-	const ctx = createCtx.value
-	if (!ctx) {
-		return
-	}
-	createCtx.value = null
-	const slotSeconds = plannedBlockSeconds({start_date: ctx.startDate, end_date: ctx.endDate})
-	await Promise.all(tasks.map(task => {
-		if (task.id === undefined) {
-			return
-		}
-		if (slotSeconds === null) {
-			return scheduleTask(task.id, {start_date: ctx.startDate, end_date: ctx.endDate})
-		}
-		// A duration typed with the title ("for 2h") says more than the slot that was painted.
-		const seconds = task.duration || slotSeconds
-		return scheduleTask(task.id, {
-			start_date: ctx.startDate,
-			end_date: dayjs(ctx.startDate).add(seconds, 'second').toDate(),
-			duration: seconds,
-		})
-	}))
-	await refresh()
-}
-
-function openTask(taskId: number) {
-	router.push({
-		name: 'task.detail',
-		params: {id: taskId},
-		state: {backdropView: router.currentRoute.value.fullPath},
-	})
-}
 </script>
 
 <style lang="scss" scoped>
