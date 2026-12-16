@@ -6,7 +6,9 @@
 - **Upstream:** Upstream candidate, not offered. The Day plan tab and the planner refactors depend on the planner
   ([0001](0001-planner-view.md), [0012](0012-planner-project-view.md)); the durations in both tabs come from
   [0011](0011-task-duration.md).
-- **Commits:** `5fe63b4` and `238c91b` (planner refactors, mechanical), `d9b725e` (dashboard)
+- **Commits:** `5fe63b4` and `238c91b` (planner refactors, mechanical), `d9b725e` (dashboard), `5f2c073` (merge with
+  [0012](0012-planner-project-view.md): access checks, account settings), `6835e4c` (the planner board uses the
+  composable, mechanical)
 - **Touches:** Frontend only. `src/views/Home.vue` rewritten, new `src/views/home/`, `usePlannerGridActions.ts` and
   `useQuickDoneToggle.ts` split out of the planner page (now `PlannerBoard.vue`) and `usePlannerTasks.ts`, new CSS
   variable `--warning-text`
@@ -46,8 +48,8 @@ the Day plan too.
 - To reuse the planner's grid behaviour, the drop, resize, create and pick handlers moved out of the planner page into
   `usePlannerGridActions`, and the done toggle with its undo into `useQuickDoneToggle`. The moves are mechanical; the
   access checks come in as `canEdit` and `canCreate` options, `onDropTask` returns the update's promise and the grid
-  actions also return `startDrag`. The handlers were first moved out of `PlannerView.vue`; the merge with the project
-  view work, which moved that page into `PlannerBoard.vue`, made the composable take over its handlers there too.
+  actions also return `startDrag`. The handlers were first moved out of `PlannerView.vue`. The project view work moved
+  that page into `PlannerBoard.vue` with access checks added; after merging it, the board calls the composable too.
 
 ## Alternatives
 
