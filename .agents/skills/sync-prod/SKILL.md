@@ -37,7 +37,7 @@ Sort the new commits into: security fixes, features, fixes, deps, i18n/chore. Ca
 - **Migrations** (`pkg/migration/`): irreversible on the prod DB; the owner should back up before deploying.
 - **Config changes** (`config-raw.json`): new/renamed/removed keys.
 - **Breaking changes** (`!` in the commit type, `BREAKING` in the body, minimum DB version changes in `.agents/docs/databases.md`).
-- **Error codes**: new upstream codes in `pkg/models/error.go` that collide with fork codes (fork: 4043, see `.agents/docs/decisions/0004-repeat-fixes.md`).
+- **Error codes**: new upstream codes in `pkg/models/error.go` that collide with fork codes (fork: 4046 and 4047, see `.agents/docs/decisions/0004-repeat-fixes.md`).
 - **`pkg/license/`** changes: they may conflict with or bypass `no-license` (new features, new gates, a changed `Init`). Check whether new `Feature*` constants exist and still get enabled by `enableAllFeatures`.
 - Anything touching the planner or the shared files it edits. Get the current list with
   `git log --no-merges --author=Marlon --name-only --format= upstream/main..origin/main | sort -u`

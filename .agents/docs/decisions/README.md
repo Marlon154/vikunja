@@ -57,7 +57,7 @@ the records below.
 | [0001](0001-planner-view.md) | Cross-project planner view (`/planner`) | Offered: go-vikunja/vikunja#2957 | Frontend only |
 | [0002](0002-no-license-pro-features.md) | All pro features on when `license.key` is empty | Fork only | Changes `pkg/license/` |
 | [0003](0003-prod-branch-and-deploy.md) | `prod` branch layout, upstream sync and deploy pin | Fork only | README section, agent skills |
-| [0004](0004-repeat-fixes.md) | Repeat bug fixes | Candidate | New error code 4043 |
+| [0004](0004-repeat-fixes.md) | Repeat bug fixes | Candidate | New error code 4046 (was 4043) |
 | [0005](0005-calendar-repeat-units.md) | Calendar repeat units, work week, reopening subtasks | Candidate | **Migrations** `20261207095036` and `20261210164319`, new task and user fields |
 | [0006](0006-quick-add-suggestions.md) | Quick add suggestions and custom magic mode | Candidate | Frontend only |
 | [0007](0007-offline-mode.md) | PWA app shell offline and a light offline mode | Candidate | Frontend only |

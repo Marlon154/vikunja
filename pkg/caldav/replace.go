@@ -26,7 +26,9 @@ import (
 
 // A PUT replaces what the renderer writes, absent fields included; RRULE is never parsed, so recurrence stays server-owned.
 // A task needs a title, so an absent SUMMARY keeps the stored one, as on main.
+// An end the renderer couldn't express as DURATION is kept unless the client sends one.
 func replaceOwnedFields(stored *models.Task, parsed *ParsedTodo) {
+	endRendered := TaskDates(stored).Duration() > 0
 	if parsed.Title != "" {
 		stored.Title = parsed.Title
 	}
@@ -39,7 +41,7 @@ func replaceOwnedFields(stored *models.Task, parsed *ParsedTodo) {
 	if !parsed.unreadable.start {
 		stored.StartDate = parsed.StartDate
 	}
-	if !parsed.unreadable.end {
+	if !parsed.unreadable.end && (endRendered || !parsed.EndDate.IsZero()) {
 		stored.EndDate = parsed.EndDate
 	}
 	if !parsed.unreadable.color {
@@ -64,11 +66,14 @@ func ownedRelations(parsed *models.Task) map[models.RelationKind][]string {
 }
 
 // An unchanged markdown keeps the stored HTML, so a no-op write does not move Updated.
-func descriptionToHTML(s *xorm.Session, a web.Auth, storedHTML, markdown string) (string, error) {
+func descriptionToHTML(s *xorm.Session, a web.Auth, projectID int64, storedHTML, markdown string) (string, error) {
 	if !richtext.Changed(storedHTML, markdown) {
 		return storedHTML, nil
 	}
-	return richtext.MarkdownToHTMLWithMentions(s, a, markdown)
+	scope := func(s *xorm.Session) ([]int64, error) {
+		return models.VisibleProjectUserIDs(s, projectID, a)
+	}
+	return richtext.MarkdownToHTMLWithMentions(s, a, scope, markdown)
 }
 
 func labelTitles(labels []*models.Label) []string {

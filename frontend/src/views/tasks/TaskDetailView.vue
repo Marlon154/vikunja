@@ -40,7 +40,7 @@
 			>
 				<BaseButton
 					v-if="!isModal"
-					class="back-button"
+					class="back-button d-print-none"
 					@click="goBack()"
 				>
 					<Icon icon="arrow-left" />
@@ -133,7 +133,7 @@
 					<!-- Attachments -->
 					<div
 						v-show="activeSections.attachments || hasAttachments"
-						class="content attachments"
+						class="content attachments d-print-none"
 					>
 						<Attachments
 							:ref="e => { setFieldRef('attachments', e); attachmentsRef = e as any }"
@@ -141,6 +141,8 @@
 							:task="task"
 						/>
 					</div>
+
+					<TaskReferences :task-id="task.id" />
 
 					<!-- Time Tracking -->
 					<div
@@ -527,7 +529,7 @@
 								:ref="e => setFieldRef('color', e)"
 								v-model="taskColor"
 								:resettable="false"
-								@update:modelValue="saveTask()"
+								@change="saveTask()"
 							/>
 							<ColorBubble
 								v-else
@@ -564,7 +566,7 @@ import {klona} from 'klona/lite'
 
 import {useTask} from '@/composables/useTask'
 import {getHexColor} from '@/helpers/task'
-import {createTaskDraft, mergeTask} from '@/helpers/task'
+import {createTaskDraft, mergeTask, shouldInitEndDateFromDueDate} from '@/helpers/task'
 import {moveEndWithStart} from '@/helpers/time/moveEndWithStart'
 import {plannedBlockSeconds} from '@/helpers/time/taskDuration'
 import {REPEAT_UNITS, isRepeatingTask} from '@/helpers/repeat'
@@ -600,6 +602,7 @@ import RelatedTasks from '@/components/tasks/partials/RelatedTasks.vue'
 import Reminders from '@/components/tasks/partials/Reminders.vue'
 import RepeatAfter from '@/components/tasks/partials/RepeatAfter.vue'
 import TaskPropertyRow from '@/components/tasks/partials/TaskPropertyRow.vue'
+import TaskReferences from '@/components/tasks/partials/TaskReferences.vue'
 import TaskSubscription from '@/components/misc/Subscription.vue'
 import Dropdown from '@/components/misc/Dropdown.vue'
 import DropdownItem from '@/components/misc/DropdownItem.vue'
@@ -614,7 +617,6 @@ import {scrollIntoView} from '@/helpers/scrollIntoView'
 import {getScrollParent} from '@/helpers/getScrollParent'
 import {TASK_REPEAT_MODES} from '@/types/IRepeatMode'
 import {REMINDER_PERIOD_RELATIVE_TO_TYPES} from '@/types/IReminderPeriodRelativeTo'
-import {playPopSound} from '@/helpers/playPop'
 import {isTypingTarget, matchesKey, parseKey} from '@/helpers/shortcut'
 import {taskLoadErrorAction} from './taskDetailError'
 import TaskInTrashNotice from '@/components/tasks/partials/TaskInTrashNotice.vue'
@@ -633,11 +635,12 @@ import {useBaseStore} from '@/stores/base'
 import {useConfigStore} from '@/stores/config'
 
 import {useTitle} from '@/composables/useTitle'
+import {notifyTaskCompletion} from '@/components/tasks/notifyTaskCompletion'
+import {useTaskCompletion} from '@/composables/useTaskCompletion'
 import {useTaskDetailShortcuts} from '@/composables/useTaskDetailShortcuts'
 import {useDelayedLoading} from '@/composables/useDelayedLoading'
 
 import {error, success} from '@/message'
-import type {Action as MessageAction} from '@/message'
 import {useSetTaskSubscriptionMutation} from '@/client/queries/subscriptions'
 import {useRestoreTaskMutation} from '@/client/queries/trash'
 import {useFocusAfterRemoval} from '@/composables/useFocusAfterRemoval'
@@ -657,6 +660,7 @@ const {t} = useI18n({useScope: 'global'})
 
 const projectList = useProjects()
 const updateTask = useUpdateTaskMutation()
+const {setDone} = useTaskCompletion(updateTask)
 const deleteTaskMutation = useDeleteTaskMutation()
 const restoreTaskMutation = useRestoreTaskMutation()
 const favoriteTask = useFavoriteTaskMutation()
@@ -1119,10 +1123,7 @@ function openAttachments() {
 	})
 }
 
-async function saveTask(
-	currentTask: ITask | null = null,
-	undoCallback?: () => void,
-) {
+async function saveTask(currentTask: ITask | null = null) {
 	if (currentTask === null) {
 		currentTask = klona(task.value)
 	}
@@ -1133,13 +1134,8 @@ async function saveTask(
 
 	currentTask.hex_color = taskColor.value
 
-	// If no end date is being set, but a start date and due date,
-	// use the due date as the end date
-	if (
-		!parseDateOrNull(currentTask.end_date) &&
-		Boolean(parseDateOrNull(currentTask.start_date)) &&
-		Boolean(parseDateOrNull(currentTask.due_date))
-	) {
+	const saved = taskQuery.task.value
+	if (saved && shouldInitEndDateFromDueDate(currentTask, saved)) {
 		currentTask.end_date = currentTask.due_date
 	}
 
@@ -1152,17 +1148,11 @@ async function saveTask(
 		currentTask.duration = block
 	}
 
-	seedTask(mergeTask(task.value, await updateTask.mutateAsync({...currentTask, id: currentTask.id!})))
+	// Heading and Description save these themselves; resending them would revert an in-flight edit.
+	const {title, description, ...body} = currentTask
+	seedTask(mergeTask(task.value, await updateTask.mutateAsync({...body, id: currentTask.id!})))
 	revealSectionsWithData()
-
-	let actions: MessageAction[] = []
-	if (undoCallback) {
-		actions = [{
-			title: t('task.undo'),
-			callback: undoCallback,
-		}]
-	}
-	success({message: t('task.detail.updateSuccess')}, actions)
+	success({message: t('task.detail.updateSuccess')})
 }
 
 useTaskDetailShortcuts({
@@ -1216,34 +1206,17 @@ async function deleteTask() {
 }
 
 async function toggleTaskDone() {
-	const newTask = {
-		...task.value,
-		done: !task.value.done,
-	}
-
-	if (newTask.done) {
-		playPopSound()
-	}
-
-	await saveTask(
-		newTask,
-		toggleTaskDone,
-	)
+	const saved = taskQuery.task.value
+	if (!saved || !canWrite.value || updateTask.isPending.value) return
+	const result = await setDone(saved, !saved.done)
+	if (result) notifyTaskCompletion(result)
+	return result
 }
 
 async function markDoneAndGoBack() {
-	if (!canWrite.value || task.value.done) {
-		return
+	if (!task.value.done && await toggleTaskDone()) {
+		goBack()
 	}
-
-	// Keydown handlers bypass Vue's errorHandler, so surface save errors here.
-	try {
-		await toggleTaskDone()
-	} catch (e) {
-		error(e)
-		return
-	}
-	goBack()
 }
 
 function goBack() {

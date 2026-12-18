@@ -7,7 +7,7 @@
 - **Commits:** `fdedd99`, `67f0ebd`, `71dfc4d`, `adbfba9`, `e37d711`, `d27995f`. The same six patches are on `prod`
   a second time as `0ac30e8`, `4bf1623`, `6b063ce`, `4949856`, `7eb9761`, `f268f19`; the content is identical.
 - **Touches:** `pkg/models/task_repeat.go`, `pkg/models/tasks.go`, `pkg/models/error.go`, the Microsoft To Do importer,
-  quick add, `isRepeatingTask()` in the frontend. **New error code `ErrCodeInvalidTaskRepeatMode = 4043`.**
+  quick add, `isRepeatingTask()` in the frontend. **New error code `ErrCodeInvalidTaskRepeatMode = 4046`** (was 4043 until the 2026-12-18 sync).
 
 ## Context
 
@@ -29,7 +29,7 @@ Several repeat bugs in upstream:
 - Only the reference date (due, else start, else end, else the earliest reminder) is caught up past now; every other
   date moves by the same amount.
 - The To Do importer reads `absoluteMonthly`, `relativeMonthly`, `absoluteYearly` and `relativeYearly`.
-- Create and update reject `repeat_mode` values other than 0, 1 and 2 with error 4043.
+- Create and update reject `repeat_mode` values other than 0, 1 and 2 with error 4046.
 - One shared `isRepeatingTask()` helper in the frontend mirrors the backend's `Task.isRepeating`.
 
 ## Alternatives
@@ -38,6 +38,9 @@ Not recorded.
 
 ## Upstream impact
 
-- Error code 4043 is the next free task error code upstream (upstream ends at 4042). If upstream adds its own 4043,
-  renumber ours on the sync.
+- Error code 4043 was the next free task error code upstream when this was written. Upstream then took 4043
+  (`ErrCodeBulkTaskUpdateTooManyTasks`), 4044 (`ErrCodeTaskReferenceDoesNotExist`) and 4045
+  (`ErrCodeBulkTaskSelectionConflict`), so the 2026-12-18 sync renumbered ours to 4046, and
+  `ErrCodeInvalidTaskRepeatRule` ([0005](0005-calendar-repeat-units.md)) from 4044 to 4047. If upstream adds 4046 or
+  4047, renumber again on the sync. API clients that matched on the old numbers must follow.
 - The duplicated commits are harmless, but expect both copies in `git log` and in conflicts.

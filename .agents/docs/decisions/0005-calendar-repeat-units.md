@@ -75,3 +75,7 @@ Not recorded.
   adding columns with the same names.
 - Upstream changes to `task_repeat.go`, `tasks.go`, the repeat editor or the importers conflict with this.
 - Planner projection ([0001](0001-planner-view.md)) depends on `helpers/repeat.ts`.
+- Error code `ErrCodeInvalidTaskRepeatRule` was 4044 until the 2026-12-18 sync, when upstream took 4044
+  (`ErrCodeTaskReferenceDoesNotExist`); it is 4047 now.
+- The 2026-12-18 sync brought upstream's `isRecurringTask()` (repeat_after/monthly only); its callers
+  (`useTaskCompletion`, `KanbanCard`, `SingleTaskInProject`) use our `isRepeatingTask()` instead, so calendar units count.

@@ -852,7 +852,7 @@ func reopenTasks(s *xorm.Session, a web.Auth, ids []int64, shift repeatShift) er
 		if !changed {
 			continue
 		}
-		if err := nt.updateSingleTaskInViews(s, a, []string{"done", "due_date", "start_date", "end_date", "reminders"}, ot, views); err != nil {
+		if err := nt.updateSingleTaskInViews(s, a, []string{"done", "due_date", "start_date", "end_date", "reminders"}, ot, views, nil); err != nil {
 			return err
 		}
 	}

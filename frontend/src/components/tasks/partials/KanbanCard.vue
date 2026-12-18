@@ -12,8 +12,8 @@
 		:data-task-id="task.id"
 		:data-is-overdue="isOverdue || undefined"
 		@click.exact="openTaskDetail()"
-		@click.ctrl="() => toggleTaskDone(task)"
-		@click.meta="() => toggleTaskDone(task)"
+		@click.ctrl.prevent="toggleTaskDone()"
+		@click.meta.prevent="toggleTaskDone()"
 	>
 		<img
 			v-if="coverImageBlobUrl"
@@ -61,8 +61,6 @@
 					class="kanban-card__title-link"
 					draggable="false"
 					@click.exact.prevent.stop="openTaskDetail()"
-					@click.ctrl.stop
-					@click.meta.stop
 				>
 					{{ task.title }}
 				</RouterLink>
@@ -162,9 +160,9 @@ import {ApiError} from '@/client/problem'
 
 import {formatDateLong, formatDateSince, formatDisplayDate, formatISO} from '@/helpers/time/formatDate'
 import {colorIsDark} from '@/helpers/color/colorIsDark'
-import {useUpdateTaskMutation} from '@/client/queries/taskMutations'
+import {notifyTaskCompletion} from '@/components/tasks/notifyTaskCompletion'
+import {useTaskCompletion} from '@/composables/useTaskCompletion'
 import AssigneeList from '@/components/tasks/partials/AssigneeList.vue'
-import {playPopSound} from '@/helpers/playPop'
 import {isEditorContentEmpty} from '@/helpers/editorContentEmpty'
 import {useProjects} from '@/composables/useProjects'
 import {useDelayedLoading} from '@/composables/useDelayedLoading'
@@ -182,9 +180,7 @@ const emit = defineEmits<{
 const router = useRouter()
 const {t} = useI18n({useScope: 'global'})
 const authStore = useAuthStore()
-const updateTask = useUpdateTaskMutation()
-
-const loadingInternal = ref(false)
+const {setDone, isPending: loadingInternal} = useTaskCompletion()
 const showLoading = useDelayedLoading(loadingInternal)
 
 const color = computed(() => getHexColor(props.task.hex_color))
@@ -225,28 +221,12 @@ const updatedTooltip = computed(() => {
 	return `${t('task.detail.updated', [formatDateLong(props.task.updated)])}\n${created}`
 })
 
-async function toggleTaskDone(task: TaskResponse) {
-	const isRecurringTask = isRepeatingTask(task)
-	const wasBeingMarkedDone = !task.done
-	
-	loadingInternal.value = true
-	try {
-		const updatedTask = await updateTask.mutateAsync({
-			...task,
-			done: !task.done,
-		})
-
-		if (updatedTask.done) {
-			playPopSound()
-		}
-		
-		// Emit event if this was a recurring task being marked as done
-		if (isRecurringTask && wasBeingMarkedDone && updatedTask.done) {
-			emit('taskCompletedRecurring', updatedTask)
-		}
-	} finally {
-		loadingInternal.value = false
-	}
+async function toggleTaskDone() {
+	const result = await setDone(props.task, !props.task.done)
+	if (!result) return
+	notifyTaskCompletion(result, updated => {
+		if (isRepeatingTask(updated)) emit('taskCompletedRecurring', updated)
+	})
 }
 
 function openTaskDetail() {

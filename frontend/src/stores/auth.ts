@@ -53,6 +53,7 @@ import {checkServerReachable, isBrowserOffline} from '@/client/offline/network'
 import {clearPersistedQueryCache} from '@/client/offline/persistQueryCache'
 import {clearOutbox} from '@/client/offline/outbox'
 import {ownsRestoredCache} from '@/client/offline/owner'
+import {isRequestContextAbort} from '@/client/requestContext'
 
 const ACCOUNT_GONE_ERROR_CODES: readonly number[] = [
 	ERROR_CODE_USER_DOES_NOT_EXIST,
@@ -548,7 +549,7 @@ export const useAuthStore = defineStore('auth', () => {
 
 			return newUser
 		} catch (e) {
-			if (e instanceof CancelledError) return
+			if (e instanceof CancelledError || isRequestContextAbort(e)) return
 
 			const problem = e as VikunjaErrorModel
 			if (
