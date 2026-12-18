@@ -1464,16 +1464,19 @@ func TestUpdateDone(t *testing.T) {
 					Done: true,
 				}
 				oldReminders := make([]time.Time, len(oldTask.Reminders))
-				for i, r := range newTask.Reminders {
+				for i, r := range oldTask.Reminders {
 					oldReminders[i] = r.Reminder
 				}
 
 				updateDone(oldTask, newTask, defaultRepeatContext())
 
+				// Overdue monthly reminders catch up to their first occurrence after now,
+				// keeping their day of the month; a fixed month check would depend on today's date.
 				assert.Len(t, newTask.Reminders, len(oldReminders))
 				for i, r := range newTask.Reminders {
 					assert.True(t, r.Reminder.After(oldReminders[i]))
-					assert.NotEqual(t, oldReminders[i].Month(), r.Reminder.Month())
+					assert.True(t, r.Reminder.After(time.Now()))
+					assert.Equal(t, oldReminders[i].Day(), r.Reminder.Day())
 				}
 				assert.False(t, newTask.Done)
 			})

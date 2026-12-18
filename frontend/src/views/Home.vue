@@ -119,7 +119,7 @@
 import {ref, computed, watch, watchEffect} from 'vue'
 import {useRoute, useRouter} from 'vue-router'
 import {useI18n} from 'vue-i18n'
-import {useNow, useStorage} from '@vueuse/core'
+import {useIntervalFn, useNow, useStorage} from '@vueuse/core'
 import {useQueryClient} from '@tanstack/vue-query'
 
 import Message from '@/components/misc/Message.vue'
@@ -151,7 +151,7 @@ const TAB_LABELS: Record<DashboardView, string> = {
 }
 
 const {t} = useI18n({useScope: 'global'})
-const now = useNow({interval: 60_000})
+const now = useNow({scheduler: cb => useIntervalFn(cb, 60_000)})
 const salutation = useDaytimeSalutation(now)
 
 const authStore = useAuthStore()

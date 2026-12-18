@@ -71,7 +71,7 @@
 
 <script setup lang="ts">
 import {computed, inject, onBeforeUnmount, ref} from 'vue'
-import {useNow} from '@vueuse/core'
+import {useIntervalFn, useNow} from '@vueuse/core'
 import dayjs from 'dayjs'
 
 import CalendarBlock from './CalendarBlock.vue'
@@ -158,7 +158,7 @@ function onPlaceLeave() {
 }
 // A ticking clock (not a mount-time snapshot) so the now-line moves to the
 // right column when midnight passes without a remount.
-const now = useNow({interval: 60_000})
+const now = useNow({scheduler: cb => useIntervalFn(cb, 60_000)})
 const selStart = ref<number | null>(null)
 const selEnd = ref<number | null>(null)
 

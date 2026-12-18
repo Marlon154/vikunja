@@ -151,6 +151,8 @@ describe('TaskDetailView draft', () => {
 		sdk.tasksRead.mockResolvedValue({data: previous})
 		sdk.patchTasksRead.mockResolvedValueOnce({data: next}).mockResolvedValueOnce({data: previous})
 		const wrapper = await mountDetail()
+		// The fork refetches the task after it repeated, so the server now answers with the next occurrence.
+		sdk.tasksRead.mockResolvedValue({data: next})
 
 		await wrapper.get('.button--mark-done').trigger('click')
 		await flushPromises()
