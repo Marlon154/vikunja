@@ -72,3 +72,6 @@ merged.
 - If #2957 merges, upstream has the planner: sync fork `main` to upstream and drop the separate planner merge from
   `prod` (see the `sync-prod` skill). The `prod`-only additions above then need their own upstream PR or stay fork-only.
 - The prod-only additions depend on 0005, so they cannot go upstream before it.
+- 2026-12-18 sync: upstream's vueuse 15 dropped `useNow({interval})`; `CalendarDayColumn.vue` now uses a
+  `useIntervalFn` scheduler. Upstream's new `max-depth` lint rule flags `helpers/dayLayout.ts`; it is recorded in
+  `frontend/eslint-suppressions.json`.

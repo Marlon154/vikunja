@@ -56,3 +56,7 @@ that later edit.
 
 - The offline mode needs the app served over HTTPS, and each device has to open the app online once after a deploy.
 - The planner shortcut in the manifest depends on [0001](0001-planner-view.md).
+- 2026-12-18 sync: conflicts in `package.json`/`pnpm-lock.yaml` (kept `@tanstack/query-persist-client-core`, bumped
+  to 5.108.7 to match upstream's `vue-query`; lockfile regenerated), `stores/auth.ts`, `client/queries/taskMutations.ts`
+  and `BottomBanners.vue` (upstream's actions slot first, then `OfflineBanner`). All resolved by keeping both sides.
+  `stores/auth.ts` max-depth violations are recorded in `frontend/eslint-suppressions.json`.

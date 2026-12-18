@@ -66,3 +66,5 @@ Upstream changes to `src/views/Home.vue` (greeting, deletion notice, import hint
 last viewed projects) have to be carried into the rewritten page by hand. `ShowTasks.vue` is untouched and still
 renders All tasks and `/tasks/by/upcoming`. Upstream e2e specs that open `/` and expect `[data-cy="showTasks"]` or
 `.single-task` will fail here; set `home-dashboard-view` to `all` in localStorage, as `overview.spec.ts` does.
+
+2026-12-18 sync: `Home.vue` switched to `useNow({scheduler: cb => useIntervalFn(cb, 60_000)})` for vueuse 15.

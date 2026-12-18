@@ -46,11 +46,10 @@ What to watch for when syncing upstream into prod.
 
 ## Diff to upstream
 
-As of 2026-12-16: `prod` is based on upstream `main` at `d8f9e6f` (2026-12-07); upstream has 188 commits since then
-(not re-counted).
-`prod` carries 93 commits that upstream does not have (not counting the commits of this log): the 89 counted on
-2026-12-14 and the 4 of [0013](0013-dashboard-focus-day-plan.md), not re-counted against upstream. All are listed in
-the records below.
+As of 2026-12-18: `prod` is based on upstream `main` at `6711362` (2026-12-18); upstream has no commits beyond it.
+`prod` carries 275 non-merge commits that upstream does not have (counted with
+`git rev-list --count --no-merges upstream/main..prod`, including the post-sync fix-up and this log's commits).
+All fork features are listed in the records below.
 
 | Record | What | Upstream | Schema / config / API |
 |---|---|---|---|
