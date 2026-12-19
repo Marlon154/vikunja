@@ -1,3 +1,4 @@
+import {runtimeRoutes} from './helpers/runtimeCache'
 import {getFullBaseUrl} from './helpers/getFullBaseUrl'
 
 declare let self: ServiceWorkerGlobalScope & {
@@ -23,27 +24,18 @@ workbox.setConfig({
 import { matchPrecache, precacheAndRoute } from 'workbox-precaching'
 precacheAndRoute(self.__WB_MANIFEST)
 
-// Cache assets
-workbox.routing.registerRoute(
-	// This regexp matches all files in precache-manifest
-	new RegExp('.+\\.(css|json|js|svg|woff2|png|html|txt|wav)$'),
-	new workbox.strategies.StaleWhileRevalidate(),
-)
+for (const route of runtimeRoutes) {
+	workbox.routing.registerRoute(route.match, new workbox.strategies[route.strategy](route.options))
+}
+
+// Previous workers could store authenticated responses in the runtime cache.
+self.addEventListener('activate', event => {
+	event.waitUntil(caches.delete(workbox.core.cacheNames.runtime))
+})
 
 function escapeRegExp(value: string) {
 	return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 }
-
-const apiRoutePattern = new RegExp(`${escapeRegExp(fullBaseUrl)}api\\/v[12]\\/.*$`)
-// Always send api requests through the network and bypass the browser's HTTP cache
-workbox.routing.registerRoute(
-	apiRoutePattern,
-	new workbox.strategies.NetworkOnly({
-		fetchOptions: {
-			cache: 'no-store',
-		},
-	}),
-)
 
 // Every app url serves the same index.html, so all navigations share one cache entry.
 // The server injects API_URL and other config into it, which the precached build copy lacks:
