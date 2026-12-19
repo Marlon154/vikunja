@@ -828,7 +828,7 @@ func TestConvertTodoistToVikunjaAttachmentOverBudget(t *testing.T) {
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = spool.Close() })
 
-	_, err = convertTodoistToVikunja(testSync, make(map[string]*doneItem), spool, "")
+	_, err = convertTodoistToVikunja(testSync, make(map[string]*doneItem), spool, "", time.UTC)
 	var budget *migration.ErrImportBudgetExceeded
 	require.ErrorAs(t, err, &budget)
 }
