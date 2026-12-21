@@ -114,7 +114,7 @@
 				:tasks="visibleGridTasks"
 				:month="monthStart.toDate()"
 				@openTask="openTask"
-				@dropAllDay="onDropAllDay"
+				@moveToDay="onMoveToDay"
 				@createAllDay="onCreateAllDay"
 			/>
 			<CalendarGrid
@@ -174,6 +174,8 @@ import {useCalendarSettings} from './helpers/useCalendarSettings'
 import {usePlannerTimeFormatter} from './helpers/usePlannerTimeFormatter'
 import {usePlannerTasks, type PlannerRange, type PlannerSidebarSort, PLANNER_SIDEBAR_SORTS, DEFAULT_PLANNER_SIDEBAR_SORT} from './helpers/usePlannerTasks'
 import {PLANNER_VIEW_MODES, type PlannerViewMode} from './helpers/types'
+import {monthGridDays, startOfWeek} from './helpers/monthGridDays'
+import {moveTaskToDay} from './helpers/moveToDay'
 
 const router = useRouter()
 const {t} = useI18n({useScope: 'global'})
@@ -214,29 +216,19 @@ const dayEndHour = computed(() => hoursFromTime(settings.value.dayEnd))
 watch([dayStartHour, dayEndHour], () => userZoomed.value = false)
 
 // Respect the user's configured first day of the week (0 = Sunday … 6 = Saturday).
-function startOfWeek(date: Date): dayjs.Dayjs {
-	const weekStart = authStore.settings.week_start ?? 0
-	const day = dayjs(date).startOf('day')
-	const diff = (day.day() - weekStart + 7) % 7
-	return day.subtract(diff, 'day')
-}
+const weekStart = computed(() => authStore.settings.week_start ?? 0)
 
-// The month grid always renders whole weeks, so it runs from the week holding
-// the 1st to the week holding the last day — 4 to 6 rows depending on the month.
 const monthStart = computed(() => dayjs(anchor.value).startOf('month'))
 
 const days = computed<Date[]>(() => {
 	if (viewMode.value === 'month') {
-		const start = startOfWeek(monthStart.value.toDate())
-		const endOfMonth = monthStart.value.endOf('month')
-		const weeks = Math.ceil(endOfMonth.diff(start, 'day') / 7)
-		return Array.from({length: weeks * 7}, (_, i) => start.add(i, 'day').toDate())
+		return monthGridDays(monthStart.value.toDate(), weekStart.value)
 	}
 	if (viewMode.value === 'day') {
 		return [dayjs(anchor.value).startOf('day').toDate()]
 	}
 	if (settings.value.fullWeek) {
-		const start = startOfWeek(anchor.value)
+		const start = startOfWeek(anchor.value, weekStart.value)
 		return Array.from({length: 7}, (_, i) => start.add(i, 'day').toDate())
 	}
 	const count = Math.min(Math.max(settings.value.daysToShow || 7, 1), 31)
@@ -367,6 +359,28 @@ function onDropAllDay({taskId, day}: {taskId: number, day: Date}) {
 	const partial: Parameters<typeof updateTask>[0] = {id: taskId, start_date: midnight, end_date: midnight}
 	if (hasPastDue(task)) {
 		partial.due_date = midnight
+	}
+	updateTask(partial)
+}
+
+// The month grid has no time axis, so a drop there moves the task to that day
+// as it is — same time, same length — instead of reshaping it into an all-day
+// task. Only a task without any date has nothing to keep and becomes all-day.
+function onMoveToDay({taskId, day, fromDay}: {taskId: number, day: Date, fromDay?: Date}) {
+	const task = findTask(taskId)
+	if (!task || !(parseDateOrNull(task.start_date) || parseDateOrNull(task.end_date) || parseDateOrNull(task.due_date))) {
+		onDropAllDay({taskId, day})
+		return
+	}
+	const moved = moveTaskToDay(task, day, fromDay)
+	if (!moved) {
+		return
+	}
+	const partial: Parameters<typeof updateTask>[0] = {id: taskId, ...moved}
+	// As in onDropTask: a missed deadline follows the rescheduled block.
+	const blockEnd = moved.end_date ?? moved.start_date
+	if (blockEnd && hasPastDue(task)) {
+		partial.due_date = blockEnd
 	}
 	updateTask(partial)
 }

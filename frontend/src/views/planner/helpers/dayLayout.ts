@@ -2,7 +2,7 @@ import dayjs from 'dayjs'
 
 import type {TaskResponse} from '@/client/queries/tasks'
 import {parseDateOrNull} from '@/helpers/parseDateOrNull'
-import {expandOccurrences, allDayCoveredDays} from './expandOccurrences'
+import {expandOccurrences, allDayCoveredDays, timedCoveredDays} from './expandOccurrences'
 import {packColumns} from './packColumns'
 import type {PlannedOccurrence} from './types'
 
@@ -101,14 +101,15 @@ export function timedBlocksByDay(tasks: TaskResponse[], days: Date[]): Map<strin
 	return blocks
 }
 
-// Buckets tasks into the days they appear on. `spansDays` picks which tasks are
-// laid out across their whole range; the rest anchor to a single date. The week
-// grid only spreads all-day tasks (timed ones render as blocks in the columns),
-// while the month grid spreads everything that has both a start and an end.
+// Buckets tasks into the days they appear on. `coveredDays` returns the days a
+// task is laid out across, or null for a task this grid does not spread; the
+// rest anchor to a single date. The week grid only spreads all-day tasks (timed
+// ones render as blocks in the columns), while the month grid spreads
+// everything that has both a start and an end.
 function itemsByDay(
 	tasks: TaskResponse[],
 	days: Date[],
-	spansDays: (task: TaskResponse) => boolean,
+	coveredDays: (task: TaskResponse, from: Date, to: Date) => Map<string, boolean> | null,
 ): Map<string, AllDayItem[]> {
 	const map = new Map<string, AllDayItem[]>()
 	if (days.length === 0) {
@@ -121,8 +122,9 @@ function itemsByDay(
 	const to = dayjs(days[days.length - 1]).add(1, 'day').toDate()
 
 	for (const task of tasks) {
-		if (spansDays(task)) {
-			for (const [key, isGhost] of allDayCoveredDays(task, from, to)) {
+		const covered = coveredDays(task, from, to)
+		if (covered) {
+			for (const [key, isGhost] of covered) {
 				map.get(key)?.push({task, isGhost})
 			}
 		} else if (!parseDateOrNull(task.start_date) || !parseDateOrNull(task.end_date)) {
@@ -140,12 +142,19 @@ function itemsByDay(
 }
 
 export function allDayItemsByDay(tasks: TaskResponse[], days: Date[]): Map<string, AllDayItem[]> {
-	return itemsByDay(tasks, days, isAllDayTask)
+	return itemsByDay(tasks, days, (task, from, to) =>
+		isAllDayTask(task) ? allDayCoveredDays(task, from, to) : null)
 }
 
 // Month cells list every task on each day it covers, timed blocks included,
 // since the month grid has no time axis to place them on.
 export function monthItemsByDay(tasks: TaskResponse[], days: Date[]): Map<string, AllDayItem[]> {
-	return itemsByDay(tasks, days, task =>
-		Boolean(parseDateOrNull(task.start_date) && parseDateOrNull(task.end_date)))
+	return itemsByDay(tasks, days, (task, from, to) => {
+		if (!parseDateOrNull(task.start_date) || !parseDateOrNull(task.end_date)) {
+			return null
+		}
+		return isAllDayTask(task)
+			? allDayCoveredDays(task, from, to)
+			: timedCoveredDays(task, from, to)
+	})
 }

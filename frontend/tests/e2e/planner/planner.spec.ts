@@ -255,6 +255,68 @@ test.describe('Planner', () => {
 			await expect(more).toBeHidden()
 		})
 
+		// A drop on a month day moves the task there as it is. It used to pin start
+		// and end to midnight, turning any timed task into a one-day all-day one.
+		test('dragging a chip to another day keeps its time and length', async ({authenticatedPage: page, apiContext}) => {
+			await TaskFactory.create(1, {
+				id: 930,
+				title: 'Movable timed task',
+				project_id: projects[0].id,
+				start_date: thisMonthAt(10, 14),
+				end_date: thisMonthAt(10, 16),
+			}, false)
+
+			await openMonth(page)
+			await cellFor(page, 10).locator('.month-chip').dragTo(cellFor(page, 12))
+
+			await expect(cellFor(page, 12).locator('.month-chip')).toContainText('Movable timed task')
+			await expect(page.locator('.month-chip', {hasText: 'Movable timed task'})).toHaveCount(1)
+
+			const token = await page.evaluate(() => localStorage.getItem('token'))
+			await expect.poll(async () => {
+				const response = await apiContext.get('tasks/930', {headers: {Authorization: `Bearer ${token}`}})
+				const task = await response.json()
+				return [task.start_date, task.end_date].map(date => new Date(date).toISOString())
+			}).toEqual([thisMonthAt(12, 14), thisMonthAt(12, 16)])
+		})
+
+		// Every day of a multi-day task carries a chip, so the move is measured
+		// from the chip that was grabbed rather than from the task's first day.
+		test('dragging the middle of a multi-day task shifts it by the distance dragged', async ({authenticatedPage: page}) => {
+			await TaskFactory.create(1, {
+				id: 931,
+				title: 'Movable span',
+				project_id: projects[0].id,
+				start_date: thisMonthAt(10, 9),
+				end_date: thisMonthAt(12, 17),
+			}, false)
+
+			await openMonth(page)
+			await cellFor(page, 11).locator('.month-chip').dragTo(cellFor(page, 12))
+
+			for (const dayOfMonth of [11, 12, 13]) {
+				await expect(cellFor(page, dayOfMonth).locator('.month-chip')).toContainText('Movable span')
+			}
+			await expect(page.locator('.month-chip', {hasText: 'Movable span'})).toHaveCount(3)
+		})
+
+		test('dropping an unscheduled task on a day schedules it there', async ({authenticatedPage: page}) => {
+			await TaskFactory.create(1, {
+				id: 932,
+				title: 'Unscheduled month task',
+				project_id: projects[0].id,
+				start_date: null,
+				end_date: null,
+				due_date: null,
+			}, false)
+
+			await openMonth(page)
+			await page.locator('.planner-sidebar .sidebar-task', {hasText: 'Unscheduled month task'}).dragTo(cellFor(page, 10))
+
+			await expect(cellFor(page, 10).locator('.month-chip')).toContainText('Unscheduled month task')
+			await expect(page.locator('.planner-sidebar')).not.toContainText('Unscheduled month task')
+		})
+
 		test('hides the zoom controls, which have no time axis to act on', async ({authenticatedPage: page}) => {
 			await page.goto('/planner')
 			await expect(page.locator('.zoom-controls')).toBeVisible()

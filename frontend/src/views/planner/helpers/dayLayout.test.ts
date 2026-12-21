@@ -78,6 +78,59 @@ describe('monthItemsByDay', () => {
 		expect(daysWithTask(allDayItemsByDay([task], days), 1)).toHaveLength(0)
 	})
 
+	// The end of a timed block is exclusive: 22:00-00:00 is over when the next
+	// day begins, and the week grid draws it on the first day only.
+	it('keeps a timed task that ends at midnight off the following day', () => {
+		const task = makeTask({
+			start_date: new Date('2026-11-03T22:00:00').toISOString(),
+			end_date: new Date('2026-11-04T00:00:00').toISOString(),
+		})
+
+		expect(daysWithTask(monthItemsByDay([task], days), 1)).toEqual(['2026-11-03'])
+	})
+
+	it('keeps a multi-day timed task that ends at midnight off the day after', () => {
+		const task = makeTask({
+			start_date: new Date('2026-11-02T18:00:00').toISOString(),
+			end_date: new Date('2026-11-04T00:00:00').toISOString(),
+		})
+
+		expect(daysWithTask(monthItemsByDay([task], days), 1)).toEqual(['2026-11-02', '2026-11-03'])
+	})
+
+	it('still shows an all-day task on both its first and its last day', () => {
+		const task = makeTask({
+			start_date: new Date('2026-11-03T00:00:00').toISOString(),
+			end_date: new Date('2026-11-04T00:00:00').toISOString(),
+		})
+
+		expect(daysWithTask(monthItemsByDay([task], days), 1)).toEqual(['2026-11-03', '2026-11-04'])
+	})
+
+	it('shows a zero-length timed task on its day', () => {
+		const task = makeTask({
+			start_date: new Date('2026-11-03T10:00:00').toISOString(),
+			end_date: new Date('2026-11-03T10:00:00').toISOString(),
+		})
+
+		expect(daysWithTask(monthItemsByDay([task], days), 1)).toEqual(['2026-11-03'])
+	})
+
+	// A repeat shorter than a day is walked from its real start, not from
+	// midnight, so each occurrence lands on the day it actually begins.
+	it('places sub-daily repeats on the days they start on', () => {
+		const task = makeTask({
+			start_date: new Date('2026-11-02T20:00:00').toISOString(),
+			end_date: new Date('2026-11-02T21:00:00').toISOString(),
+			repeat_after: 36 * 60 * 60,
+		})
+
+		const items = monthItemsByDay([task], days)
+
+		// 20:00, then +36h: Nov 4 08:00, Nov 5 20:00, Nov 7 08:00, Nov 8 20:00.
+		expect(daysWithTask(items, 1)).toEqual(['2026-11-02', '2026-11-04', '2026-11-05', '2026-11-07', '2026-11-08'])
+	})
+
 	it('clips a span that starts before the visible range', () => {
 		const task = makeTask({
 			start_date: new Date('2026-10-20T09:00:00').toISOString(),

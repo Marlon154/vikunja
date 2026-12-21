@@ -188,3 +188,37 @@ export function allDayCoveredDays(task: TaskResponse, from: Date, to: Date): Map
 
 	return covered
 }
+
+/**
+ * Day keys ('YYYY-MM-DD') a timed task covers within [from, to), following its
+ * recurrence, mapped to whether the coverage is only a projected (ghost)
+ * occurrence. Walks the real occurrences rather than whole days, so a repeat
+ * keeps its actual start across a DST change, and an occurrence ending exactly
+ * at midnight does not claim the day it merely touches.
+ */
+export function timedCoveredDays(task: TaskResponse, from: Date, to: Date): Map<string, boolean> {
+	const covered = new Map<string, boolean>()
+	const rangeStart = dayjs(from).startOf('day')
+	const rangeEnd = dayjs(to).startOf('day')
+
+	for (const occurrence of expandOccurrences(task, rangeStart.toDate(), rangeEnd.toDate())) {
+		const start = dayjs(occurrence.start)
+		const end = dayjs(occurrence.end)
+		// The end is exclusive; a zero-length occurrence still shows on its day.
+		const last = end.isAfter(start) ? end.subtract(1, 'millisecond').startOf('day') : start.startOf('day')
+
+		let day = start.startOf('day')
+		if (day.isBefore(rangeStart)) {
+			day = rangeStart
+		}
+		for (; !day.isAfter(last) && day.isBefore(rangeEnd); day = day.add(1, 'day')) {
+			const key = day.format('YYYY-MM-DD')
+			// Real coverage wins over ghost coverage on the same day.
+			if (!occurrence.isGhost || !covered.has(key)) {
+				covered.set(key, occurrence.isGhost)
+			}
+		}
+	}
+
+	return covered
+}

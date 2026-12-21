@@ -42,7 +42,8 @@
 						:style="{'--chip-color': taskColor(item.task), '--chip-text': getTextColor(taskColor(item.task))}"
 						:title="chipTitle(item.task)"
 						:draggable="!item.isGhost"
-						@dragstart="onChipDragStart($event, item.task)"
+						@dragstart="onChipDragStart($event, item.task, day)"
+						@dragend="dragSource = null"
 						@click="emit('openTask', item.task.id)"
 					>
 						{{ item.task.title }}
@@ -82,7 +83,9 @@ const props = defineProps<{
 
 const emit = defineEmits<{
 	openTask: [taskId: number]
-	dropAllDay: [payload: {taskId: number, day: Date}]
+	// `fromDay` is the cell a chip was dragged out of; absent for drags that
+	// start outside the grid (the sidebar).
+	moveToDay: [payload: {taskId: number, day: Date, fromDay?: Date}]
 	createAllDay: [payload: {day: Date}]
 }>()
 
@@ -180,15 +183,23 @@ function onDragLeave(event: DragEvent, day: Date) {
 	}
 }
 
+// The cell a chip drag started in. A multi-day task has a chip on every day it
+// covers, so the move is measured from the grabbed one, not from its start.
+const dragSource = ref<{taskId: number, day: Date} | null>(null)
+
 function onDrop(event: DragEvent, day: Date) {
 	dropDay.value = null
+	const source = dragSource.value
+	dragSource.value = null
 	const taskId = Number(event.dataTransfer?.getData('text/plain'))
 	if (taskId) {
-		emit('dropAllDay', {taskId, day})
+		// Matched by id in case a dragend was missed and a sidebar drag follows.
+		emit('moveToDay', {taskId, day, fromDay: source?.taskId === taskId ? source.day : undefined})
 	}
 }
 
-function onChipDragStart(event: DragEvent, task: TaskResponse) {
+function onChipDragStart(event: DragEvent, task: TaskResponse, day: Date) {
+	dragSource.value = {taskId: task.id, day}
 	event.dataTransfer?.setData('text/plain', String(task.id))
 	if (event.dataTransfer) {
 		event.dataTransfer.effectAllowed = 'move'
