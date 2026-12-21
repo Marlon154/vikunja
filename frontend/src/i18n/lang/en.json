@@ -1255,6 +1255,7 @@
       "due": "Due {at}",
       "overdue": "Overdue",
       "closeTaskDetail": "Close task detail",
+      "openLink": "Open {host}",
       "title": "Task detail",
       "markAsDone": "Mark '{task}' as done",
       "scrollToBottom": "Scroll to bottom",

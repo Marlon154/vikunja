@@ -38,6 +38,10 @@
 		>
 			{{ (task.title ?? '').trim() }}
 		</h1>
+		<TaskExternalLink
+			:task="task"
+			class="external-link"
+		/>
 		<CustomTransition name="fade">
 			<span
 				v-if="loading && saving"
@@ -70,6 +74,7 @@ import BaseButton from '@/components/base/BaseButton.vue'
 import CustomTransition from '@/components/misc/CustomTransition.vue'
 import ColorBubble from '@/components/misc/ColorBubble.vue'
 import Done from '@/components/misc/Done.vue'
+import TaskExternalLink from '@/components/tasks/partials/TaskExternalLink.vue'
 
 import {useCopyToClipboard} from '@/composables/useCopyToClipboard'
 import {useDelayedLoading} from '@/composables/useDelayedLoading'
@@ -198,6 +203,17 @@ async function cancel(element: HTMLInputElement) {
 
 .title {
 	margin-block-end: 0;
+}
+
+// Too large a host must not push the title into a narrow column.
+.external-link {
+	flex: none;
+	max-inline-size: 40%;
+
+	@media screen and (max-width: $tablet) {
+		max-inline-size: 100%;
+		margin-block-end: .5rem;
+	}
 }
 
 // Out of flow so it doesn't squeeze the title while visible.

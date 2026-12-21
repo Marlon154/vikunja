@@ -148,6 +148,12 @@
 				<ChecklistSummary :task="task" />
 			</div>
 
+			<!-- Outside of .tasktext, whose line clamp would cut it off after a long pasted link. -->
+			<TaskExternalLink
+				:task="task"
+				class="external-link mis-2"
+			/>
+
 			<ProgressBar
 				v-if="(task.percent_done ?? 0) > 0"
 				:value="(task.percent_done ?? 0) * 100"
@@ -224,6 +230,7 @@ import type {Task as ITask} from '@/client/generated'
 import PriorityLabel from '@/components/tasks/partials/PriorityLabel.vue'
 import Labels from '@/components/tasks/partials/Labels.vue'
 import TaskGlanceTooltip from '@/components/tasks/partials/TaskGlanceTooltip.vue'
+import TaskExternalLink from '@/components/tasks/partials/TaskExternalLink.vue'
 import DeferTask from '@/components/tasks/partials/DeferTask.vue'
 import OverdueIndicator from '@/components/tasks/partials/OverdueIndicator.vue'
 import ChecklistSummary from '@/components/tasks/partials/ChecklistSummary.vue'
@@ -478,6 +485,31 @@ defineExpose({
 
 		flex: 1 0 50%;
 
+	}
+
+	.external-link {
+		position: relative;
+		max-inline-size: 40%;
+
+		// Extend the hit target like the checkbox's, the chip itself is only 24px high.
+		&::before {
+			content: '';
+			position: absolute;
+			inset-block-start: 50%;
+			inset-inline-start: 50%;
+			min-block-size: 44px;
+			min-inline-size: 44px;
+			block-size: 100%;
+			inline-size: 100%;
+			transform: translate(-50%, -50%);
+		}
+
+		// The host would push the favorite button into a second line.
+		@media screen and (max-width: $tablet) {
+			:deep(.host) {
+				display: none;
+			}
+		}
 	}
 
 	.dueDate {
