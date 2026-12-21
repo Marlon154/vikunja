@@ -64,6 +64,10 @@
 				>
 					{{ task.title }}
 				</RouterLink>
+				<TaskExternalLink
+					:task="task"
+					class="mis-1"
+				/>
 			</h3>
 			
 			<span
@@ -171,6 +175,7 @@ import ChecklistSummary from './ChecklistSummary.vue'
 import CommentCount from './CommentCount.vue'
 import SubtaskCount from './SubtaskCount.vue'
 import SubtaskToggle from './SubtaskToggle.vue'
+import TaskExternalLink from './TaskExternalLink.vue'
 
 import {getHexColor, getTaskIdentifier} from '@/helpers/task'
 import {parentTasks} from '@/helpers/taskRelations'
