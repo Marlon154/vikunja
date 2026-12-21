@@ -73,6 +73,7 @@ import {useWeekDayFromDate} from '@/helpers/time/formatDate'
 import {useProjects} from '@/composables/useProjects'
 import {dayKey, monthItemsByDay, type AllDayItem} from '../helpers/dayLayout'
 import {plannerTaskColor} from '../helpers/taskColor'
+import {getDraggedTaskId, setDraggedTask} from '../helpers/dragData'
 
 const props = defineProps<{
 	days: Date[]
@@ -95,9 +96,10 @@ const formatWeekday = useWeekDayFromDate()
 const itemsByDay = computed(() => monthItemsByDay(props.tasks, props.days))
 
 // Cleared whenever the visible month changes, so paging doesn't carry a cell's
-// expanded state over to whatever day lands in that position next.
+// expanded state over to whatever day lands in that position next. Compared by
+// value: a new Date for the same month must not collapse the cells.
 const expanded = reactive(new Set<string>())
-watch(() => props.month, () => expanded.clear())
+watch(() => dayjs(props.month).format('YYYY-MM'), () => expanded.clear())
 
 function itemsFor(day: Date): AllDayItem[] {
 	return itemsByDay.value.get(dayKey(day)) ?? []
@@ -191,8 +193,8 @@ function onDrop(event: DragEvent, day: Date) {
 	dropDay.value = null
 	const source = dragSource.value
 	dragSource.value = null
-	const taskId = Number(event.dataTransfer?.getData('text/plain'))
-	if (taskId) {
+	const taskId = getDraggedTaskId(event)
+	if (taskId !== null) {
 		// Matched by id in case a dragend was missed and a sidebar drag follows.
 		emit('moveToDay', {taskId, day, fromDay: source?.taskId === taskId ? source.day : undefined})
 	}
@@ -200,10 +202,7 @@ function onDrop(event: DragEvent, day: Date) {
 
 function onChipDragStart(event: DragEvent, task: TaskResponse, day: Date) {
 	dragSource.value = {taskId: task.id, day}
-	event.dataTransfer?.setData('text/plain', String(task.id))
-	if (event.dataTransfer) {
-		event.dataTransfer.effectAllowed = 'move'
-	}
+	setDraggedTask(event, task.id)
 }
 
 // Only an empty part of the cell creates; double-clicking a chip opens it.

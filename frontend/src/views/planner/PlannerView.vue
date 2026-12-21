@@ -112,7 +112,7 @@
 				v-if="viewMode === 'month'"
 				:days="days"
 				:tasks="visibleGridTasks"
-				:month="monthStart.toDate()"
+				:month="monthDate"
 				@openTask="openTask"
 				@moveToDay="onMoveToDay"
 				@createAllDay="onCreateAllDay"
@@ -219,6 +219,9 @@ watch([dayStartHour, dayEndHour], () => userZoomed.value = false)
 const weekStart = computed(() => authStore.settings.week_start ?? 0)
 
 const monthStart = computed(() => dayjs(anchor.value).startOf('month'))
+// Computed, not built in the template: a fresh Date per render would look like
+// a new month to the grid on every unrelated re-render.
+const monthDate = computed(() => monthStart.value.toDate())
 
 const days = computed<Date[]>(() => {
 	if (viewMode.value === 'month') {
@@ -254,7 +257,7 @@ const rangeLabel = computed(() => {
 })
 
 const overdueEnabled = computed(() => settings.value.showOverdue)
-const {sidebarTasks, gridTasks, overdueTasks, isLoading, loadError, updateTask, scheduleTask, refresh} = usePlannerTasks(range, sidebarFilter, sidebarSort, overdueEnabled)
+const {sidebarTasks, gridTasks, overdueTasks, isLoading, loadError, updateTask, scheduleTasks, refresh} = usePlannerTasks(range, sidebarFilter, sidebarSort, overdueEnabled)
 
 function findTask(taskId: number): TaskResponse | undefined {
 	return gridTasks.value.get(taskId)
@@ -422,7 +425,8 @@ async function onCreated(tasks: Task[]) {
 	}
 	createCtx.value = null
 	const ids = tasks.map(task => task.id).filter((id): id is number => id !== undefined)
-	await Promise.all(ids.map(id => scheduleTask(id, {start_date: ctx.startDate, end_date: ctx.endDate})))
+	await scheduleTasks(ids, {start_date: ctx.startDate, end_date: ctx.endDate})
+	// Also when placing one failed: it exists, and belongs in the sidebar then.
 	await refresh()
 }
 

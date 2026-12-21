@@ -255,6 +255,29 @@ test.describe('Planner', () => {
 			await expect(more).toBeHidden()
 		})
 
+		// Only paging to another month resets the expanded cells. Anything else
+		// that re-renders the planner (a refetch, a toolbar toggle) must not.
+		test('keeps a day expanded while the planner re-renders', async ({authenticatedPage: page}) => {
+			await TaskFactory.create(15, {
+				project_id: projects[0].id,
+				title: (i: number) => `Crowded task ${i}`,
+				start_date: thisMonthAt(15, 9),
+				end_date: thisMonthAt(15, 10),
+			}, false)
+
+			await openMonth(page)
+
+			const cell = cellFor(page, 15)
+			await cell.locator('.month-more').click()
+			await expect(cell.locator('.month-chip')).toHaveCount(15)
+
+			await page.getByRole('button', {name: 'Hide the sidebar'}).click()
+			await expect(page.locator('.planner-sidebar')).toBeHidden()
+
+			await expect(cell.locator('.month-chip')).toHaveCount(15)
+			await expect(cell.locator('.month-more')).toBeHidden()
+		})
+
 		// A drop on a month day moves the task there as it is. It used to pin start
 		// and end to midnight, turning any timed task into a one-day all-day one.
 		test('dragging a chip to another day keeps its time and length', async ({authenticatedPage: page, apiContext}) => {

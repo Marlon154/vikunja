@@ -124,6 +124,7 @@ import FilterPopup from '@/components/project/partials/FilterPopup.vue'
 import PriorityLabel from '@/components/tasks/partials/PriorityLabel.vue'
 import {useProjects} from '@/composables/useProjects'
 import {plannerTaskColor} from './helpers/taskColor'
+import {getDraggedTaskId, setDraggedTask} from './helpers/dragData'
 import {overdueAnchor} from './helpers/overdue'
 
 defineProps<{
@@ -175,8 +176,8 @@ function onDragLeave(event: DragEvent) {
 
 function onDrop(event: DragEvent) {
 	isDropTarget.value = false
-	const taskId = Number(event.dataTransfer?.getData('text/plain'))
-	if (taskId) {
+	const taskId = getDraggedTaskId(event)
+	if (taskId !== null) {
 		emit('unschedule', taskId)
 	}
 }
@@ -197,10 +198,7 @@ function overdueDateLabel(task: TaskResponse): string {
 }
 
 function onDragStart(event: DragEvent, task: TaskResponse) {
-	event.dataTransfer?.setData('text/plain', String(task.id))
-	if (event.dataTransfer) {
-		event.dataTransfer.effectAllowed = 'move'
-	}
+	setDraggedTask(event, task.id)
 }
 </script>
 

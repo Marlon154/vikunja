@@ -60,6 +60,7 @@ import dayjs from 'dayjs'
 import CalendarBlock from './CalendarBlock.vue'
 import type {TimedBlock} from '../helpers/dayLayout'
 import {useLongPress} from '../helpers/useLongPress'
+import {getDraggedTaskId} from '../helpers/dragData'
 
 const props = defineProps<{
 	day: Date
@@ -123,8 +124,8 @@ function onDragLeave(event: DragEvent) {
 
 function onDrop(event: DragEvent) {
 	isDropTarget.value = false
-	const taskId = Number(event.dataTransfer?.getData('text/plain'))
-	if (!taskId || !columnEl.value) {
+	const taskId = getDraggedTaskId(event)
+	if (taskId === null || !columnEl.value) {
 		return
 	}
 

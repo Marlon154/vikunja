@@ -114,6 +114,22 @@ describe('expandOccurrences', () => {
 		expect(out[0].start.getDate()).toBe(3)
 	})
 
+	// The month grid shows up to six weeks; the iteration cap must not cut a
+	// short repeat off before the end of that window.
+	it('projects a five-minute repeat to the end of a six-week window', () => {
+		const task = makeTask({
+			start_date: new Date('2026-06-01T00:00:00').toISOString(),
+			end_date: new Date('2026-06-01T00:01:00').toISOString(),
+			repeat_after: 5 * 60,
+		})
+		const rangeEnd = new Date('2026-07-13T00:00:00')
+
+		const out = expandOccurrences(task, new Date('2026-06-01T00:00:00'), rangeEnd)
+
+		const last = out[out.length - 1].start
+		expect(rangeEnd.getTime() - last.getTime()).toBeLessThanOrEqual(5 * 60 * 1000)
+	})
+
 	it('does not project ghosts for from-current-date repeats', () => {
 		// The next occurrence depends on when the user completes the task, so any
 		// projection would be fiction; only the real stored instance shows.

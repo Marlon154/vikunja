@@ -256,7 +256,10 @@ export function usePlannerTasks(
 	// rolls it back (with an error toast) if the request fails.
 	const updateMutation = useUpdateTaskMutation(true)
 
-	async function patchDates({id, ...dates}: PlannerTaskDates) {
+	// Resolves to whether the change was saved and never rejects: the mutation
+	// has already rolled a failure back and shown its error, so callers (mostly
+	// drop handlers that cannot await) have nothing left to handle.
+	async function patchDates({id, ...dates}: PlannerTaskDates): Promise<boolean> {
 		// Only send the fields the caller actually set: the optimistic update
 		// merges this object over the cached task, and a key present as undefined
 		// would blank that date until the server response restored it.
@@ -267,7 +270,15 @@ export function usePlannerTasks(
 				payload[field] = dateForApi(date)
 			}
 		}
-		await updateMutation.mutateAsync(payload)
+		try {
+			await updateMutation.mutateAsync(payload)
+			return true
+		} catch {
+			return false
+		}
+	}
+
+	function notifySaved() {
 		success({message: i18n.global.t('planner.saved')})
 	}
 
@@ -275,14 +286,19 @@ export function usePlannerTasks(
 		if (!tasksById.value.has(dates.id)) {
 			return
 		}
-		await patchDates(dates)
+		if (await patchDates(dates)) {
+			notifySaved()
+		}
 	}
 
-	// Schedule a freshly created task (not in any planner list yet) into the
-	// painted slot. Used by the create-by-gesture flow, where AddTask creates a
-	// dateless task that we then place.
-	async function scheduleTask(taskId: number, dates: {start_date: Date | null, end_date: Date | null}) {
-		await patchDates({id: taskId, ...dates})
+	// Schedule freshly created tasks (not in any planner list yet) into the
+	// painted slot. Used by the create-by-gesture flow, where AddTask creates
+	// dateless tasks that we then place. One confirmation for the whole batch.
+	async function scheduleTasks(taskIds: number[], dates: {start_date: Date | null, end_date: Date | null}) {
+		const saved = await Promise.all(taskIds.map(id => patchDates({id, ...dates})))
+		if (saved.some(Boolean)) {
+			notifySaved()
+		}
 	}
 
 	// Pull the lists back from the server — needed after creating tasks, which
@@ -298,7 +314,7 @@ export function usePlannerTasks(
 		isLoading,
 		loadError,
 		updateTask,
-		scheduleTask,
+		scheduleTasks,
 		refresh,
 	}
 }

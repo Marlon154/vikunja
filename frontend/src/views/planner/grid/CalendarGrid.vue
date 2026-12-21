@@ -114,6 +114,7 @@ import CalendarDayColumn from './CalendarDayColumn.vue'
 import {allDayItemsByDay as buildAllDayItemsByDay, timedBlocksByDay, dayKey} from '../helpers/dayLayout'
 import {ALL_DAY_DROP_TARGET} from '../helpers/types'
 import {plannerTaskColor} from '../helpers/taskColor'
+import {getDraggedTaskId, setDraggedTask} from '../helpers/dragData'
 import {useLongPress} from '../helpers/useLongPress'
 
 const props = defineProps<{
@@ -148,8 +149,8 @@ provide(ALL_DAY_DROP_TARGET, allDayDropDay)
 
 function onAllDayDrop(event: DragEvent, day: Date) {
 	allDayDropDay.value = null
-	const taskId = Number(event.dataTransfer?.getData('text/plain'))
-	if (taskId) {
+	const taskId = getDraggedTaskId(event)
+	if (taskId !== null) {
 		emit('dropAllDay', {taskId, day})
 	}
 }
@@ -169,10 +170,7 @@ function onAllDayDragLeave(event: DragEvent, day: Date) {
 }
 
 function onChipDragStart(event: DragEvent, task: TaskResponse) {
-	event.dataTransfer?.setData('text/plain', String(task.id))
-	if (event.dataTransfer) {
-		event.dataTransfer.effectAllowed = 'move'
-	}
+	setDraggedTask(event, task.id)
 }
 
 function onAllDayCell(target: EventTarget | null): boolean {
