@@ -632,6 +632,15 @@ func collectLegalLinks(node map[string]any, prefix string, found map[string]Lega
 	}
 }
 
+var generatedServiceSecret string
+
+// ServiceSecretIsPersistent reports whether service.secret survives a restart. Data encrypted with
+// the generated fallback would be unreadable after the next start.
+func ServiceSecretIsPersistent() bool {
+	secret := ServiceSecret.GetString()
+	return secret != "" && secret != generatedServiceSecret
+}
+
 // generateServiceSecretIfEmpty sets a random service.secret when none was configured.
 // service.secret must have no default until this runs, otherwise an empty value is
 // indistinguishable from a configured one and the service.jwtsecret deprecation
@@ -646,6 +655,7 @@ func generateServiceSecretIfEmpty() {
 		log.Fatal(err.Error())
 	}
 
+	generatedServiceSecret = secret
 	ServiceSecret.setDefault(secret)
 }
 
