@@ -96,8 +96,14 @@
 						:class="{
 							'has-check': chipEditable(item),
 							'is-completing': quickDone?.isLeaving(item.task, 'grid'),
+							'is-linked-task': relations?.isLinked(item.task),
+							'has-order-warning': chipConflict(item),
 						}"
 						:style="{'--chip-color': taskColor(item.task), '--chip-text': getTextColor(taskColor(item.task))}"
+						@mouseenter="relations?.hover(item.task)"
+						@mouseleave="relations?.hover(null)"
+						@focusin="relations?.hover(item.task)"
+						@focusout="relations?.hover(null)"
 					>
 						<button
 							class="all-day-chip"
@@ -121,6 +127,11 @@
 							/>
 							{{ item.task.title }}
 						</button>
+						<PlannerOrderWarning
+							v-if="chipConflict(item)"
+							:task="item.task"
+							class="chip-warning"
+						/>
 						<PlannerDoneCheck
 							v-if="chipEditable(item)"
 							:task="item.task"
@@ -198,6 +209,7 @@ import BaseButton from '@/components/base/BaseButton.vue'
 import CalendarDayColumn from './CalendarDayColumn.vue'
 import FoldedDayStrip from './FoldedDayStrip.vue'
 import PlannerDoneCheck from '../PlannerDoneCheck.vue'
+import PlannerOrderWarning from '../PlannerOrderWarning.vue'
 import {allDayItemsByDay as buildAllDayItemsByDay, timedBlocksByDay, dayKey} from '../helpers/dayLayout'
 import {
 	ALL_DAY_DROP_TARGET,
@@ -205,6 +217,7 @@ import {
 	PLANNER_FOLD_HOVER,
 	PLANNER_PLACEMENT,
 	PLANNER_QUICK_DONE,
+	PLANNER_RELATIONS,
 } from '../helpers/types'
 import {plannerTaskColor} from '../helpers/taskColor'
 import {useHoverOpen} from '../helpers/useHoverOpen'
@@ -245,9 +258,10 @@ const emit = defineEmits<{
 
 const projectList = useProjects()
 const quickDone = inject(PLANNER_QUICK_DONE, null)
+const relations = inject(PLANNER_RELATIONS, null)
 const placement = inject(PLANNER_PLACEMENT, null)
 const access = usePlannerAccess()
-const {chipEditable, chipReadOnly, chipLabel} = useChipAccess()
+const {chipEditable, chipReadOnly, chipLabel, chipConflict} = useChipAccess()
 const {store: timeFormat} = useTimeFormat()
 const bodyEl = ref<HTMLElement | null>(null)
 const scrollbarWidth = ref(0)
@@ -466,7 +480,9 @@ function taskColor(task: TaskResponse): string {
 // All-day chips are single-line; surface the project name via the tooltip.
 function chipTitle(task: TaskResponse): string {
 	const project = projectList.projects[task.project_id]?.title
-	return project ? `${task.title} · ${project}` : task.title
+	const title = project ? `${task.title} · ${project}` : task.title
+	const related = access.isBusy(task) ? '' : relations?.describe(task)
+	return related ? `${title}\n${related}` : title
 }
 
 // Choose a zoom level so the working-hours window fills the visible grid, then
@@ -690,6 +706,19 @@ $gutter-width-mobile: 2.6rem;
 }
 
 // Qualified to outrank the check's own default placement.
+.all-day-item.has-order-warning .all-day-chip {
+	padding-inline-end: 2.4rem;
+}
+
+.all-day-item .chip-warning {
+	inset-block: 0;
+	inset-inline-end: 1.25rem;
+	inline-size: .85rem;
+	block-size: .85rem;
+	margin-block: auto;
+	font-size: .85rem;
+}
+
 .all-day-item .chip-check {
 	inset-block-start: 0;
 	inset-inline-end: 1px;

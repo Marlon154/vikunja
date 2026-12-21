@@ -106,8 +106,14 @@
 						:class="{
 							'has-check': chipEditable(item),
 							'is-completing': quickDone?.isLeaving(item.task, 'grid'),
+							'is-linked-task': relations?.isLinked(item.task),
+							'has-order-warning': chipConflict(item),
 						}"
 						:style="{'--chip-color': taskColor(item.task), '--chip-text': getTextColor(taskColor(item.task))}"
+						@mouseenter="relations?.hover(item.task)"
+						@mouseleave="relations?.hover(null)"
+						@focusin="relations?.hover(item.task)"
+						@focusout="relations?.hover(null)"
 					>
 						<button
 							class="month-chip"
@@ -131,6 +137,11 @@
 							/>
 							{{ item.task.title }}
 						</button>
+						<PlannerOrderWarning
+							v-if="chipConflict(item)"
+							:task="item.task"
+							class="chip-warning"
+						/>
 						<PlannerDoneCheck
 							v-if="chipEditable(item)"
 							:task="item.task"
@@ -164,8 +175,9 @@ import {useProjects} from '@/composables/useProjects'
 import {dayKey, monthItemsByDay, type AllDayItem} from '../helpers/dayLayout'
 import {plannerTaskColor} from '../helpers/taskColor'
 import {monthColumns} from '../helpers/workWeek'
-import {PLANNER_DRAG_FROM_DAY, PLANNER_PLACEMENT, PLANNER_QUICK_DONE} from '../helpers/types'
+import {PLANNER_DRAG_FROM_DAY, PLANNER_PLACEMENT, PLANNER_QUICK_DONE, PLANNER_RELATIONS} from '../helpers/types'
 import PlannerDoneCheck from '../PlannerDoneCheck.vue'
+import PlannerOrderWarning from '../PlannerOrderWarning.vue'
 import {usePlannerAccess} from '../helpers/usePlannerAccess'
 import {useChipAccess} from '../helpers/useChipAccess'
 
@@ -190,9 +202,10 @@ const emit = defineEmits<{
 
 const projectList = useProjects()
 const quickDone = inject(PLANNER_QUICK_DONE, null)
+const relations = inject(PLANNER_RELATIONS, null)
 const placement = inject(PLANNER_PLACEMENT, null)
 const access = usePlannerAccess()
-const {chipEditable, chipReadOnly, chipLabel} = useChipAccess()
+const {chipEditable, chipReadOnly, chipLabel, chipConflict} = useChipAccess()
 
 // A task picked in the sidebar goes to the day that is clicked or tapped, chips included.
 function onPlace(event: MouseEvent, day: Date) {
@@ -320,7 +333,9 @@ function taskColor(task: TaskResponse): string {
 // Chips are single-line and often clipped; surface the project in the tooltip.
 function chipTitle(task: TaskResponse): string {
 	const project = projectList.projects[task.project_id]?.title
-	return project ? `${task.title} · ${project}` : task.title
+	const title = project ? `${task.title} · ${project}` : task.title
+	const related = access.isBusy(task) ? '' : relations?.describe(task)
+	return related ? `${title}\n${related}` : title
 }
 
 const dropDay = ref<string | null>(null)
@@ -589,6 +604,19 @@ function onDblClick(event: MouseEvent, day: Date) {
 }
 
 // Qualified to outrank the check's own default placement.
+.month-item.has-order-warning .month-chip {
+	padding-inline-end: 2.4rem;
+}
+
+.month-item .chip-warning {
+	inset-block: 0;
+	inset-inline-end: 1.25rem;
+	inline-size: .85rem;
+	block-size: .85rem;
+	margin-block: auto;
+	font-size: .85rem;
+}
+
 .month-item .chip-check {
 	inset-block-start: 0;
 	inset-inline-end: 1px;

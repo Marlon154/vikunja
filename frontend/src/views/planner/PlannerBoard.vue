@@ -191,6 +191,13 @@
 			/>
 		</div>
 
+		<PlanSubtasksModal
+			v-if="sequenceCtx"
+			:parent="sequenceCtx.parent"
+			:steps="sequenceCtx.steps"
+			@answer="answerSequence"
+		/>
+
 		<PlannerCreateTaskModal
 			v-if="createCtx"
 			:context="createCtx.label"
@@ -214,6 +221,7 @@ import Message from '@/components/misc/Message.vue'
 import PlannerSidebar from './PlannerSidebar.vue'
 import PlannerSettings from './PlannerSettings.vue'
 import PlannerCreateTaskModal from './PlannerCreateTaskModal.vue'
+import PlanSubtasksModal from './PlanSubtasksModal.vue'
 import CalendarGrid from './grid/CalendarGrid.vue'
 import MonthGrid from './grid/MonthGrid.vue'
 
@@ -224,7 +232,9 @@ import {useCurrentProject} from '@/composables/useCurrentProject'
 import {useIncludeSubprojects} from '@/composables/useIncludeSubprojects'
 import type {TaskFilterParams} from '@/client/queries/tasks'
 import {useCalendarSettings} from './helpers/useCalendarSettings'
+import type {PlannerHours} from './helpers/plannerRelations'
 import {usePlannerGridActions} from './helpers/usePlannerGridActions'
+import {usePlannerRelations} from './helpers/usePlannerRelations'
 import {
 	usePlannerTasks,
 	type PlannerRange,
@@ -472,6 +482,7 @@ const busyOwnProjects = computed<ReadonlySet<number> | null>(() => {
 
 const overdueEnabled = computed(() => settings.value.show_overdue)
 const {
+	tasksById,
 	sidebarTasks,
 	gridTasks,
 	busyTasks,
@@ -479,17 +490,14 @@ const {
 	isLoading,
 	loadError,
 	updateTask,
+	updateTasks,
 	scheduleTask,
 	toggleDone,
 	isLingering,
 	refresh,
 } = usePlannerTasks(range, sidebarFilter, sidebarSort, overdueEnabled, {scope: taskScope, busyOwnProjects})
 
-function findTask(taskId: number): TaskResponse | undefined {
-	return gridTasks.value.get(taskId)
-		?? sidebarTasks.value.find(t => t.id === taskId)
-		?? overdueTasks.value.find(t => t.id === taskId)
-}
+const findTask = (taskId: number) => tasksById.value.get(taskId)
 
 // What the user may change. Task lists carry no permissions, so a task's are its project's.
 const accessContext = computed<PlannerAccessContext>(() => {
@@ -529,10 +537,29 @@ const visibleGridTasks = computed(() => [
 const slotMinutes = computed(() => Math.max(Math.round(settings.value.slot_minutes) || 0, 5))
 const defaultDurationMinutes = computed(() => Math.max(Math.round(settings.value.default_duration_minutes) || 0, 5))
 
+function plannerHours(): PlannerHours {
+	const startMinutes = dayStartHour.value * 60
+	const endMinutes = dayEndHour.value * 60
+	return {
+		startMinutes,
+		endMinutes: endMinutes > startMinutes ? endMinutes : 24 * 60,
+		workDays: workDayMask(authStore.settings.work_days),
+	}
+}
+
+usePlannerRelations({
+	findTask,
+	updateTask,
+	canEdit,
+	hours: plannerHours,
+})
+
 const {
 	picked,
 	placementSeconds,
 	createCtx,
+	sequenceCtx,
+	answerSequence,
 	onDropTask,
 	unscheduleTask,
 	onUpdateBlock,
@@ -544,12 +571,14 @@ const {
 } = usePlannerGridActions({
 	findTask,
 	updateTask,
+	updateTasks,
 	scheduleTask,
 	toggleDone,
 	isLingering,
 	refresh,
 	showDone: () => settings.value.show_done,
 	defaultDurationMinutes,
+	hours: plannerHours,
 	canEdit,
 	canCreate,
 	// The sheet covers the grid the task is to be placed on.

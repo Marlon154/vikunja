@@ -315,9 +315,8 @@ export function usePlannerTasks(
 		|| busyQuery.isError.value,
 	)
 
-	// `before` is the task as it was, when the planner knows it: the save can then be undone,
-	// which puts back exactly the fields it changed.
-	async function patchDates({id, duration, ...dates}: PlannerTaskDates, before?: TaskResponse) {
+	// `undo` puts back exactly the fields the change sets.
+	function changeAndUndo({id, duration, ...dates}: PlannerTaskDates, before?: TaskResponse) {
 		// Only send the fields the caller actually set: the optimistic update
 		// merges this object over the cached task, and a key present as undefined
 		// would blank that date until the server response restored it.
@@ -334,29 +333,58 @@ export function usePlannerTasks(
 			payload.duration = duration
 			undo.duration = before?.duration ?? 0
 		}
+		return {
+			payload,
+			undo,
+		}
+	}
+
+	// One toast for the planner's saves: a run of drags would otherwise stack one per drag,
+	// each staying for as long as its undo is on offer.
+	function notifySaved(message: string, undos: (Task & {id: number})[]) {
+		success({message}, undos.length > 0
+			? [{
+				title: i18n.global.t('task.undo'),
+				callback: () => undos.forEach(undo => updateMutation.mutate(undo)),
+			}]
+			: [], {id: SAVED_TOAST_ID})
+	}
+
+	// `before` is the task as it was, when the planner knows it: the save can then be undone.
+	async function patchDates(dates: PlannerTaskDates, before?: TaskResponse) {
+		const {payload, undo} = changeAndUndo(dates, before)
 		try {
 			await updateMutation.mutateAsync(payload)
 		} catch {
 			// The shared mutation already rolled back and reported the error.
 			return
 		}
-		const actions = before
-			? [{
-				title: i18n.global.t('task.undo'),
-				callback: () => updateMutation.mutate(undo),
-			}]
-			: []
-		// One toast for the planner's saves: a run of drags would otherwise stack one per drag,
-		// each staying for as long as its undo is on offer.
-		success({message: i18n.global.t('planner.saved')}, actions, {id: SAVED_TOAST_ID})
+		notifySaved(i18n.global.t('planner.saved'), before ? [undo] : [])
 	}
 
-	async function updateTask(dates: PlannerTaskDates) {
-		const before = tasksById.value.get(dates.id)
+	async function updateTask(dates: PlannerTaskDates, known?: TaskResponse) {
+		const before = tasksById.value.get(dates.id) ?? known
 		if (!before) {
 			return
 		}
 		await patchDates(dates, {...before})
+	}
+
+	/** Saves several tasks as one step, with one undo for all of them. */
+	async function updateTasks(changes: {task: TaskResponse, dates: Omit<PlannerTaskDates, 'id'>}[]) {
+		const undos: (Task & {id: number})[] = []
+		try {
+			for (const {task, dates} of changes) {
+				const {payload, undo} = changeAndUndo({...dates, id: task.id}, {...task})
+				await updateMutation.mutateAsync(payload)
+				undos.push(undo)
+			}
+		} catch {
+			// The shared mutation reported it; what was saved before can still be undone.
+		}
+		if (undos.length > 0) {
+			notifySaved(i18n.global.t('planner.sequence.saved', {count: undos.length}, undos.length), undos)
+		}
 	}
 
 	// Schedule a freshly created task (not in any planner list yet) into the
@@ -376,6 +404,7 @@ export function usePlannerTasks(
 	}
 
 	return {
+		tasksById,
 		gridTasks,
 		busyTasks,
 		sidebarTasks,
@@ -383,6 +412,7 @@ export function usePlannerTasks(
 		isLoading,
 		loadError,
 		updateTask,
+		updateTasks,
 		scheduleTask,
 		toggleDone,
 		isLingering,

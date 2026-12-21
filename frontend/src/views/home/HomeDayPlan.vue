@@ -253,6 +253,13 @@
 			</aside>
 		</div>
 
+		<PlanSubtasksModal
+			v-if="sequenceCtx"
+			:parent="sequenceCtx.parent"
+			:steps="sequenceCtx.steps"
+			@answer="answerSequence"
+		/>
+
 		<PlannerCreateTaskModal
 			v-if="createCtx"
 			:context="createCtx.label"
@@ -274,6 +281,7 @@ import Message from '@/components/misc/Message.vue'
 import Icon from '@/components/misc/Icon'
 import CalendarGrid from '@/views/planner/grid/CalendarGrid.vue'
 import PlannerCreateTaskModal from '@/views/planner/PlannerCreateTaskModal.vue'
+import PlanSubtasksModal from '@/views/planner/PlanSubtasksModal.vue'
 import FocusTaskRow from './FocusTaskRow.vue'
 
 import {parseDateOrNull} from '@/helpers/parseDateOrNull'
@@ -281,7 +289,10 @@ import {formatDate} from '@/helpers/time/formatDate'
 import {formatDuration} from '@/helpers/time/taskDuration'
 import {useCalendarSettings} from '@/views/planner/helpers/useCalendarSettings'
 import {usePlannerTasks, type PlannerRange, type PlannerSidebarSort} from '@/views/planner/helpers/usePlannerTasks'
+import type {PlannerHours} from '@/views/planner/helpers/plannerRelations'
 import {usePlannerGridActions} from '@/views/planner/helpers/usePlannerGridActions'
+import {usePlannerRelations} from '@/views/planner/helpers/usePlannerRelations'
+import {workDayMask} from '@/views/planner/helpers/workWeek'
 import {canCreateInPlanner, canEditPlannerTask, type PlannerAccessContext} from '@/views/planner/helpers/plannerAccess'
 import {PLANNER_TASK_ACCESS} from '@/views/planner/helpers/types'
 import {useProjects} from '@/composables/useProjects'
@@ -347,23 +358,21 @@ const sidebarFilter = ref<TaskFilterParams>({filter: '', q: '', filter_include_n
 const sidebarSort = ref<PlannerSidebarSort>('none')
 const overdueEnabled = ref(true)
 const {
+	tasksById,
 	gridTasks,
 	sidebarTasks,
 	overdueTasks,
 	isLoading,
 	loadError,
 	updateTask,
+	updateTasks,
 	scheduleTask,
 	toggleDone,
 	isLingering,
 	refresh,
 } = usePlannerTasks(range, sidebarFilter, sidebarSort, overdueEnabled)
 
-function findTask(taskId: number): TaskResponse | undefined {
-	return gridTasks.value.get(taskId)
-		?? sidebarTasks.value.find(task => task.id === taskId)
-		?? overdueTasks.value.find(task => task.id === taskId)
-}
+const findTask = (taskId: number) => tasksById.value.get(taskId)
 
 // What the user may change, as on the planner page: a task's permissions are its project's.
 const projectList = useProjects()
@@ -381,10 +390,30 @@ const canCreate = computed(() => canCreateInPlanner(null, {
 
 provide(PLANNER_TASK_ACCESS, {canEdit, isBusy: () => false, canCreate})
 
+function plannerHours(): PlannerHours {
+	const startMinutes = dayStartHour.value * 60
+	const endMinutes = dayEndHour.value * 60
+	return {
+		startMinutes,
+		endMinutes: endMinutes > startMinutes ? endMinutes : 24 * 60,
+		workDays: workDayMask(authStore.settings.work_days),
+	}
+}
+
+usePlannerRelations({
+	findTask,
+	updateTask,
+	canEdit,
+	hours: plannerHours,
+})
+
 const {
 	picked,
 	startDrag,
 	createCtx,
+	sequenceCtx,
+	answerSequence,
+	planTask,
 	onDropTask,
 	onUpdateBlock,
 	onDropAllDay,
@@ -395,12 +424,14 @@ const {
 } = usePlannerGridActions({
 	findTask,
 	updateTask,
+	updateTasks,
 	scheduleTask,
 	toggleDone,
 	isLingering,
 	refresh,
 	showDone: () => settings.value.show_done,
 	defaultDurationMinutes,
+	hours: plannerHours,
 	canEdit,
 	canCreate,
 })
@@ -524,7 +555,7 @@ async function planSuggestion() {
 	planningSuggestion.value = true
 	try {
 		for (const entry of fill.items) {
-			await onDropTask({
+			await planTask({
 				taskId: entry.item.id,
 				minutes: minutesOfDay(new Date(entry.start)),
 				day: day.value,

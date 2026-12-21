@@ -81,3 +81,20 @@ export interface PlannerTaskAccess {
 }
 
 export const PLANNER_TASK_ACCESS: InjectionKey<PlannerTaskAccess> = Symbol('plannerTaskAccess')
+
+// How a task's place in the plan has to do with other tasks. Provided by the planner; every
+// surface marks its tasks with it.
+export interface PlannerRelations {
+	// The task under the pointer or in focus, whose linked tasks stand out.
+	hover: (task: TaskResponse | null) => void
+	isLinked: (task: TaskResponse) => boolean
+	// Titles of the open tasks this one has to wait for.
+	waitingFor: (task: TaskResponse) => string[]
+	// The task it has to wait for but is planned before the end of; null for one that can't be moved.
+	conflictOf: (task: TaskResponse) => TaskResponse | null
+	moveBehind: (task: TaskResponse) => Promise<void>
+	// One line each for its parent and what it waits for; empty without either.
+	describe: (task: TaskResponse) => string
+}
+
+export const PLANNER_RELATIONS: InjectionKey<PlannerRelations> = Symbol('plannerRelations')

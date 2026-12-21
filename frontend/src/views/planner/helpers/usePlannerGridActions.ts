@@ -13,13 +13,22 @@ import {usePlannerTimeFormatter} from './usePlannerTimeFormatter'
 import type {usePlannerTasks} from './usePlannerTasks'
 import {PLANNER_PLACEMENT, PLANNER_QUICK_DONE} from './types'
 import {atMinutesOfDay, daysBetween, moveTaskByDays} from './plannerDates'
+import {planSequence, unplannedSubtasks, type PlannerHours, type SequenceStep} from './plannerRelations'
 import {durationToKeep, slotSecondsFor} from './plannerDuration'
 
 type PlannerTasks = ReturnType<typeof usePlannerTasks>
 
+/** A task dropped on the time grid. */
+export interface TaskDrop {
+	taskId: number
+	minutes: number
+	day: Date
+}
+
 export interface PlannerGridActionsOptions {
 	findTask: (taskId: number) => TaskResponse | undefined
 	updateTask: PlannerTasks['updateTask']
+	updateTasks: PlannerTasks['updateTasks']
 	scheduleTask: PlannerTasks['scheduleTask']
 	toggleDone: PlannerTasks['toggleDone']
 	isLingering: PlannerTasks['isLingering']
@@ -27,6 +36,7 @@ export interface PlannerGridActionsOptions {
 	// Done tasks stay on the grid while this is true.
 	showDone: () => boolean
 	defaultDurationMinutes: Ref<number>
+	hours: () => PlannerHours
 	// Whether a task may be moved, resized, unscheduled, placed or completed. Default: always.
 	canEdit?: (task: TaskResponse) => boolean
 	// Whether a click or drag on empty time creates a task. Default: always.
@@ -41,14 +51,16 @@ export interface PlannerGridActionsOptions {
  * called from the setup of the component that renders them.
  */
 export function usePlannerGridActions({
-	findTask,
+	findTask: findListedTask,
 	updateTask,
+	updateTasks,
 	scheduleTask,
 	toggleDone,
 	isLingering,
 	refresh,
 	showDone,
 	defaultDurationMinutes,
+	hours,
 	canEdit = () => true,
 	canCreate = ref(true),
 	onPick,
@@ -56,7 +68,14 @@ export function usePlannerGridActions({
 	const router = useRouter()
 	const {t} = useI18n({useScope: 'global'})
 
-	// Only a task of this planner's own lists can be changed from it.
+	const picked = ref<TaskResponse | null>(null)
+
+	// A task picked from elsewhere may be in none of this planner's lists.
+	function findTask(taskId: number): TaskResponse | undefined {
+		return findListedTask(taskId) ?? (picked.value?.id === taskId ? picked.value : undefined)
+	}
+
+	// Only a task of this planner's own lists, or the picked one, can be changed from it.
 	function canEditId(taskId: number): boolean {
 		const task = findTask(taskId)
 		return task !== undefined && canEdit(task)
@@ -77,7 +96,6 @@ export function usePlannerGridActions({
 	})
 
 	const draggedSeconds = ref<number | null>(null)
-	const picked = ref<TaskResponse | null>(null)
 	const placementSeconds = computed(() => draggedSeconds.value
 		?? (picked.value ? slotSecondsFor(picked.value, defaultDurationMinutes.value) : null))
 	function startDrag(task: TaskResponse) {
@@ -108,14 +126,15 @@ export function usePlannerGridActions({
 		return !!dueDate && dayjs(dueDate).isBefore(dayjs().startOf('day'))
 	}
 
-	function onDropTask({taskId, minutes, day}: {taskId: number, minutes: number, day: Date}) {
+	function planTask({taskId, minutes, day}: TaskDrop) {
+		const task = findTask(taskId)
 		picked.value = null
-		if (!canEditId(taskId)) {
+		if (!task || !canEdit(task)) {
 			return
 		}
 		const start = atMinutesOfDay(day, minutes)
 		// A task takes up as much time as it lasts; the default is for tasks that don't say.
-		const seconds = slotSecondsFor(findTask(taskId), defaultDurationMinutes.value)
+		const seconds = slotSecondsFor(task, defaultDurationMinutes.value)
 		const end = start.add(seconds, 'second')
 		const partial: Parameters<typeof updateTask>[0] = {
 			id: taskId,
@@ -126,10 +145,54 @@ export function usePlannerGridActions({
 		// Rescheduling an overdue task also defers its missed deadline — otherwise
 		// it would stay "overdue" despite now being planned. Future deadlines are
 		// left alone: timeboxing work doesn't move its due date.
-		if (hasPastDue(findTask(taskId))) {
+		if (hasPastDue(task)) {
 			partial.due_date = end.toDate()
 		}
-		return updateTask(partial)
+		return updateTask(partial, task)
+	}
+
+	// A task with unplanned subtasks waiting for the answer whether to plan those instead.
+	const sequenceCtx = ref<{drop: TaskDrop, parent: TaskResponse, steps: SequenceStep[]} | null>(null)
+
+	function onDropTask(drop: TaskDrop) {
+		const parent = findTask(drop.taskId)
+		const subtasks = parent && canEdit(parent) && !parseDateOrNull(parent.start_date)
+			? unplannedSubtasks(parent, findListedTask).filter(canEdit)
+			: []
+		if (!parent || subtasks.length === 0) {
+			return planTask(drop)
+		}
+		sequenceCtx.value = {
+			drop,
+			parent,
+			steps: planSequence(
+				subtasks,
+				atMinutesOfDay(drop.day, drop.minutes),
+				task => slotSecondsFor(task, defaultDurationMinutes.value),
+				hours(),
+			),
+		}
+	}
+
+	async function answerSequence(answer: 'subtasks' | 'task' | null) {
+		const ctx = sequenceCtx.value
+		sequenceCtx.value = null
+		if (!ctx || answer === null) {
+			return
+		}
+		if (answer === 'task') {
+			await planTask(ctx.drop)
+			return
+		}
+		picked.value = null
+		await updateTasks(ctx.steps.map(({task, start, end, seconds}) => ({
+			task,
+			dates: {
+				start_date: start,
+				end_date: end,
+				duration: seconds,
+			},
+		})))
 	}
 
 	// Unscheduling must clear the due date too: any remaining date re-files the
@@ -172,15 +235,15 @@ export function usePlannerGridActions({
 	}
 
 	function onDropAllDay({taskId, day, fromDay}: {taskId: number, day: Date, fromDay?: Date}) {
+		const task = findTask(taskId)
 		picked.value = null
-		if (!canEditId(taskId)) {
+		if (!task || !canEdit(task)) {
 			return
 		}
 		const midnight = dayjs(day).startOf('day').toDate()
-		const task = findTask(taskId)
 		// A chip dragged from one day to another moves by that many days: a timed
 		// task keeps its time, a task over several days its length.
-		if (task && fromDay) {
+		if (fromDay) {
 			const days = daysBetween(fromDay, day)
 			const moved = moveTaskByDays(task, days)
 			if (days === 0 || Object.keys(moved).length === 0) {
@@ -190,13 +253,13 @@ export function usePlannerGridActions({
 			if (!moved.due_date && hasPastDue(task)) {
 				partial.due_date = moved.end_date ?? moved.start_date
 			}
-			updateTask(partial)
+			updateTask(partial, task)
 			return
 		}
 		// A due-only task dropped on a day keeps its due-only nature: the drag
 		// moves the deadline instead of converting it to an all-day span.
-		if (task && !parseDateOrNull(task.start_date) && !parseDateOrNull(task.end_date) && parseDateOrNull(task.due_date)) {
-			updateTask({id: taskId, due_date: midnight})
+		if (!parseDateOrNull(task.start_date) && !parseDateOrNull(task.end_date) && parseDateOrNull(task.due_date)) {
+			updateTask({id: taskId, due_date: midnight}, task)
 			return
 		}
 		// All-day = start and end pinned to midnight of that day.
@@ -209,7 +272,7 @@ export function usePlannerGridActions({
 		if (hasPastDue(task)) {
 			partial.due_date = midnight
 		}
-		updateTask(partial)
+		updateTask(partial, task)
 	}
 
 	const formatTime = usePlannerTimeFormatter()
@@ -285,6 +348,9 @@ export function usePlannerGridActions({
 		placementSeconds,
 		startDrag,
 		createCtx,
+		sequenceCtx,
+		answerSequence,
+		planTask,
 		onDropTask,
 		unscheduleTask,
 		onUpdateBlock,

@@ -1045,6 +1045,15 @@
     "savedFilters": "Saved filters"
   },
   "planner": {
+    "order": {
+      "warning": "Planned before \"{task}\" is finished. Click to move it behind that task."
+    },
+    "sequence": {
+      "title": "Plan the subtasks?",
+      "text": "\"{task}\" has {count} subtask without a date. It can go here instead of the task. | \"{task}\" has {count} subtasks without a date. They can go here one after another instead of the task.",
+      "plan": "Plan the subtask | Plan {count} subtasks",
+      "saved": "Planned {count} subtask. | Planned {count} subtasks."
+    },
     "title": "Planner",
     "today": "Today",
     "month": "Month",
@@ -1590,6 +1599,7 @@
       "select": "Select a relation kind",
       "taskRequired": "Please select a task or enter a new task title.",
       "subtaskOf": "Subtask of {task}",
+      "waitingFor": "Waiting for {task}",
       "subtasksDone": "{done} of {total} subtasks done",
       "drag": {
         "makeSubtask": "Make subtask",

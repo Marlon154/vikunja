@@ -25,11 +25,15 @@
 					v-for="task in overdueTasks"
 					:key="task.id"
 					class="sidebar-task"
-					:class="{'is-completing': quickDone?.isLeaving(task, 'sidebar'), 'is-readonly': !access.canEdit(task)}"
+					:class="{'is-completing': quickDone?.isLeaving(task, 'sidebar'), 'is-readonly': !access.canEdit(task), 'is-linked-task': relations?.isLinked(task)}"
 					:style="{'--task-color': taskColor(task)}"
 					:draggable="access.canEdit(task)"
 					role="button"
 					tabindex="0"
+					@mouseenter="relations?.hover(task)"
+					@mouseleave="relations?.hover(null)"
+					@focusin="relations?.hover(task)"
+					@focusout="relations?.hover(null)"
 					@dragstart="onDragStart($event, task)"
 					@click="emit('openTask', task.id)"
 					@keydown.enter.prevent="emit('openTask', task.id)"
@@ -59,6 +63,7 @@
 							:priority="task.priority"
 							:done="task.done"
 						/>
+						<PlannerRelationMarks :task="task" />
 						<button
 							v-if="access.canEdit(task)"
 							type="button"
@@ -126,14 +131,18 @@
 
 		<ul class="task-list">
 			<li
-				v-for="task in tasks"
+				v-for="task in grouped.tasks"
 				:key="task.id"
 				class="sidebar-task"
-				:class="{'is-completing': quickDone?.isLeaving(task, 'sidebar'), 'is-readonly': !access.canEdit(task)}"
-				:style="{'--task-color': taskColor(task)}"
+				:class="{'is-completing': quickDone?.isLeaving(task, 'sidebar'), 'is-readonly': !access.canEdit(task), 'is-linked-task': relations?.isLinked(task)}"
+				:style="{'--task-color': taskColor(task), '--subtask-depth': depthOf(task)}"
 				:draggable="access.canEdit(task)"
 				role="button"
 				tabindex="0"
+				@mouseenter="relations?.hover(task)"
+				@mouseleave="relations?.hover(null)"
+				@focusin="relations?.hover(task)"
+				@focusout="relations?.hover(null)"
 				@dragstart="onDragStart($event, task)"
 				@click="emit('openTask', task.id)"
 				@keydown.enter.prevent="emit('openTask', task.id)"
@@ -161,6 +170,10 @@
 					<PriorityLabel
 						:priority="task.priority"
 						:done="task.done"
+					/>
+					<PlannerRelationMarks
+						:task="task"
+						:hide-parent="depthOf(task) > 0"
 					/>
 					<span
 						v-if="task.percent_done > 0"
@@ -210,9 +223,11 @@ import FilterPopup from '@/components/project/partials/FilterPopup.vue'
 import PriorityLabel from '@/components/tasks/partials/PriorityLabel.vue'
 import {useProjects} from '@/composables/useProjects'
 import {plannerTaskColor} from './helpers/taskColor'
+import {groupSubtasks} from '@/helpers/kanbanSubtasks'
 import {overdueAnchor} from './helpers/overdue'
-import {PLANNER_DRAG_FROM_SIDEBAR, PLANNER_PLACEMENT, PLANNER_QUICK_DONE} from './helpers/types'
+import {PLANNER_DRAG_FROM_SIDEBAR, PLANNER_PLACEMENT, PLANNER_QUICK_DONE, PLANNER_RELATIONS} from './helpers/types'
 import PlannerDoneCheck from './PlannerDoneCheck.vue'
+import PlannerRelationMarks from './PlannerRelationMarks.vue'
 import {usePlannerAccess} from './helpers/usePlannerAccess'
 
 const props = defineProps<{
@@ -238,7 +253,12 @@ const sort = defineModel<PlannerSidebarSort>('sort', {required: true})
 const {t} = useI18n({useScope: 'global'})
 const quickDone = inject(PLANNER_QUICK_DONE, null)
 const placement = inject(PLANNER_PLACEMENT, null)
+const relations = inject(PLANNER_RELATIONS, null)
 const access = usePlannerAccess()
+
+// Subtasks go right below their parent when that has no date either.
+const grouped = computed(() => groupSubtasks(props.tasks))
+const depthOf = (task: TaskResponse) => grouped.value.depths.get(task.id) ?? 0
 
 // Typed Record so adding a sort to PLANNER_SIDEBAR_SORTS without a label (or
 // vice versa) fails the type check instead of silently hiding the option.
@@ -471,6 +491,7 @@ function onDragStart(event: DragEvent, task: TaskResponse) {
 	background: var(--white);
 	font-size: .95rem;
 	min-inline-size: 0;
+	margin-inline-start: calc(var(--subtask-depth, 0) * .9rem);
 
 	&:active {
 		cursor: grabbing;
@@ -508,6 +529,12 @@ function onDragStart(event: DragEvent, task: TaskResponse) {
 	gap: .4rem;
 	margin-block-start: .15rem;
 	min-inline-size: 0;
+
+	// On lines of their own, below the one that ends with the plan button.
+	:deep(.planner-mark.has-text) {
+		flex-basis: 100%;
+		order: 1;
+	}
 
 	// Tame PriorityLabel's oversized Bulma .icon box and centre it inline.
 	:deep(.priority-label) {

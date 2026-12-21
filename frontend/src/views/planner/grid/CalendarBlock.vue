@@ -12,12 +12,18 @@
 			'is-completing': quickDone?.isLeaving(occurrence.task, 'grid'),
 			'is-underlay': placement?.picked.value != null,
 			'is-short': isShort,
+			'is-linked-task': relations?.isLinked(occurrence.task),
+			'has-order-warning': hasOrderWarning,
 		}"
 		:style="blockStyle"
 		:title="tooltip"
 		:aria-label="accessibleLabel"
 		role="button"
 		tabindex="0"
+		@mouseenter="relations?.hover(occurrence.task)"
+		@mouseleave="relations?.hover(null)"
+		@focusin="relations?.hover(occurrence.task)"
+		@focusout="relations?.hover(null)"
 		@pointerdown="onMovePointerDown"
 		@click="onReadOnlyClick"
 		@touchmove="onTouchMove"
@@ -42,6 +48,10 @@
 				v-if="occurrence.task.percent_done > 0"
 				class="block-percent"
 			>{{ Math.round(occurrence.task.percent_done * 100) }}%</span>
+			<PlannerRelationMarks
+				v-if="!isBusy"
+				:task="occurrence.task"
+			/>
 		</span>
 		<div
 			v-if="editable"
@@ -52,6 +62,10 @@
 			<span class="grip-dot" />
 			<span class="grip-dot" />
 		</div>
+		<PlannerOrderWarning
+			v-if="hasOrderWarning"
+			:task="occurrence.task"
+		/>
 		<!-- Ghost occurrences are read-only projections, so they get no check. -->
 		<PlannerDoneCheck
 			v-if="editable"
@@ -89,11 +103,14 @@ import {formatDuration} from '@/helpers/time/taskDuration'
 import {isEditorContentEmpty} from '@/helpers/editorContentEmpty'
 import PriorityLabel from '@/components/tasks/partials/PriorityLabel.vue'
 import PlannerDoneCheck from '../PlannerDoneCheck.vue'
+import PlannerOrderWarning from '../PlannerOrderWarning.vue'
+import PlannerRelationMarks from '../PlannerRelationMarks.vue'
 import {
 	ALL_DAY_DROP_TARGET,
 	PLANNER_FOLD_HOVER,
 	PLANNER_PLACEMENT,
 	PLANNER_QUICK_DONE,
+	PLANNER_RELATIONS,
 	type PlannedOccurrence,
 } from '../helpers/types'
 import {plannerTaskColor} from '../helpers/taskColor'
@@ -123,6 +140,7 @@ const blockEl = ref<HTMLElement | null>(null)
 const allDayDropTarget = inject(ALL_DAY_DROP_TARGET, ref(null))
 const quickDone = inject(PLANNER_QUICK_DONE, null)
 const placement = inject(PLANNER_PLACEMENT, null)
+const relations = inject(PLANNER_RELATIONS, null)
 const foldHover = inject(PLANNER_FOLD_HOVER, null)
 const access = usePlannerAccess()
 const {t} = useI18n({useScope: 'global'})
@@ -131,6 +149,9 @@ const {t} = useI18n({useScope: 'global'})
 const isBusy = computed(() => access.isBusy(props.occurrence.task))
 const editable = computed(() => !props.occurrence.isGhost && access.canEdit(props.occurrence.task))
 const isReadOnly = computed(() => !props.occurrence.isGhost && !isBusy.value && !editable.value)
+
+// A projected repeat waits for nothing yet.
+const hasOrderWarning = computed(() => editable.value && !!relations?.conflictOf(props.occurrence.task))
 
 const resizeDeltaMinutes = ref(0)
 const isInteracting = ref(false)
@@ -154,7 +175,8 @@ const descriptionParser = new DOMParser()
 // since blocks are too small to show the description inline.
 const tooltip = computed(() => {
 	const task = props.occurrence.task
-	const heading = `${task.title}\n${rangeLabel.value}`
+	const related = isBusy.value ? '' : relations?.describe(task)
+	const heading = [task.title, rangeLabel.value, related].filter(Boolean).join('\n')
 	if (isEditorContentEmpty(task.description)) {
 		return heading
 	}
@@ -658,6 +680,19 @@ function onResizePointerDown(event: PointerEvent) {
 	padding-inline-end: 1.25rem;
 }
 
+// Room for the order warning next to the check, whose place stays free.
+.calendar-block.has-order-warning {
+	.block-time,
+	&.is-short .block-title,
+	&.is-short:not(.is-ghost):is(:hover, :focus-within) .block-title {
+		padding-inline-end: 2.7rem;
+	}
+
+	&.is-short .block-time {
+		padding-inline-end: 0;
+	}
+}
+
 // In the done check's corner: this one can only be opened.
 .block-lock {
 	position: absolute;
@@ -677,7 +712,8 @@ function onResizePointerDown(event: PointerEvent) {
 .block-meta {
 	display: flex;
 	align-items: center;
-	gap: .35rem;
+	flex-wrap: wrap;
+	column-gap: .35rem;
 	font-size: .75rem;
 	line-height: 1.4;
 	min-inline-size: 0;
@@ -772,6 +808,17 @@ function onResizePointerDown(event: PointerEvent) {
 
 	.block-project {
 		display: none;
+	}
+
+	// The time needs all of the first line.
+	.planner-order-warning {
+		inset-block: auto 10px;
+		inset-inline-end: 2px;
+	}
+
+	.is-short .planner-order-warning {
+		inset-block: 2px auto;
+		inset-inline-end: 1.3rem;
 	}
 
 	// One line holds either the time or the title; the block's place already tells the time.
