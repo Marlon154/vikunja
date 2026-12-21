@@ -151,6 +151,7 @@ func FullInit() {
 	openid.RegisterEmptyOpenIDTeamCleanupCron()
 	openid.RegisterProviderAvailabilityCron()
 	models.RegisterAPITokenExpiryCheckCron()
+	models.RegisterProjectIntegrationCron()
 
 	// Initialize WebSocket hub
 	ws.InitHub()
