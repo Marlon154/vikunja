@@ -11,6 +11,7 @@ import {
 import {kanbanKeys, type BoardData} from './kanban'
 import {totalPagesFor} from './pagination'
 import {getCachedProject} from './projects'
+import {inverseRelationKind, type RelationEdge} from '@/helpers/taskRelations'
 
 // Applies `update` to every cached copy of task `id` (detail, lists, boards, nested relations),
 // so a mutation response patches all mounted views without refetching them.
@@ -40,6 +41,46 @@ export function mapTaskEverywhere(
 			? {...current, buckets}
 			: undefined
 	})
+}
+
+function patchRelated(
+	client: QueryClient,
+	{task: id, kind, other}: RelationEdge,
+	related: TaskResponse | undefined,
+) {
+	mapTaskEverywhere(client, id, task => {
+		const {[kind]: current = [], ...related_tasks} = task.related_tasks
+		const items = current.filter(item => item.id !== other)
+		if (related) items.push(related)
+		// Like the API, no entry for a kind without tasks.
+		if (items.length > 0) related_tasks[kind] = items
+		return {
+			...task,
+			related_tasks,
+		}
+	})
+}
+
+// Boards are never refetched, so a relation has to be written into both tasks here to show up.
+export function setRelationsEverywhere(client: QueryClient, {add, remove}: {
+	add: readonly RelationEdge[],
+	remove: readonly RelationEdge[],
+}) {
+	const flipped = ({task, kind, other}: RelationEdge): RelationEdge => ({
+		task: other,
+		kind: inverseRelationKind(kind),
+		other: task,
+	})
+	for (const edge of remove) {
+		patchRelated(client, edge, undefined)
+		patchRelated(client, flipped(edge), undefined)
+	}
+	for (const edge of add) {
+		const task = findCachedTask(client, edge.task)
+		const other = findCachedTask(client, edge.other)
+		if (other) patchRelated(client, edge, {...other, related_tasks: {}})
+		if (task) patchRelated(client, flipped(edge), {...task, related_tasks: {}})
+	}
 }
 
 // undefined: task absent, entry stays untouched

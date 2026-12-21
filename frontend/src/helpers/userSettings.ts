@@ -14,6 +14,7 @@ import {TIME_FORMAT} from '@/constants/timeFormat'
 import {RELATION_KIND} from '@/types/IRelationKind'
 import {REMINDER_PERIOD_RELATIVE_TO_TYPES} from '@/types/IReminderPeriodRelativeTo'
 import type {PlannerSettings} from '@/helpers/plannerSettings'
+import type {TaskDragSettings} from '@/helpers/taskDragSettings'
 
 export interface FrontendSettings {
 	play_sound_when_done: boolean
@@ -44,6 +45,8 @@ export interface FrontendSettings {
 	 * saved some: the first planner opened then brings over what that device kept locally.
 	 */
 	planner?: PlannerSettings
+	/** Read through resolveTaskDragSettings(): absent or partial means defaults. */
+	task_drag?: TaskDragSettings
 }
 
 export function taskRemindersFromSettings(

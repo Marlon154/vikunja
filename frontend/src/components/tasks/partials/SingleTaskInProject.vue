@@ -8,6 +8,7 @@
 			class="task loader-container single-task"
 			tabindex="-1"
 			:data-is-overdue="isOverdue || undefined"
+			:data-relation-target="task.id"
 			:data-selected="isSelected ? 'true' : undefined"
 			v-bind="selectionListeners"
 			@click="openTaskDetail"
@@ -195,8 +196,38 @@
 			</BaseButton>
 			<slot />
 		</div>
+		<SubtaskDraggable
+			v-if="subtaskDrag && subtasks.length > 0"
+			v-bind="subtaskDrag.options"
+			:model-value="subtasks.map(subtask => subtask.task)"
+			:group="SUBTASK_DRAG_GROUP"
+			:sort="false"
+			item-key="id"
+			tag="div"
+			:component-data="{'data-parent-task-id': task.id}"
+			:move="subtaskDrag.allowMove"
+			ghost-class="task-ghost"
+			@start="subtaskDrag.onStart"
+			@end="subtaskDrag.onEnd"
+		>
+			<template #item="{element, index}">
+				<single-task-in-project
+					:the-task="element"
+					:subtasks="subtasks[index].subtasks"
+					:disabled="disabled"
+					:can-mark-as-done="canMarkAsDone"
+					:selection="selection"
+					:subtask-drag="subtaskDrag"
+					class="subtask-nested"
+				>
+					<span class="icon handle">
+						<Icon icon="grip-lines" />
+					</span>
+				</single-task-in-project>
+			</template>
+		</SubtaskDraggable>
 		<single-task-in-project
-			v-for="subtask in subtasks"
+			v-for="subtask in subtaskDrag ? [] : subtasks"
 			:key="subtask.task.id"
 			:the-task="subtask.task"
 			:subtasks="subtask.subtasks"
@@ -208,7 +239,24 @@
 	</div>
 </template>
 
+<script lang="ts">
+export interface SubtaskDrag {
+	options: Record<string, unknown>
+	allowMove: () => boolean
+	onStart: (event: SortableEvent) => void
+	onEnd: (event: SortableEvent) => void
+}
+
+// Subtasks can be dragged out of their parent, but the order below it is the server's.
+export const SUBTASK_DRAG_GROUP = {
+	name: 'subtasks',
+	pull: true,
+	put: false,
+}
+</script>
+
 <script setup lang="ts">
+import type {SortableEvent} from 'sortablejs'
 import {ref, watch, onMounted, computed} from 'vue'
 
 import {getHexColor} from '@/helpers/task'
@@ -242,6 +290,8 @@ import {useTaskCompletion} from '@/composables/useTaskCompletion'
 import {isEditorContentEmpty} from '@/helpers/editorContentEmpty'
 import {useGlobalNow} from '@/composables/useGlobalNow'
 import {useDelayedLoading} from '@/composables/useDelayedLoading'
+import {draggableFor} from '@/components/base/Draggable'
+import type {TaskResponse} from '@/client/queries/tasks'
 import type {ListViewTaskNode} from '@/helpers/listViewTaskTree'
 import type {TaskSelection} from '@/composables/useTaskSelection'
 
@@ -253,6 +303,8 @@ const props = withDefaults(defineProps<{
 	canMarkAsDone?: boolean,
 	subtasks?: ListViewTaskNode[],
 	selection?: Pick<TaskSelection, 'isSelected' | 'rowListeners'>,
+	/** Lets the nested subtasks be dragged. */
+	subtaskDrag?: SubtaskDrag,
 }>(), {
 	isArchived: false,
 	showProject: false,
@@ -260,11 +312,14 @@ const props = withDefaults(defineProps<{
 	canMarkAsDone: true,
 	subtasks: () => [],
 	selection: undefined,
+	subtaskDrag: undefined,
 })
 
 const emit = defineEmits<{
 	'taskUpdated': [task: ITask],
 }>()
+
+const SubtaskDraggable = draggableFor<TaskResponse>()
 
 const task = computed(() => props.theTask)
 

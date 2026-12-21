@@ -73,6 +73,16 @@
 				{{ projectTitle }}
 			</span>
 
+			<span
+				v-if="parentTitles && !hideParent"
+				v-tooltip="$t('task.relation.subtaskOf', {task: parentTitles})"
+				class="parent-task"
+			>
+				<Icon icon="sitemap" />
+				<span class="is-sr-only">{{ $t('task.relation.subtaskOf', {task: ''}) }}</span>
+				<span class="parent-task__title">{{ parentTitles }}</span>
+			</span>
+
 			<ProgressBar
 				v-if="task.percent_done > 0"
 				class="task-progress"
@@ -118,6 +128,10 @@
 					:task="task"
 					class="checklist"
 				/>
+				<SubtaskCount
+					:task="task"
+					class="subtask-count"
+				/>
 				<span
 					v-if="showUpdated"
 					v-tooltip="{content: updatedTooltip, popperClass: 'is-multiline'}"
@@ -148,8 +162,10 @@ import Done from '@/components/misc/Done.vue'
 import Labels from '@/components/tasks/partials/Labels.vue'
 import ChecklistSummary from './ChecklistSummary.vue'
 import CommentCount from './CommentCount.vue'
+import SubtaskCount from './SubtaskCount.vue'
 
 import {getHexColor, getTaskIdentifier} from '@/helpers/task'
+import {parentTasks} from '@/helpers/taskRelations'
 import {isRepeatingTask} from '@/helpers/repeat'
 import {getDisplayName} from '@/helpers/user'
 import type {Task as ITask} from '@/client/generated'
@@ -171,6 +187,8 @@ import {useAuthStore} from '@/stores/auth'
 const props = defineProps<{
 	task: TaskResponse,
 	projectId: number,
+	/** The card already hangs below its parent. */
+	hideParent?: boolean,
 }>()
 
 const emit = defineEmits<{
@@ -195,6 +213,8 @@ const projectTitle = computed(() => {
 	const project = projectList.projects[props.task.project_id]
 	return project?.title
 })
+
+const parentTitles = computed(() => parentTasks(props.task).map(({title}) => title).join(', '))
 
 const showTaskPosition = computed(() => window.DEBUG_TASK_POSITION)
 
@@ -428,6 +448,28 @@ $task-background: var(--white);
 		padding: 0 .5rem;
 	}
 
+	.parent-task {
+		display: flex;
+		align-items: center;
+		gap: .35rem;
+		margin-block: .15rem .35rem;
+		color: var(--text-muted);
+		font-size: .8rem;
+	}
+
+	.parent-task__title {
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	.subtask-count {
+		padding: .25rem .4rem;
+		border-radius: $radius;
+		background: var(--grey-100);
+		font-size: .75rem;
+	}
+
 	.task-id, .project-title {
 		color: var(--grey-500);
 		font-size: .8rem;
@@ -447,13 +489,14 @@ $task-background: var(--white);
 		color: #000000; // pure black, not grey-800: guarantees 4.5:1 at the luminance flip point
 
 		.footer .icon,
+		.subtask-count,
 		.due-date,
 		.priority-label {
 			background: hsl(220, 13%, 91%);
 		}
 
 		// beat component-level color: var(--grey-500) so secondary text tracks the guaranteed main text color
-		.task-id, .project-title, .updated {
+		.task-id, .project-title, .parent-task, .updated {
 			color: inherit;
 		}
 
@@ -467,6 +510,7 @@ $task-background: var(--white);
 		color: var(--white);
 
 		.footer .icon,
+		.subtask-count,
 		.due-date,
 		.priority-label {
 			background: hsl(215, 27.9%, 16.9%); // grey-800
@@ -479,7 +523,7 @@ $task-background: var(--white);
 		}
 
 		// beat component-level color: var(--grey-500) so secondary text tracks the guaranteed main text color
-		.task-id, .project-title, .updated {
+		.task-id, .project-title, .parent-task, .updated {
 			color: inherit;
 		}
 

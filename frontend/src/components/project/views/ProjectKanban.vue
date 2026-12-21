@@ -160,12 +160,13 @@
 								</div>
 
 								<TaskDraggable
-									v-bind="DRAG_OPTIONS"
+									v-bind="{...DRAG_OPTIONS, ...relationHold.sortableOptions.value}"
 									:handle="taskDragHandle"
 									:delay="isTouchDevice ? 300 : 1000"
 									:model-value="bucket.tasks"
 									:group="{name: 'tasks', put: shouldAcceptDrop(bucket) ? ['tasks'] : false}"
 									:disabled="!canWrite"
+									:move="relationHold.allowMove"
 									:data-bucket-index="bucketIndex"
 									tag="ul"
 									:item-key="(task: TaskResponse) => `bucket${bucket.id}-task${task.id}`"
@@ -240,8 +241,17 @@
 									<template #item="{element: task}">
 										<li
 											class="task-item"
+											:class="{'is-subtask': cardDepth(bucket.id, task.id) > 0}"
+											:style="{'--subtask-depth': cardDepth(bucket.id, task.id)}"
 											:data-task-id="task.id"
+											:data-relation-target="task.id"
 										>
+											<span
+												v-for="level in cardLines(bucket.id, task.id)"
+												:key="level"
+												class="subtask-line"
+												:style="{'--subtask-depth': level}"
+											/>
 											<span
 												v-if="canWrite && isTouchDevice"
 												class="handle"
@@ -253,6 +263,7 @@
 												class="kanban-card"
 												:task="task"
 												:project-id="projectId"
+												:hide-parent="cardDepth(bucket.id, task.id) > 0"
 												@taskCompletedRecurring="handleRecurringTaskCompletion"
 											/>
 										</li>
@@ -291,6 +302,12 @@
 						</XButton>
 					</div>
 				</div>
+
+				<TaskRelationDragLayer
+					:target="relationHold.target.value"
+					:subtask-ms="relationHold.settings.value.subtask_ms"
+					:question="subtreeQuestion"
+				/>
 
 				<Modal
 					:enabled="showBucketDeleteModal"
@@ -336,12 +353,15 @@ import {PERMISSIONS as Permissions} from '@/constants/permissions'
 import {useQuickAddTask} from '@/composables/useQuickAddTask'
 import {useDelayedLoading} from '@/composables/useDelayedLoading'
 import {useTaskDragState} from '@/composables/useTaskDragState'
+import {useTaskRelationDrop} from '@/composables/useTaskRelationDrop'
+import {useTaskRelationHold, type HoldResult} from '@/composables/useTaskRelationHold'
 import {useViewRouteQuery} from '@/composables/useViewRouteQuery'
 import {useAuthStore} from '@/stores/auth'
 
 import ProjectWrapper from '@/components/project/ProjectWrapper.vue'
 import FilterPopup from '@/components/project/partials/FilterPopup.vue'
 import KanbanCard from '@/components/tasks/partials/KanbanCard.vue'
+import TaskRelationDragLayer from '@/components/tasks/partials/TaskRelationDragLayer.vue'
 import QuickAddAssist from '@/components/tasks/partials/QuickAddAssist.vue'
 import QuickAddPreview from '@/components/tasks/partials/QuickAddPreview.vue'
 import Dropdown from '@/components/misc/Dropdown.vue'
@@ -353,6 +373,8 @@ import {
 	saveCollapsedBucketState,
 } from '@/helpers/saveCollapsedBucketState'
 import {calculateItemPosition} from '@/helpers/calculateItemPosition'
+import {dropOnCard, groupSubtasks, placeOfDroppedCard} from '@/helpers/kanbanSubtasks'
+import {descendantIds} from '@/helpers/taskRelations'
 
 import {getSavedFilterIdFromProjectId, isSavedFilterProject} from '@/client/queries/projects'
 import {savedFilterQuery} from '@/client/queries/savedFilters'
@@ -531,6 +553,16 @@ const updateBucketMutation = useUpdateBucketMutation()
 const saveBucketTitleMutation = useUpdateBucketMutation(t('project.kanban.bucketTitleSavedSuccess'))
 const saveBucketLimitMutation = useUpdateBucketMutation(t('project.kanban.bucketLimitSavedSuccess'))
 const bucketPageMutation = useLoadBucketPageMutation()
+const cardGroups = computed(() => new Map(buckets.value.map(bucket => [bucket.id, groupSubtasks(bucket.tasks)])))
+const cardDepth = (bucketId: number, taskId: number) => cardGroups.value.get(bucketId)?.depths.get(taskId) ?? 0
+const cardLines = (bucketId: number, taskId: number) => cardGroups.value.get(bucketId)?.lines.get(taskId) ?? []
+const tasksById = computed(() => new Map(buckets.value.flatMap(bucket => bucket.tasks).map(task => [task.id, task])))
+
+const {question: subtreeQuestion, relate, detach} = useTaskRelationDrop()
+const relationHold = useTaskRelationHold((dragged, target) => {
+	const parents = tasksById.value.get(dragged)?.related_tasks.parenttask ?? []
+	return !parents.some(parent => parent.id === target) && !descendantIds(dragged, tasksById.value).has(target)
+})
 const getBucketById = (id: number) => buckets.value.find(bucket => bucket.id === id)
 
 type BucketPatch = {id: number} & Partial<Pick<BucketResponse, 'title' | 'limit' | 'position'>>
@@ -633,12 +665,60 @@ function updateTasks(bucketId: number, tasks: BucketResponse['tasks']) {
 		: bucket)
 }
 
+async function saveCardPosition(taskId: number, before: TaskResponse | null, after: TaskResponse | null) {
+	const view = props.viewId
+	await positionMutation.mutateAsync({
+		taskId,
+		project_view_id: view,
+		position: calculateItemPosition(before?.position ?? null, after?.position ?? null),
+	})
+
+	// Dropping at the top gives position 0, which the next task may already have.
+	if (before || !after || after.position !== 0) return
+	const bucket = buckets.value.find(({tasks}) => tasks.some(({id}) => id === after.id))
+	const afterAfter = bucket && placeOfDroppedCard(bucket.tasks, after.id)?.after
+	await positionMutation.mutateAsync({
+		taskId: after.id,
+		project_view_id: view,
+		position: calculateItemPosition(0, afterAfter?.position ?? null),
+	})
+}
+
+async function saveDroppedCard(taskId: number, bucket: BucketResponse) {
+	const project = projectId.value
+	const view = props.viewId
+	const task = bucket.tasks.find(({id}) => id === taskId)
+	if (!task) return
+	const changesBucket = bucket.id !== sourceBucket.value
+	const place = placeOfDroppedCard(bucket.tasks, taskId)
+	if (changesBucket) {
+		const result = await moveMutation.mutateAsync({project, view, bucket: bucket.id, task})
+		if (result.bucket_id !== undefined && result.bucket_id !== bucket.id) return
+	}
+	if (!place) return
+	if (place.leftParent !== undefined) {
+		// Coming from another bucket it joins its parent's group, wherever it was dropped.
+		if (changesBucket || !await detach(task, place.leftParent)) return
+	}
+	await saveCardPosition(taskId, place.before, place.after)
+}
+
 async function updateTaskPosition(e: SortableEvent & {originalEvent?: MouseEvent}) {
 	const project = projectId.value
 	const view = props.viewId
+	const taskId = Number(e.item.dataset.taskId)
+	const held = relationHold.stop(e.originalEvent)
 	drag.value = false
 	dragExpandedBuckets.value.clear()
 	try {
+		const dragged = tasksById.value.get(taskId)
+		const target = held ? tasksById.value.get(held.taskId) : undefined
+		if (held?.kind && dragged && target) {
+			setDraggedTask(null)
+			board.endDrag()
+			await relate(dragged, target, held.kind)
+			return
+		}
 		const {moved} = await handleTaskDropToProject(e, task => {
 			// A moved task stays in a pseudo-project board (favorites, saved filters) until the board is re-read.
 			if (project < 0) {
@@ -646,34 +726,21 @@ async function updateTaskPosition(e: SortableEvent & {originalEvent?: MouseEvent
 			}
 		})
 		if (moved) return
-		const bucket = buckets.value[Number(e.to.dataset.bucketIndex)]
-		const index = bucket?.tasks.findIndex(task => task.id === Number(e.item.dataset.taskId)) ?? -1
-		if (!bucket || index < 0) return
-		const task = bucket.tasks[index]
-		const before = bucket.tasks[index - 1]
-		const after = bucket.tasks[index + 1]
-		if (bucket.id !== sourceBucket.value) {
-			const result = await moveMutation.mutateAsync({project, view, bucket: bucket.id, task})
-			if (result.bucket_id !== undefined && result.bucket_id !== bucket.id) return
-		}
-		await positionMutation.mutateAsync({
-			taskId: task.id,
-			project_view_id: view,
-			position: calculateItemPosition(before?.position ?? null, after?.position ?? null),
-		})
-
-		// Dropping at the top gives position 0, which the next task may already have.
-		if (index === 0 && after?.position === 0) {
-			const afterAfter = bucket.tasks[index + 2]
-			await positionMutation.mutateAsync({
-				taskId: after.id,
-				project_view_id: view,
-				position: calculateItemPosition(0, afterAfter?.position ?? null),
-			})
-		}
+		if (held) dropOnHeldCard(taskId, held)
+		const bucket = held
+			? buckets.value.find(({tasks}) => tasks.some(({id}) => id === taskId))
+			: buckets.value[Number(e.to.dataset.bucketIndex)]
+		if (bucket) await saveDroppedCard(taskId, bucket)
 	} catch { return } finally {
 		board.endDrag()
 	}
+}
+
+// Sortable left the middle of the card alone, so a drop there before the hold time is up is placed here.
+function dropOnHeldCard(taskId: number, held: HoldResult) {
+	const destination = buckets.value.find(({tasks}) => tasks.some(({id}) => id === held.taskId))
+	if (!destination || !shouldAcceptDrop(destination)) return
+	board.dragBuckets.value = dropOnCard(buckets.value, taskId, held.taskId, held.lowerHalf)
 }
 
 function toggleShowNewTaskInput(bucketId: number) {
@@ -879,6 +946,7 @@ function handleTaskDragStart(e: SortableEvent) {
 	if (task) {
 		board.startDrag()
 		setDraggedTask(task)
+		relationHold.start(task.id)
 	}
 	dragstart(bucket)
 }
@@ -1043,6 +1111,35 @@ $filter-container-height: '1rem - #{$switch-view-height}';
 
 			&:last-of-type {
 				padding-block-end: .5rem;
+			}
+
+			// A subtask hangs below its parent, on a line that connects the two.
+			&.is-subtask,
+			.subtask-line {
+				--subtask-indent: calc(var(--subtask-depth) * 1.1rem);
+			}
+
+			&.is-subtask {
+				padding-inline-start: calc(.5rem + var(--subtask-indent));
+
+				&::before {
+					content: '';
+					position: absolute;
+					inset-block: -.25rem 50%;
+					inset-inline-start: calc(var(--subtask-indent) - .1rem);
+					inline-size: .6rem;
+					border: solid var(--grey-400);
+					border-width: 0 0 2px;
+					border-inline-start-width: 2px;
+					border-end-start-radius: 6px;
+				}
+			}
+
+			.subtask-line {
+				position: absolute;
+				inset-block: 0;
+				inset-inline-start: calc(var(--subtask-indent) - .1rem);
+				border-inline-start: 2px solid var(--grey-400);
 			}
 
 			.handle {

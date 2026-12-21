@@ -64,6 +64,8 @@
 						:handle="dragHandle"
 						:delay-on-touch-only="!isTouchDevice"
 						:delay="isTouchDevice ? 0 : 1000"
+						v-bind="relationHold.sortableOptions.value"
+						:move="relationHold.allowMove"
 						ghost-class="task-ghost"
 						@start="handleDragStart"
 						@end="saveTaskPosition"
@@ -76,6 +78,7 @@
 								:the-task="t"
 								:subtasks="taskTree[index].subtasks"
 								:selection="selection"
+								:subtask-drag="subtaskDrag"
 								@taskUpdated="updateTasks"
 							>
 								<span
@@ -87,6 +90,12 @@
 							</SingleTaskInProject>
 						</template>
 					</draggable>
+
+					<TaskRelationDragLayer
+						:target="relationHold.target.value"
+						:subtask-ms="relationHold.settings.value.subtask_ms"
+						:question="subtreeQuestion"
+					/>
 
 					<Pagination
 						:total-pages="totalPages"
@@ -113,7 +122,8 @@ import {draggableFor} from '@/components/base/Draggable'
 import ProjectWrapper from '@/components/project/ProjectWrapper.vue'
 import ButtonLink from '@/components/misc/ButtonLink.vue'
 import AddTask from '@/components/tasks/AddTask.vue'
-import SingleTaskInProject from '@/components/tasks/partials/SingleTaskInProject.vue'
+import SingleTaskInProject, {type SubtaskDrag} from '@/components/tasks/partials/SingleTaskInProject.vue'
+import TaskRelationDragLayer from '@/components/tasks/partials/TaskRelationDragLayer.vue'
 import FilterPopup from '@/components/project/partials/FilterPopup.vue'
 import Nothing from '@/components/misc/Nothing.vue'
 import Pagination from '@/components/misc/Pagination.vue'
@@ -124,12 +134,15 @@ import {useTaskList} from '@/composables/useTaskList'
 import {useTaskDragToProject} from '@/composables/useTaskDragToProject'
 import {useCurrentProject} from '@/composables/useCurrentProject'
 import {shouldShowTaskInListView} from '@/composables/useTaskListFiltering'
+import {useTaskRelationDrop} from '@/composables/useTaskRelationDrop'
+import {useTaskRelationHold} from '@/composables/useTaskRelationHold'
 import {useTaskSelection} from '@/composables/useTaskSelection'
 import {useMatchingTasks} from '@/composables/useTasks'
 import {PERMISSIONS as Permissions} from '@/constants/permissions'
 import {eventToShortcutString} from '@/helpers/shortcut'
 import {calculateItemPosition} from '@/helpers/calculateItemPosition'
 import {buildListViewTaskTree, listViewTasks} from '@/helpers/listViewTaskTree'
+import {descendantIds} from '@/helpers/taskRelations'
 import type {TaskResponse} from '@/client/queries/tasks'
 import type {ProjectView} from '@/client/generated'
 import {isSavedFilterProject} from '@/client/queries/projects'
@@ -149,7 +162,10 @@ const props = defineProps<{
 const draggable = draggableFor<TaskResponse>()
 
 // Must keep its identity: a new group object mid-drag makes Sortable reject the reorder.
-const taskDragGroup = {name: 'tasks', put: false}
+const taskDragGroup = {
+	name: 'tasks',
+	put: ['subtasks'],
+}
 
 const projectId = toRef(props, 'projectId')
 
@@ -236,20 +252,75 @@ function updateTasks() {
 	if (projectId.value < 0) void loadTasks()
 }
 
-function handleDragStart(e: { item: HTMLElement }) {
+const tasksById = computed(() => new Map(allTasks.value.map(task => [task.id, task])))
+// The parent a nested subtask is being dragged out of.
+let draggedFromParent: number | undefined
+
+const {question: subtreeQuestion, relate, detach} = useTaskRelationDrop()
+const relationHold = useTaskRelationHold((dragged, target) =>
+	target !== draggedFromParent && !descendantIds(dragged, tasksById.value).has(target))
+
+const subtaskDrag = computed<SubtaskDrag | undefined>(() => canDragTasks.value && isPositionSorting.value
+	? {
+		options: {
+			...relationHold.sortableOptions.value,
+			animation: 100,
+			handle: dragHandle.value,
+			delay: isTouchDevice.value ? 0 : 1000,
+			delayOnTouchOnly: !isTouchDevice.value,
+		},
+		allowMove: relationHold.allowMove,
+		onStart: handleDragStart,
+		onEnd: saveTaskPosition,
+	}
+	: undefined)
+
+type DragEndEvent = {
+	originalEvent?: MouseEvent
+	to: HTMLElement
+	from: HTMLElement
+	item: HTMLElement
+}
+
+const draggedTaskId = (e: {item: HTMLElement}) => parseInt(e.item.dataset.taskId ?? '', 10)
+
+function handleDragStart(e: {item: HTMLElement, from?: HTMLElement}) {
 	drag.value = true
 	dragTasks.value = [...tasks.value]
-	const taskId = parseInt(e.item.dataset.taskId ?? '', 10)
-	const task = tasks.value.find(t => t.id === taskId)
+	draggedFromParent = Number(e.from?.dataset.parentTaskId) || undefined
+	const task = tasksById.value.get(draggedTaskId(e))
 
 	if (task) {
 		setDraggedTask(task)
+		relationHold.start(task.id)
 	}
 }
 
-async function saveTaskPosition(e: { originalEvent?: MouseEvent, to: HTMLElement, from: HTMLElement, item: HTMLElement, newIndex: number }) {
+// A task dropped on the middle of another one before the hold time is up takes that one's place.
+function swapWith(taskId: number, targetId: number) {
+	const from = tasks.value.findIndex(task => task.id === taskId)
+	const to = taskTree.value.findIndex(node => listViewTasks([node]).some(task => task.id === targetId))
+	if (from < 0 || to < 0) return
+	const reordered = [...tasks.value]
+	reordered.splice(to, 0, ...reordered.splice(from, 1))
+	tasks.value = reordered
+}
+
+async function saveTaskPosition(e: DragEndEvent) {
 	drag.value = false
+	const taskId = draggedTaskId(e)
+	const fromParent = draggedFromParent
+	draggedFromParent = undefined
+	const held = relationHold.stop(e.originalEvent)
 	try {
+		const dragged = tasksById.value.get(taskId)
+		const target = held ? tasksById.value.get(held.taskId) : undefined
+		if (held?.kind && dragged && target) {
+			setDraggedTask(null)
+			dragTasks.value = null
+			await relate(dragged, target, held.kind, fromParent)
+			return
+		}
 
 		// Check if dropped on a sidebar project
 		const {moved} = await handleTaskDropToProject(e, (task) => {
@@ -268,15 +339,19 @@ async function saveTaskPosition(e: { originalEvent?: MouseEvent, to: HTMLElement
 			return
 		}
 
-		// If dropped outside this list
-		if (e.to !== e.from) {
+		// A subtask only ends up in another list by leaving its parent.
+		const leftParent = fromParent !== undefined
+		if ((e.to !== e.from) !== leftParent) {
 			return
+		}
+
+		if (held && !leftParent) {
+			swapWith(taskId, held.taskId)
 		}
 
 		// e.newIndex is a DOM index: it counts elements still leaving the transition group, so it can
 		// point past the last task. The list is already reordered here, so resolve the task by its id.
-		const movedTaskId = parseInt(e.item.dataset.taskId ?? '', 10)
-		const newIndex = tasks.value.findIndex(t => t.id === movedTaskId)
+		const newIndex = tasks.value.findIndex(t => t.id === taskId)
 
 		if (newIndex === -1) {
 			return
@@ -284,6 +359,10 @@ async function saveTaskPosition(e: { originalEvent?: MouseEvent, to: HTMLElement
 
 		const taskBefore = tasks.value[newIndex - 1] ?? null
 		const taskAfter = tasks.value[newIndex + 1] ?? null
+
+		if (leftParent && !(dragged && await detach(dragged, fromParent))) {
+			return
+		}
 
 		const position = calculateItemPosition(
 			taskBefore !== null ? taskBefore.position : null,
@@ -293,7 +372,7 @@ async function saveTaskPosition(e: { originalEvent?: MouseEvent, to: HTMLElement
 		await positionMutation.mutateAsync({
 			position,
 			project_view_id: props.viewId,
-			taskId: movedTaskId,
+			taskId,
 		})
 	} catch { /* Mutation reports the error. */ } finally {
 		dragTasks.value = null

@@ -206,6 +206,14 @@
 	</Card>
 
 	<Card
+		:title="$t('user.settings.sections.taskDrag')"
+		class="general-settings section-block"
+		:loading="saving"
+	>
+		<TaskDragSettingsFields v-model="settings.frontend_settings.task_drag" />
+	</Card>
+
+	<Card
 		:title="$t('user.settings.sections.localization')"
 		class="general-settings section-block"
 		:loading="saving"
@@ -459,7 +467,7 @@
 				v-if="isDirty"
 				v-cy="'saveGeneralSettings'"
 				:loading="saving"
-				:disabled="customPrefixesError !== null || hasPlannerErrors"
+				:disabled="hasErrors"
 				class="is-fullwidth"
 				@click="updateSettings()"
 			>
@@ -513,6 +521,8 @@ import {DATE_DISPLAY} from '@/constants/dateDisplay'
 import {TIME_FORMAT} from '@/constants/timeFormat'
 import {PRO_FEATURE} from '@/constants/proFeatures'
 import {RELATION_KINDS} from '@/types/IRelationKind'
+import {taskDragErrors} from '@/helpers/taskDragSettings'
+import TaskDragSettingsFields from './TaskDragSettingsFields.vue'
 import {isDesktopApp} from '@/helpers/desktopAuth'
 import ShortcutRecorder from '@/components/misc/ShortcutRecorder.vue'
 import Reminders from '@/components/tasks/partials/Reminders.vue'
@@ -719,6 +729,13 @@ const customPrefixesError = computed(() => settings.value.frontend_settings.quic
 	? getPrefixesError(customPrefixes.value)
 	: null)
 
+const hasTaskDragErrors = computed(() => {
+	const taskDrag = settings.value.frontend_settings.task_drag
+	return taskDrag !== undefined && taskDrag.relate && taskDragErrors(taskDrag).length > 0
+})
+const hasErrors = computed(() =>
+	customPrefixesError.value !== null || hasPlannerErrors.value || hasTaskDragErrors.value)
+
 function enforceBackgroundBrightnessBounds() {
 	const value = Number(settings.value.frontend_settings.background_brightness)
     
@@ -790,7 +807,7 @@ const filterUsedInOverview = computed({
 const hasFilters = computed(() => projectList.projectsArray.some(isSavedFilterProject))
 
 function updateSettings() {
-	if (props.saving || customPrefixesError.value !== null || hasPlannerErrors.value) return
+	if (props.saving || hasErrors.value) return
 	const submitted = createUserSettingsDraft(settings.value)
 	emit('save', diffUserSettings(savedSettings.value, submitted), submitted)
 }

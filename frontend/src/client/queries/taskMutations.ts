@@ -37,12 +37,14 @@ import {
 	mapTaskEverywhere,
 	removeTaskEverywhere,
 	replaceTaskEverywhere,
+	setRelationsEverywhere,
 	taskQueryKeys,
 } from './taskCache'
 import {getCachedProject, projectKeys} from './projects'
 import {labelKeys} from './labels'
 import {invalidateAfterTrashChange} from './trash'
 import {getDefaultBucketId, moveTaskToBucket} from '@/helpers/task'
+import type {RelationEdge} from '@/helpers/taskRelations'
 import {translatedError} from '@/message'
 import {isBrowserOffline} from '@/client/offline/network'
 import {queueTaskCreates, queueTaskUpdate, sendQueuedChangesFirst} from '@/client/offline/outbox'
@@ -337,6 +339,17 @@ export function createTaskRelationMutationOptions() {
 	return contextMutationOptions({
 		mutationFn: async ({taskId, ...body}: TaskRelationWritable & {taskId: number}) =>
 			(await tasksRelationsCreate({path: {task: taskId}, body})).data,
+		onSuccess: (_data, {taskId, other_task_id, relation_kind}, client) => {
+			if (!other_task_id || !relation_kind) return
+			setRelationsEverywhere(client, {
+				add: [{
+					task: taskId,
+					kind: relation_kind as RelationEdge['kind'],
+					other: other_task_id,
+				}],
+				remove: [],
+			})
+		},
 		onSettled: async ({taskId, other_task_id}, client) => {
 			await invalidateTaskMembership(client, taskId, 'active')
 			if (other_task_id) await invalidateTaskMembership(client, other_task_id, 'active')
@@ -348,10 +361,60 @@ export function deleteTaskRelationMutationOptions() {
 		mutationFn: async (path: TasksRelationsDeleteData['path']) => {
 			await tasksRelationsDelete({path})
 		},
+		onSuccess: (_data, {task, relationKind, otherTask}, client) => setRelationsEverywhere(client, {
+			add: [],
+			remove: [{
+				task,
+				kind: relationKind as RelationEdge['kind'],
+				other: otherTask,
+			}],
+		}),
 		onSettled: async ({task, otherTask}, client) => {
 			await invalidateTaskMembership(client, task, 'active')
 			await invalidateTaskMembership(client, otherTask, 'active')
 		},
+	})
+}
+
+export type RelationChange = {add: RelationEdge[], remove: RelationEdge[]}
+
+// Several relations as one step, e.g. moving a subtask to another parent.
+export function changeTaskRelationsMutationOptions() {
+	const taskIds = ({add, remove}: RelationChange) =>
+		[...new Set([...add, ...remove].flatMap(edge => [edge.task, edge.other]))]
+	return contextMutationOptions({
+		mutationFn: async ({add, remove}: RelationChange, {request}) => {
+			// Added first: when the server refuses one (a cycle), the task keeps its old parent.
+			// One at a time, SQLite cannot take concurrent writes.
+			for (const {task, kind, other} of add) {
+				assertClientRequestContext(request)
+				await tasksRelationsCreate({
+					path: {task},
+					body: {
+						other_task_id: other,
+						relation_kind: kind,
+					},
+				})
+			}
+			for (const {task, kind, other} of remove) {
+				assertClientRequestContext(request)
+				await tasksRelationsDelete({
+					path: {
+						task,
+						relationKind: kind,
+						otherTask: other,
+					},
+				})
+			}
+		},
+		optimistic: {
+			queryKeys: (change, client) => taskIds(change).flatMap(id => taskQueryKeys(client, id)),
+			update: (change, client) => setRelationsEverywhere(client, change),
+		},
+		onSettled: (change, client) => Promise.all([
+			invalidateTaskMembership(client, undefined, 'active'),
+			...taskIds(change).map(id => client.invalidateQueries({queryKey: [...taskKeys.details, id]})),
+		]),
 	})
 }
 
@@ -505,6 +568,10 @@ export function useCreateTaskRelationMutation() {
 
 export function useDeleteTaskRelationMutation() {
 	return useMutation(deleteTaskRelationMutationOptions())
+}
+
+export function useChangeTaskRelationsMutation() {
+	return useMutation(changeTaskRelationsMutationOptions())
 }
 
 export function useUpdateTaskPositionMutation() {

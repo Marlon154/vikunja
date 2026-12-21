@@ -270,7 +270,25 @@
         "localization": "Localization",
         "appearance": "Appearance & Behavior",
         "desktop": "Desktop App",
-        "planner": "Planner"
+        "planner": "Planner",
+        "taskDrag": "Dragging tasks"
+      },
+      "taskDrag": {
+        "relate": "Hold a dragged task on another task to relate them",
+        "relateHelp": "Works in the list and on the Kanban board. Hold to make the dragged task a subtask, hold longer to choose another relation. Drop near the edge of a task to sort.",
+        "subtask_ms": "Hold for a subtask (milliseconds)",
+        "relations_ms": "Hold for other relations (milliseconds)",
+        "movement_px": "Movement allowed while holding (pixels)",
+        "middle_percent": "Middle area of a task that counts (percent)",
+        "invalidNumber": "Enter a number from {min} to {max}.",
+        "invalidOrder": "This has to be longer than the time for a subtask.",
+        "withSubtasks": "When the dragged task has subtasks",
+        "withSubtasksOptions": {
+          "ask": "Ask every time",
+          "all": "Move its subtasks too",
+          "single": "Move only the task"
+        },
+        "reset": "Reset to defaults"
       },
       "planner": {
         "workingHoursHelp": "24-hour times. The planner opens on these hours; the rest of the day stays reachable by scrolling.",
@@ -1571,6 +1589,24 @@
       "deleteText1": "Are you sure you want to delete this task relation?",
       "select": "Select a relation kind",
       "taskRequired": "Please select a task or enter a new task title.",
+      "subtaskOf": "Subtask of {task}",
+      "subtasksDone": "{done} of {total} subtasks done",
+      "drag": {
+        "makeSubtask": "Make subtask",
+        "doAfter": "Do after",
+        "blockedBy": "Blocked by",
+        "related": "Related",
+        "isSubtask": "\"{task}\" is now a subtask of \"{other}\".",
+        "isAfter": "\"{task}\" now comes after \"{other}\".",
+        "isBlocked": "\"{task}\" is now blocked by \"{other}\".",
+        "isRelated": "\"{task}\" is now related to \"{other}\".",
+        "isOwnTask": "\"{task}\" is no longer a subtask.",
+        "subtreeTitle": "Move the subtasks too?",
+        "subtreeText": "\"{task}\" has {count} subtask. What should become a subtask of \"{other}\"? | \"{task}\" has {count} subtasks. What should become a subtask of \"{other}\"?",
+        "subtreeHelp": "Subtasks you don't move stay where they are. You can set a fixed choice in the settings.",
+        "onlyTask": "Only this task",
+        "withSubtasks": "With its subtask | With its {count} subtasks"
+      },
       "kinds": {
         "subtask": "Subtask | Subtasks",
         "parenttask": "Parent Task | Parent Tasks",

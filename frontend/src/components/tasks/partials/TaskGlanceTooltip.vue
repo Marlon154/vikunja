@@ -100,11 +100,12 @@ let lastHiddenAt = 0
 
 <script setup lang="ts">
 import {parseDateOrNull} from '@/helpers/parseDateOrNull'
-import {ref, computed, onUnmounted, nextTick, useId} from 'vue'
+import {ref, computed, onUnmounted, nextTick, useId, watch} from 'vue'
 import {computePosition, flip, offset, shift} from '@floating-ui/dom'
 import {useMediaQuery} from '@vueuse/core'
 
 import type {Task as ITask} from '@/client/generated'
+import {useTaskDragState} from '@/composables/useTaskDragState'
 import {getTaskIdentifier} from '@/helpers/task'
 import {formatDisplayDate} from '@/helpers/time/formatDate'
 import {getDisplayName} from '@/helpers/user'
@@ -249,6 +250,10 @@ function handleFocusIn(event: FocusEvent) {
 function handleFocusOut() {
 	hide()
 }
+
+// Picking a task up focuses its link, and the preview would cover what it can be dropped on.
+const {draggedTask} = useTaskDragState()
+watch(draggedTask, dragged => dragged && hide())
 
 onUnmounted(hide)
 </script>
