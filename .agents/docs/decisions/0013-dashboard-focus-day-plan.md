@@ -50,6 +50,7 @@ the Day plan too.
   access checks come in as `canEdit` and `canCreate` options, `onDropTask` returns the update's promise and the grid
   actions also return `startDrag`. The handlers were first moved out of `PlannerView.vue`. The project view work moved
   that page into `PlannerBoard.vue` with access checks added; after merging it, the board calls the composable too.
+- Since 2026-12-21, tasks that wait for another one rank last in both tabs, see [0014](0014-task-relations.md).
 
 ## Alternatives
 

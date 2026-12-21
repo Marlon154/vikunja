@@ -48,8 +48,9 @@ What to watch for when syncing upstream into prod.
 
 As of 2026-12-21: `prod` is based on upstream `main` at `69a5f97` (v2.9.1, 2026-12-18); upstream has 2 commits
 beyond it (dependency updates `f2589f4`, `86777e0`).
-`prod` carries the 275 non-merge commits counted on 2026-12-18 plus the post-sync fix-up `5785a06` and this log's
-commits (not re-counted: the clone used for the 2026-12-21 sync was shallow).
+`prod` carries the 275 non-merge commits counted on 2026-12-18 plus the post-sync fix-up `5785a06`, the four
+commits of [0014](0014-task-relations.md) and this log's commits (not re-counted: the clone used for the 2026-12-21
+sync was shallow).
 All fork features are listed in the records below.
 
 | Record | What | Upstream | Schema / config / API |
@@ -67,6 +68,7 @@ All fork features are listed in the records below.
 | [0011](0011-task-duration.md) | Task duration; the planner blocks as long as a task lasts | Candidate | **Migration** `20261210214823`, new task field `duration` |
 | [0012](0012-planner-project-view.md) | Planner as a project view (kind 100), settings in the account, work week, busy time | Fork only | **Migration** `20261214123341`, new view kind `planner`, view field `planner_show_busy`, `frontend_settings.planner` |
 | [0013](0013-dashboard-focus-day-plan.md) | Overview dashboard: Focus, Day plan and All tasks tabs | Candidate | Frontend only |
+| [0014](0014-task-relations.md) | Relate tasks by dragging; relations in Kanban, planner, dashboard and quick add | Candidate | Frontend only, `frontend_settings.task_drag` |
 
 Branches with fork work that is **not** in `prod`:
 

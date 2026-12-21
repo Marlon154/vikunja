@@ -45,6 +45,7 @@ lived in a separate help modal.
   - Enter after a prefix with nothing typed creates the task as typed, unless a row was moved to with the arrow
     keys. Tab still picks the first row. Before, Enter picked the first project, label or assignee, which turned a
     plain `+` at the end of a title into a move.
+- Relations to other tasks (`after:"Buy paint"`) came with [0014](0014-task-relations.md).
 
 ## Alternatives
 

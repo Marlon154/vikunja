@@ -59,6 +59,9 @@ Since 2026-12-14 ([0012](0012-planner-project-view.md)): the settings live in th
 mode, the planner is also a project view, date and mode are in the URL, and read-only tasks can't be dragged. That
 closes "no URL state" and, through planner views on saved filters, mostly "the grid ignores the sidebar filter".
 
+Since 2026-12-21 ([0014](0014-task-relations.md)): the planner shows task relations, plans a parent's subtasks and
+warns about the wrong order.
+
 Open follow-ups noted on 2026-12-11: the grid ignores the sidebar filter; no conflict warning, free-slot search or
 auto-scheduling; no shading of hours outside the working day; single occurrences of a repeating task cannot be moved;
 no planned-versus-tracked time; no date picker and no URL state for date and view; no bulk move; no project chooser in
