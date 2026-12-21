@@ -85,7 +85,7 @@ test.describe('Offline', () => {
 		// Enter would pick the label suggestion instead of submitting.
 		await page.locator('.task-add .button').filter({hasText: 'Add'}).click()
 
-		await expect(page.locator('.global-notification')).toContainText('Labels and assignees can\'t be added offline')
+		await expect(page.locator('.global-notification')).toContainText('Labels, assignees and related tasks can\'t be added offline')
 		await expect(page.locator('.task-add textarea')).toHaveValue('Repot *garden')
 		await expect(page.getByTestId('offline-banner')).not.toContainText('waiting to sync')
 	})
