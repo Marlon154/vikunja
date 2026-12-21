@@ -3373,3 +3373,32 @@ func (err ErrUserDataExportDoesNotExist) HTTPError() web.HTTPError {
 		Message:  "No user data export found.",
 	}
 }
+
+// ==========================
+// Project integration errors
+// ==========================
+
+// ErrIntegrationCredentialNotStorable represents an error where a credential can't be encrypted because no service.secret is configured.
+type ErrIntegrationCredentialNotStorable struct{}
+
+// IsErrIntegrationCredentialNotStorable checks if an error is ErrIntegrationCredentialNotStorable.
+func IsErrIntegrationCredentialNotStorable(err error) bool {
+	_, ok := err.(ErrIntegrationCredentialNotStorable)
+	return ok
+}
+
+func (err ErrIntegrationCredentialNotStorable) Error() string {
+	return "Integration credentials can't be stored without a configured service.secret"
+}
+
+// ErrCodeIntegrationCredentialNotStorable holds the unique world-error code of this error
+const ErrCodeIntegrationCredentialNotStorable = 20001
+
+// HTTPError holds the http error description
+func (err ErrIntegrationCredentialNotStorable) HTTPError() web.HTTPError {
+	return web.HTTPError{
+		HTTPCode: http.StatusPreconditionFailed,
+		Code:     ErrCodeIntegrationCredentialNotStorable,
+		Message:  "Credentials can't be saved because this server has no service.secret configured. Please ask the administrator to set one.",
+	}
+}

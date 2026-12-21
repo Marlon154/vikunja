@@ -352,11 +352,13 @@ func convertFieldValue(fieldName string, value interface{}, isFloat bool) (inter
 
 func restoreTableData(tables map[string]*zip.File) error {
 	jsonFields := map[string][]string{
-		"api_tokens":    {"permissions"},
-		"notifications": {"notification"},
-		"project_views": {"filter", "bucket_configuration"},
-		"saved_filters": {"filters"},
-		"users":         {"frontend_settings"},
+		"api_tokens":                {"permissions"},
+		"notifications":             {"notification"},
+		"project_integration_items": {"synced"},
+		"project_integrations":      {"config"},
+		"project_views":             {"filter", "bucket_configuration"},
+		"saved_filters":             {"filters"},
+		"users":                     {"frontend_settings"},
 	}
 
 	floatFields := map[string][]string{

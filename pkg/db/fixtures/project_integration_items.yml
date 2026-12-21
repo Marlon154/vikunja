@@ -1,0 +1,16 @@
+- id: 1
+  integration_id: 1
+  external_id: "fixture-1"
+  external_url: "https://example.com/items/1"
+  task_id: 1
+  synced: '{"title": "task #1", "description_hash": "", "done": false}'
+  created: 2024-01-01 00:00:00
+  updated: 2024-01-01 00:00:00
+- id: 2
+  integration_id: 3
+  external_id: "fixture-1"
+  external_url: "https://example.com/items/1"
+  task_id: 19
+  synced: '{"title": "task #19", "description_hash": "", "done": false}'
+  created: 2024-01-01 00:00:00
+  updated: 2024-01-01 00:00:00

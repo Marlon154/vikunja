@@ -134,7 +134,14 @@ func deleteUserDataInProjects(s *xorm.Session, userID int64, projectIDs []int64)
 	_, err = s.In("project_id", projectIDs).
 		And("created_by_id = ?", userID).
 		Delete(&Webhook{})
-	return err
+	if err != nil {
+		return err
+	}
+
+	return deleteProjectIntegrations(s, builder.And(
+		builder.In("project_id", projectIDs),
+		builder.Eq{"owner_id": userID},
+	))
 }
 
 func teamProjectIDs(s *xorm.Session, teamIDs ...int64) (projectIDs []int64, err error) {
