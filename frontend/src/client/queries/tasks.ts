@@ -213,6 +213,16 @@ export function tasksQuery(scope: TaskScope = {}, requestedPage = 1) {
 	})
 }
 
+/** Tasks quick add can mean by `name`, open ones and the latest first. */
+export function namedTasksQuery(name: string) {
+	return tasksQuery({params: {
+		q: name,
+		sort_by: ['done', 'updated'],
+		order_by: ['asc', 'desc'],
+		per_page: 50,
+	}})
+}
+
 export function ensureTask(id: number, expand: TaskExpansion = []) {
 	return queryClient.ensureQueryData(taskQuery(id, expand))
 }

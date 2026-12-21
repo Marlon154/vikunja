@@ -119,7 +119,7 @@
     "banner": "You're offline. Showing saved data.",
     "pending": "{count} change waiting to sync | {count} changes waiting to sync",
     "writeUnavailable": "You're offline. This change can only be saved once you're back online.",
-    "extrasUnavailable": "Labels and assignees can't be added offline. Remove them from the title or try again once you're back online.",
+    "extrasUnavailable": "Labels, assignees and related tasks can't be added offline. Remove them from the title or try again once you're back online.",
     "syncFailed": "A change you made offline to \"{title}\" couldn't be saved: {reason}"
   },
   "user": {
@@ -1707,6 +1707,7 @@
         "sameName": "same name as another project",
         "createLabel": "Create “{label}”",
         "newLabel": "new label",
+        "noTask": "No open task matches “{query}”",
         "noUser": "Nobody with access matches “{query}”",
         "searching": "Searching…",
         "move": "move",
@@ -1714,6 +1715,10 @@
         "accept": "accept",
         "close": "close",
         "createsAsTyped": "creates the task as typed"
+      },
+      "relations": {
+        "under": "Subtask of",
+        "related": "Related to"
       },
       "hints": {
         "intro": "Add details as you type:",
@@ -1730,6 +1735,7 @@
         "repeats": "Repeats",
         "priority": "Priority",
         "assignee": "Assignee",
+        "taskNotFound": "no task “{task}”, stays in the title",
         "userNotFound": "no user “{user}”, stays in the title",
         "magicOnly": "Only magic: the text becomes the title as typed"
       },
@@ -1741,6 +1747,7 @@
         "due": "also Feb 17, friday at 17:00; English words only",
         "repeat": "hours to years, your work week or named days",
         "duration": "how long the task takes; the planner blocks that much time",
+        "relations": "the title or identifier of another task",
         "subtasks": "Subtasks",
         "subtasksNote": "Indent a line under another one; Shift ↵ starts a new line.",
         "literal": "As typed",

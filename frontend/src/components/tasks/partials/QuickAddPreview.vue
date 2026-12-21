@@ -44,17 +44,31 @@ import {refDebounced} from '@vueuse/core'
 
 import type {User} from '@/client/generated'
 import {findProjectByQuickAddName} from '@/client/queries/projects'
+import {namedTasksQuery} from '@/client/queries/tasks'
 import {projectUserSearchQuery} from '@/client/queries/userSearch'
 import UserAvatar from '@/components/misc/UserAvatar.vue'
 import {useLabels} from '@/composables/useLabels'
 import {useProjects} from '@/composables/useProjects'
 import {useQuickAddPrefixes} from '@/composables/useQuickAddPrefixes'
-import {PRIORITY_COLORS, PRIORITY_NAMES, useRepeatDescription} from '@/composables/useQuickAddSuggestions'
+import {
+	PRIORITY_COLORS,
+	PRIORITY_NAMES,
+	RELATION_LABELS,
+	useRepeatDescription,
+} from '@/composables/useQuickAddSuggestions'
 import {matchQuickAddAssignee} from '@/helpers/task'
+import {findNamedTask} from '@/helpers/namedTask'
+import {parseSubtasksViaIndention} from '@/helpers/parseSubtasksViaIndention'
 import {formatDateShort} from '@/helpers/time/formatDate'
 import {formatDuration} from '@/helpers/time/taskDuration'
 import {getDisplayName} from '@/helpers/user'
-import {cleanupItemText, getActiveToken, parseTaskText} from '@/modules/quickAddMagic'
+import {
+	RELATION_KEYWORDS,
+	cleanupItemText,
+	getActiveToken,
+	parseTaskText,
+	type RelationKeyword,
+} from '@/modules/quickAddMagic'
 
 const props = withDefaults(defineProps<{
 	/** The whole input; the preview shows the line the caret is on. */
@@ -128,18 +142,59 @@ const assignees = computed(() => debouncedAssignees.value.map((match, index) => 
 	}
 }))
 
+// Other lines count too: a task can name one that is created along with it.
+const lineTitles = computed(() => parsed.value.relations.length === 0
+	? []
+	: parseSubtasksViaIndention(props.text, prefixes.value)
+		.map(({title}) => parseTaskText(title, prefixes.value).text)
+		.filter(title => title !== parsed.value.text))
+const debouncedRelations = refDebounced(computed(() => parsed.value.relations), 250)
+const relationQueries = useQueries({
+	queries: computed(() => debouncedRelations.value.map(({name}) => namedTasksQuery(name))),
+})
+const relations = computed(() => debouncedRelations.value.map((relation, index) => {
+	const query = relationQueries.value[index]
+	const line = lineTitles.value.find(title => title.toLowerCase() === relation.name.trim().toLowerCase())
+	return {
+		...relation,
+		pending: line === undefined && (!query || query.isPending),
+		found: line ?? findNamedTask(query?.data?.items ?? [], relation.name, targetProjectId.value)?.title,
+	}
+}))
+
+function relationLabel(kind: string) {
+	const keyword = (Object.keys(RELATION_KEYWORDS) as RelationKeyword[])
+		.find(candidate => RELATION_KEYWORDS[candidate] === kind) ?? 'related'
+	return t(RELATION_LABELS[keyword])
+}
+
 const title = computed(() => {
 	if (magicOnly.value) return line.value.trim()
 	const matched = assignees.value.filter(({user}) => user).map(({match}) => match)
+	const unknown = relations.value.filter(({pending, found}) => !pending && found === undefined).map(({raw}) => raw)
+	const text = [parsed.value.text, ...unknown].join(' ')
 	return prefixes.value
-		? cleanupItemText(parsed.value.text, matched, prefixes.value.assignee).replace(/\s+/g, ' ').trim()
-		: parsed.value.text
+		? cleanupItemText(text, matched, prefixes.value.assignee).replace(/\s+/g, ' ').trim()
+		: text
+})
+
+const relationChips = computed<Chip[]>(() => relations.value
+	.filter(({pending}) => !pending)
+	.map(({kind, raw, name, found}) => ({
+		key: `relation-${raw}`,
+		kind: relationLabel(kind),
+		value: found ?? t('task.quickAddMagic.preview.taskNotFound', {task: name}),
+		tone: found === undefined ? 'warn' : 'ok',
+	})))
+
+const hasMagic = computed(() => {
+	const {labels, project: projectName, priority, date, duration, relations: named} = parsed.value
+	return labels.length > 0 || named.length > 0 || Boolean(projectName || priority || date || duration)
 })
 
 const chips = computed<Chip[]>(() => {
 	if (magicOnly.value) {
-		const {labels, project: projectName, priority, date, duration} = parsed.value
-		return labels.length || projectName || priority || date || duration
+		return hasMagic.value
 			? [{key: 'magic-only', kind: '', value: t('task.quickAddMagic.preview.magicOnly'), tone: 'warn'}]
 			: []
 	}
@@ -226,7 +281,7 @@ const chips = computed<Chip[]>(() => {
 			})
 	}
 
-	return result
+	return [...result, ...relationChips.value]
 })
 </script>
 

@@ -13,6 +13,8 @@ const sdk = vi.hoisted(() => ({
 	taskAssigneesCreate: vi.fn(),
 	projectsUsersSearch: vi.fn(),
 	projectsList: vi.fn(),
+	tasksList: vi.fn(),
+	tasksRelationsCreate: vi.fn(),
 }))
 vi.mock('@/client/generated', () => sdk)
 vi.mock('@/message', () => ({
@@ -59,6 +61,70 @@ describe('useQuickAddTask', () => {
 		expect(sdk.tasksCreate).toHaveBeenCalledWith(expect.objectContaining({
 			body: expect.objectContaining({title: 'Buy milk'}),
 		}))
+	})
+
+	describe('relations', () => {
+		const titles = () => sdk.tasksBulkCreate.mock.calls[0][0].body.tasks.map(({title}: {title: string}) => title)
+
+		beforeEach(() => {
+			sdk.tasksList.mockResolvedValue({data: {items: [], total_pages: 1}})
+			sdk.tasksRelationsCreate.mockResolvedValue({data: {}})
+		})
+
+		it('relates the new task to the open one of that name in its project', async () => {
+			sdk.tasksList.mockResolvedValue({data: {items: [
+				{id: 1, title: 'Buy paint', project_id: 1, done: true},
+				{id: 2, title: 'Buy paint', project_id: 9},
+				{id: 3, title: 'buy paint', project_id: 1},
+				{id: 4, title: 'Buy paint rollers', project_id: 1},
+			]}})
+			sdk.tasksCreate.mockResolvedValue({data: {id: 7, title: 'Paint', project_id: 1}})
+
+			await quickAdd().createNewTask({title: 'Paint after:"Buy paint" tomorrow', project_id: 1})
+
+			expect(sdk.tasksCreate.mock.calls[0][0].body.title).toBe('Paint')
+			expect(sdk.tasksRelationsCreate).toHaveBeenCalledExactlyOnceWith({
+				path: {task: 7},
+				body: {other_task_id: 3, relation_kind: 'follows'},
+			})
+		})
+
+		it('leaves a name no task has in the title', async () => {
+			sdk.tasksCreate.mockResolvedValue({data: {id: 7, title: 'Call', project_id: 1}})
+
+			await quickAdd().createNewTask({title: 'Call after:5pm Anna', project_id: 1})
+
+			expect(sdk.tasksCreate.mock.calls[0][0].body.title).toBe('Call Anna after:5pm')
+			expect(sdk.tasksRelationsCreate).not.toHaveBeenCalled()
+		})
+
+		it('finds a task from another line of the same input', async () => {
+			sdk.tasksBulkCreate.mockResolvedValue({data: {tasks: [
+				{id: 7, project_id: 1},
+				{id: 8, project_id: 1},
+			]}})
+
+			await quickAdd().createNewTasksBulk([
+				{title: 'Paint after:"Buy paint"', project_id: 1},
+				{title: 'Buy paint tomorrow', project_id: 1},
+			])
+
+			expect(titles()).toEqual(['Paint', 'Buy paint'])
+			expect(sdk.tasksRelationsCreate).toHaveBeenCalledExactlyOnceWith({
+				path: {task: 7},
+				body: {other_task_id: 8, relation_kind: 'follows'},
+			})
+		})
+
+		it('keeps the created task when the relation fails', async () => {
+			sdk.tasksList.mockResolvedValue({data: {items: [{id: 3, title: 'Plan', project_id: 1}]}})
+			sdk.tasksCreate.mockResolvedValue({data: {id: 7, title: 'Paint', project_id: 1}})
+			sdk.tasksRelationsCreate.mockRejectedValue({status: 403})
+
+			await expect(quickAdd().createNewTask({title: 'Paint under:Plan', project_id: 1}))
+				.resolves.toMatchObject({id: 7})
+			expect(error).toHaveBeenCalledTimes(1)
+		})
 	})
 
 	it('keeps the created task when its label cannot be created', async () => {

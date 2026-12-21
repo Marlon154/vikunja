@@ -3,6 +3,7 @@ import {getDuration} from './durationParser'
 import {PrefixMode, toPrefixes, type PrefixesInput} from './prefixes'
 import {getItemsFromPrefix, getLabelsFromPrefix, getProjectFromPrefix} from './prefixParser'
 import {getPriority} from './priorityParser'
+import {findRelations, withoutRelations} from './relationParser'
 import {getRepeats} from './repeatParser'
 import {cleanupItemText, cleanupResult} from './textCleanup'
 import type {ParsedTaskText} from './types'
@@ -26,6 +27,7 @@ export const parseTaskText = (
 		assignees: [],
 		repeats: null,
 		duration: null,
+		relations: [],
 	}
 
 	// If the entire text is wrapped in quotes, strip them and skip all parsing
@@ -43,7 +45,15 @@ export const parseTaskText = (
 		return result
 	}
 
-	result.labels = getLabelsFromPrefix(text, prefixes) ?? []
+	// First, because the name of the other task can hold anything the parsers below look for.
+	result.relations = findRelations(text).map(({kind, name, raw}) => ({
+		kind,
+		name,
+		raw,
+	}))
+	result.text = withoutRelations(text)
+
+	result.labels = getLabelsFromPrefix(result.text, prefixes) ?? []
 	result.text = cleanupItemText(result.text, result.labels, prefixes.label)
 
 	result.project = getProjectFromPrefix(result.text, prefixes)

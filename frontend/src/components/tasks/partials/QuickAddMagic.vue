@@ -70,6 +70,7 @@ import Popup from '@/components/misc/Popup.vue'
 import {useAuthStore} from '@/stores/auth'
 import {useQuickAddMode} from '@/composables/useQuickAddMode'
 import {useQuickAddPrefixes} from '@/composables/useQuickAddPrefixes'
+import {RELATION_KEYWORDS} from '@/modules/quickAddMagic'
 
 defineProps<{
 	highlightHintIcon?: boolean,
@@ -138,6 +139,13 @@ const rows = computed(() => {
 			name: t('task.attributes.duration'),
 			examples: ['for 2h', 'for 45 min', 'for 1h30'],
 			note: t('task.quickAddMagic.cheatSheet.duration'),
+		},
+		{
+			key: 'relations',
+			name: t('task.attributes.relatedTasks'),
+			examples: Object.keys(RELATION_KEYWORDS).map((keyword, index) =>
+				`${keyword}:${index === 0 ? '"Paint walls"' : 'HOME-12'}`),
+			note: t('task.quickAddMagic.cheatSheet.relations'),
 		},
 		{
 			key: 'subtasks',

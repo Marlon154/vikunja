@@ -24,6 +24,7 @@ import {useI18n} from 'vue-i18n'
 
 import BaseButton from '@/components/base/BaseButton.vue'
 import {useQuickAddPrefixes} from '@/composables/useQuickAddPrefixes'
+import {RELATION_LABELS} from '@/composables/useQuickAddSuggestions'
 import {PREFIX_KINDS} from '@/modules/quickAddMagic'
 
 const emit = defineEmits<{
@@ -40,10 +41,19 @@ const LABELS = {
 	priority: 'task.attributes.priority',
 } as const
 
+const RELATION_HINTS = ['under', 'after'] as const
+
 const hints = computed(() => {
 	const current = prefixes.value
 	return current
-		? PREFIX_KINDS.map(kind => ({kind, prefix: current[kind], label: t(LABELS[kind])}))
+		? [
+			...PREFIX_KINDS.map(kind => ({kind, prefix: current[kind], label: t(LABELS[kind])})),
+			...RELATION_HINTS.map(keyword => ({
+				kind: keyword,
+				prefix: `${keyword}:`,
+				label: t(RELATION_LABELS[keyword]),
+			})),
+		]
 		: []
 })
 </script>

@@ -1,4 +1,5 @@
 import {PREFIX_KINDS, toPrefixes, type PrefixesInput} from './prefixes'
+import {keywordOf, relationAtCaret, type RelationKeyword} from './relationParser'
 import {escapeRegExp} from './textCleanup'
 import type {QuickAddTokenKind} from './types'
 
@@ -13,6 +14,8 @@ export interface ActiveToken {
 	quote: '"' | '\'' | '',
 	/** Dates, repeats and durations only: the phrases that complete what was typed. */
 	phrases: PhraseCompletion[],
+	/** Relations only. */
+	keyword?: RelationKeyword,
 }
 
 export interface PhraseCompletion {
@@ -110,6 +113,12 @@ function withoutTyped(fragment: string, phrases: PhraseCompletion[]) {
 	return open.length > 0 ? {fragment, phrases: open} : null
 }
 
+/** Without a closing quote only the word at the caret is replaced, never the rest of the line. */
+function restOfItem(after: string, quote: string): string {
+	const closing = quote === '' ? -1 : after.indexOf(quote)
+	return closing === -1 ? after.match(/^[^ ]*/)?.[0] ?? '' : after.slice(0, closing + 1)
+}
+
 /**
  * The quick add token the caret is in, if suggestions make sense there: a prefix item being typed,
  * or the start of a date, repeat or duration phrase.
@@ -125,20 +134,32 @@ export function getActiveToken(text: string, caret: number, prefixesInput: Prefi
 	const before = text.slice(lineStart, caret)
 	const after = text.slice(caret, lineEnd === -1 ? text.length : lineEnd)
 
+	const relation = relationAtCaret(before)
+	if (relation) {
+		const {prefix, quote, query} = relation
+		return {
+			kind: 'relation',
+			query,
+			from: caret - query.length - quote.length - prefix.length,
+			to: caret + restOfItem(after, quote).length,
+			prefix,
+			quote,
+			phrases: [],
+			keyword: keywordOf(prefix),
+		}
+	}
+
 	const characters = PREFIX_KINDS.map(kind => escapeRegExp(prefixes[kind])).join('|')
 	const kindOf = (prefix: string) => PREFIX_KINDS.find(kind => prefixes[kind] === prefix)!
 
 	const quoted = before.match(new RegExp(`(?:^| )(${characters})(["'])([^"']*)$`))
 	if (quoted) {
 		const [, prefix, quote, query] = quoted
-		// Without a closing quote only the word at the caret is replaced, never the rest of the line.
-		const closing = after.indexOf(quote)
-		const rest = closing === -1 ? after.match(/^[^ ]*/)?.[0] ?? '' : after.slice(0, closing + 1)
 		return {
 			kind: kindOf(prefix),
 			query,
 			from: caret - query.length - quote.length - prefix.length,
-			to: caret + rest.length,
+			to: caret + restOfItem(after, quote).length,
 			prefix,
 			quote: quote as '"' | '\'',
 			phrases: [],

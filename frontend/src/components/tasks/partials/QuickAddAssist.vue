@@ -110,7 +110,7 @@ import {autoUpdate, computePosition, flip, offset, shift, size} from '@floating-
 
 import UserAvatar from '@/components/misc/UserAvatar.vue'
 import {useQuickAddPrefixes} from '@/composables/useQuickAddPrefixes'
-import {useQuickAddSuggestions} from '@/composables/useQuickAddSuggestions'
+import {RELATION_LABELS, useQuickAddSuggestions} from '@/composables/useQuickAddSuggestions'
 import {copyTextLayout, getCaretClientRect, type TextField} from '@/helpers/textFieldMirror'
 import {getQuickAddTokens, type QuickAddTokenKind} from '@/modules/quickAddMagic'
 
@@ -176,6 +176,7 @@ const headings: Record<QuickAddTokenKind, string> = {
 	date: 'task.quickAddMagic.suggestions.date',
 	repeat: 'task.quickAddMagic.suggestions.repeat',
 	duration: 'task.attributes.duration',
+	relation: RELATION_LABELS.related,
 }
 function hover(index: number) {
 	if (!items.value[index]?.disabled) {
@@ -183,7 +184,12 @@ function hover(index: number) {
 	}
 }
 
-const heading = computed(() => kind.value ? t(headings[kind.value]) : '')
+const heading = computed(() => {
+	if (token.value?.keyword) {
+		return t(RELATION_LABELS[token.value.keyword])
+	}
+	return kind.value ? t(headings[kind.value]) : ''
+})
 
 const COMBOBOX_ATTRIBUTES = ['aria-autocomplete', 'aria-controls', 'aria-expanded', 'aria-activedescendant']
 
@@ -364,7 +370,8 @@ defineExpose({
 
 	&.is-date,
 	&.is-repeat,
-	&.is-duration {
+	&.is-duration,
+	&.is-relation {
 		background-color: hsla(var(--grey-500-hsl), .16);
 		box-shadow: 0 1px 0 0 hsla(var(--grey-500-hsl), .6);
 	}

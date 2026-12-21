@@ -49,6 +49,14 @@ describe('getQuickAddTokens', () => {
 		])
 	})
 
+	it('marks another task and nothing inside its name', () => {
+		expect(tokensOf('Paint after:"Buy *red paint tomorrow" !4 under:Renovate')).toEqual([
+			['relation', 'after:"Buy *red paint tomorrow"'],
+			['priority', '!4'],
+			['relation', 'under:Renovate'],
+		])
+	})
+
 	it('marks a duration', () => {
 		expect(tokensOf('Write report tomorrow for 1h 30m every week')).toEqual([
 			['date', 'tomorrow'],
@@ -125,6 +133,14 @@ describe('getQuickAddTokens', () => {
 })
 
 describe('getActiveToken', () => {
+	it('completes the name of a related task', () => {
+		const at = (text: string, caret = text.length) => getActiveToken(text, caret, PrefixMode.Default)
+		expect(at('Paint after:')).toMatchObject({kind: 'relation', keyword: 'after', query: '', from: 6, to: 12})
+		expect(at('Paint after:"Buy +pa')).toMatchObject({kind: 'relation', query: 'Buy +pa', quote: '"', from: 6})
+		expect(at('Paint after:"Buy paint"')).toBeNull()
+		expect(at('Paint hereafter:x')).toBeNull()
+	})
+
 	const at = (text: string, caret = text.length, mode: Parameters<typeof getActiveToken>[2] = PrefixMode.Default) =>
 		getActiveToken(text, caret, mode)
 

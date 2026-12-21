@@ -1,25 +1,31 @@
 import {computed, nextTick, ref, toValue, useId, watch, type MaybeRefOrGetter, type Ref} from 'vue'
 import {useI18n} from 'vue-i18n'
+import {useQuery} from '@tanstack/vue-query'
 import {refDebounced, useActiveElement, useEventListener} from '@vueuse/core'
 
 import type {User} from '@/client/generated'
 import {findProjectByQuickAddName, projectQuickAddPath} from '@/client/queries/projects'
 import {useLabels} from '@/composables/useLabels'
 import {useProjects} from '@/composables/useProjects'
+import {useTasks} from '@/composables/useTasks'
 import {useProjectUserSearch, useUserSearch} from '@/composables/useUserSearch'
 import {useQuickAddPrefixes} from '@/composables/useQuickAddPrefixes'
+import {namedTasksQuery, type TaskResponse} from '@/client/queries/tasks'
 import {PRIORITIES} from '@/constants/priorities'
+import {findNamedTask} from '@/helpers/namedTask'
 import {formatDateShort} from '@/helpers/time/formatDate'
 import {formatDuration} from '@/helpers/time/taskDuration'
 import type {TextField} from '@/helpers/textFieldMirror'
 import {repeatSummary} from '@/helpers/repeatSummary'
 import {getDisplayName} from '@/helpers/user'
 import {
+	findRelations,
 	formatTokenValue,
 	getActiveToken,
 	getProjectFromPrefix,
 	type ActiveToken,
 	type QuickAddTokenKind,
+	type RelationKeyword,
 } from '@/modules/quickAddMagic'
 import {parseDate} from '@/modules/quickAddMagic/dateParser'
 import {getDuration} from '@/modules/quickAddMagic/durationParser'
@@ -56,6 +62,13 @@ export const PRIORITY_COLORS: Record<number, string> = {
 	[PRIORITIES.HIGH]: 'var(--warning)',
 	[PRIORITIES.URGENT]: 'var(--danger)',
 	[PRIORITIES.DO_NOW]: 'var(--danger)',
+}
+
+export const RELATION_LABELS: Record<RelationKeyword, string> = {
+	under: 'task.quickAddMagic.relations.under',
+	after: 'task.relation.drag.doAfter',
+	blocked: 'task.relation.drag.blockedBy',
+	related: 'task.quickAddMagic.relations.related',
 }
 
 /** Exact match first, then prefix matches, then the rest; stable otherwise. */
@@ -284,6 +297,65 @@ export function useQuickAddSuggestions(options: QuickAddSuggestionsOptions) {
 		}]
 	})
 
+	const isRelationToken = computed(() => token.value?.kind === 'relation')
+	const taskSearch = refDebounced(computed(() => isRelationToken.value ? token.value!.query.trim() : ''), 150)
+	const foundTasks = useQuery(computed(() => ({
+		...namedTasksQuery(taskSearch.value),
+		enabled: isRelationToken.value && taskSearch.value !== '',
+	})))
+	// Before anything is typed, what was worked on last in the project is the likely one.
+	const recentTasks = useTasks(() => ({
+		project: targetProjectId.value > 0 ? targetProjectId.value : null,
+		params: {
+			filter: 'done = false',
+			sort_by: ['updated'],
+			order_by: ['desc'],
+			per_page: MAX_SUGGESTIONS,
+		},
+	}), {enabled: () => isRelationToken.value && taskSearch.value === ''})
+
+	/** What leads back to `task` when the text is parsed; the title unless another task shares it. */
+	function taskValue(task: TaskResponse, tasks: readonly TaskResponse[]): string {
+		return [task.title, task.identifier].find(name => {
+			const [parsed] = findRelations(formatTokenValue(token.value!, name))
+			return parsed && findNamedTask(tasks, parsed.name, targetProjectId.value)?.id === task.id
+		}) ?? String(task.id)
+	}
+
+	const taskSuggestions = computed<QuickAddSuggestion[]>(() => {
+		const query = token.value!.query.trim()
+		const tasks = taskSearch.value === ''
+			? recentTasks.tasks.value
+			: foundTasks.data.value?.items ?? []
+		const found = tasks
+			.filter(task => !task.done)
+			.map((task, index) => ({task, index, score: rank(task.title, query.toLowerCase())}))
+			.sort((a, b) => a.score - b.score || a.index - b.index)
+			.slice(0, MAX_SUGGESTIONS)
+			.map(({task}) => ({
+				key: `task-${task.id}`,
+				value: taskValue(task, tasks),
+				title: task.title,
+				detail: task.project_id === targetProjectId.value
+					? undefined
+					: projectStore.projects[task.project_id]?.title,
+			}))
+		if (found.length > 0) {
+			return found
+		}
+		if (query === '') {
+			return []
+		}
+		return [{
+			key: 'task-none',
+			value: '',
+			title: foundTasks.isFetching.value || taskSearch.value !== query
+				? t('task.quickAddMagic.suggestions.searching')
+				: t('task.quickAddMagic.suggestions.noTask', {query}),
+			disabled: true,
+		}]
+	})
+
 	const prioritySuggestions = computed<QuickAddSuggestion[]>(() => {
 		const query = token.value!.query.toLowerCase()
 		return Object.entries(PRIORITY_NAMES)
@@ -323,6 +395,7 @@ export function useQuickAddSuggestions(options: QuickAddSuggestionsOptions) {
 			case 'label': return labelSuggestions.value
 			case 'assignee': return assigneeSuggestions.value
 			case 'priority': return prioritySuggestions.value
+			case 'relation': return taskSuggestions.value
 			default: return phraseSuggestions.value
 		}
 	})

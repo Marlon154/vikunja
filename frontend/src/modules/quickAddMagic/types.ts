@@ -1,4 +1,5 @@
 import type {RepeatUnit} from '@/helpers/repeat'
+import type {IRelationKind} from '@/types/IRelationKind'
 
 export interface ParsedRepeat {
 	unit: Exclude<RepeatUnit, ''>,
@@ -12,6 +13,14 @@ export interface repeatParsedResult {
 	repeats: ParsedRepeat | null,
 }
 
+export interface ParsedRelation {
+	/** What the named task is to the new one. */
+	kind: IRelationKind,
+	name: string,
+	/** As typed, to put it back when no such task exists. */
+	raw: string,
+}
+
 export interface ParsedTaskText {
 	text: string,
 	date: Date | null,
@@ -22,6 +31,7 @@ export interface ParsedTaskText {
 	repeats: ParsedRepeat | null,
 	// How long the task takes, in seconds.
 	duration: number | null,
+	relations: ParsedRelation[],
 }
 
 export interface Prefixes {
@@ -31,7 +41,7 @@ export interface Prefixes {
 	assignee: string,
 }
 
-export type QuickAddTokenKind = keyof Prefixes | 'date' | 'repeat' | 'duration'
+export type QuickAddTokenKind = keyof Prefixes | 'date' | 'repeat' | 'duration' | 'relation'
 
 export interface QuickAddToken {
 	kind: QuickAddTokenKind,
