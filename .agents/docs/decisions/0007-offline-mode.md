@@ -60,3 +60,7 @@ that later edit.
   to 5.108.7 to match upstream's `vue-query`; lockfile regenerated), `stores/auth.ts`, `client/queries/taskMutations.ts`
   and `BottomBanners.vue` (upstream's actions slot first, then `OfflineBanner`). All resolved by keeping both sides.
   `stores/auth.ts` max-depth violations are recorded in `frontend/eslint-suppressions.json`.
+- 2026-12-21 sync (upstream v2.9.1): conflict in `sw.ts`. Upstream moved the runtime routes into
+  `helpers/runtimeCache.ts` (all `/api/` requests network-only) and clears the runtime cache on activate and logout.
+  Our own `api/v[12]` network-only route was dropped as redundant; the app-shell `NavigationRoute`, its
+  `escapeRegExp` helper and the `app-shell` cache cleanup on activate are kept after upstream's routes.

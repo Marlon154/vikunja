@@ -79,3 +79,5 @@ Not recorded.
   (`ErrCodeTaskReferenceDoesNotExist`); it is 4047 now.
 - The 2026-12-18 sync brought upstream's `isRecurringTask()` (repeat_after/monthly only); its callers
   (`useTaskCompletion`, `KanbanCard`, `SingleTaskInProject`) use our `isRepeatingTask()` instead, so calendar units count.
+- 2026-12-21 sync: upstream's new Todoist storage-budget test called `convertTodoistToVikunja` without our
+  `*time.Location` argument; fixed in the test (`5785a06`).
