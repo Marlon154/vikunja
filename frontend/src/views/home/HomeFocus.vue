@@ -96,6 +96,7 @@
 							v-for="ranked in group.tasks"
 							:key="ranked.task.id"
 							:task="ranked.task"
+							:reasons="ranked.importance.reasons.filter(reason => reason.kind === 'waiting')"
 							:at="timeOfDay(ranked.task.due_date)"
 							:leaving="ranked.task.done"
 							@toggleDone="focus.toggleDone(ranked.task)"

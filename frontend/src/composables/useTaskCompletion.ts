@@ -2,13 +2,16 @@ import {useQueryClient} from '@tanstack/vue-query'
 import {klona} from 'klona/lite'
 import type {Task} from '@/client/generated'
 import {useUpdateTaskMutation} from '@/client/queries/taskMutations'
-import {taskQuery} from '@/client/queries/tasks'
+import {taskQuery, type TaskResponse} from '@/client/queries/tasks'
 import {captureClientRequestContext, isClientRequestContextCurrent} from '@/client/requestContext'
+import {findNextTask} from '@/composables/nextTask'
 import {isRepeatingTask} from '@/helpers/repeat'
 
 export type TaskCompletion = {
 	updated: Task
 	done: boolean
+	/** What can start now that the task is done. */
+	next: TaskResponse | null
 	undo: () => Promise<Task | undefined>
 }
 
@@ -39,7 +42,12 @@ export function useTaskCompletion(update = useUpdateTaskMutation()) {
 					.catch(() => undefined)
 					.finally(() => pending.delete(id))
 			}
-			return {updated, done, undo}
+			return {
+				updated,
+				done,
+				next: done ? await findNextTask(client, task) : null,
+				undo,
+			}
 		} catch {
 			// Queries and mutations report their own errors.
 		} finally {

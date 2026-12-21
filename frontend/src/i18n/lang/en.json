@@ -1394,6 +1394,11 @@
     "addReminder": "Add a reminder…",
     "removeReminder": "Remove this reminder",
     "doneSuccess": "The task was successfully marked as done.",
+    "next": {
+      "upNext": "Up next: {task}",
+      "open": "Open next",
+      "plan": "Plan next"
+    },
     "undoneSuccess": "The task was successfully un-marked as done.",
     "readOnlyCheckbox": "You only have read access to this task and cannot mark it as done.",
     "movedToProject": "The task was moved to {project}.",

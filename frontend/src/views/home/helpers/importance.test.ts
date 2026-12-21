@@ -1,5 +1,6 @@
 import {describe, it, expect} from 'vitest'
 
+import type {Task} from '@/client/generated'
 import {normalizeTask, type TaskResponse} from '@/client/queries/tasks'
 import {PRIORITIES} from '@/constants/priorities'
 import {
@@ -19,7 +20,7 @@ function at(day: number, hour = 0, minute = 0): string {
 
 let nextId = 1
 
-function task(fields: Partial<TaskResponse> = {}): TaskResponse {
+function task(fields: Task = {}): TaskResponse {
 	return normalizeTask({
 		id: nextId++,
 		title: 'Task',
@@ -116,6 +117,36 @@ describe('rankByImportance', () => {
 		const titles = rankByImportance([low, medium, unset], NOW).map(ranked => ranked.task.title)
 
 		expect(titles).toEqual(['unset', 'medium', 'low, due sooner'])
+	})
+})
+
+describe('tasks that wait for another one', () => {
+	const waiting = (done = false) => ({related_tasks: {blocked: [{
+		id: 900,
+		title: 'Buy paint',
+		done,
+	}]}})
+
+	it('come after everything that can be worked on, whatever their tier', () => {
+		const blocked = task({due_date: at(14), priority: PRIORITIES.DO_NOW, ...waiting()})
+		const later = task()
+
+		const ranked = rankByImportance([blocked, later], NOW)
+
+		expect(ranked.map(entry => entry.task.id)).toEqual([later.id, blocked.id])
+		expect(ranked[1].importance.reasons).toContainEqual({
+			kind: 'waiting',
+			for: 'Buy paint',
+		})
+	})
+
+	it('rank as usual once that one is done', () => {
+		const free = task({due_date: at(14), ...waiting(true)})
+
+		const [first] = rankByImportance([task(), free], NOW)
+
+		expect(first.task.id).toBe(free.id)
+		expect(first.importance.reasons.map(reason => reason.kind)).toEqual(['overdue'])
 	})
 })
 

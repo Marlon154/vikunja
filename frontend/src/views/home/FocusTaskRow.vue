@@ -138,6 +138,8 @@ function reasonChip(reason: ImportanceReason): {label: string, tone: ChipTone} |
 			}
 		case 'plannedToday':
 			return {label: t('home.focus.plannedAt', {time: formatTime.value(reason.at)}), tone: 'neutral'}
+		case 'waiting':
+			return {label: t('task.relation.waitingFor', {task: reason.for}), tone: 'neutral'}
 		default:
 			return null
 	}

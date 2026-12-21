@@ -2,6 +2,7 @@ import dayjs from 'dayjs'
 
 import type {TaskResponse} from '@/client/queries/tasks'
 import {parseDateOrNull} from '@/helpers/parseDateOrNull'
+import {isWaiting, openPrerequisites} from '@/helpers/taskRelations'
 import {PRIORITIES} from '@/constants/priorities'
 
 export type ImportanceReason =
@@ -9,6 +10,7 @@ export type ImportanceReason =
 	| {kind: 'dueToday', at: Date | null}
 	| {kind: 'plannedToday', at: Date}
 	| {kind: 'dueSoon', at: Date}
+	| {kind: 'waiting', for: string}
 
 // Lower comes first. Everything up to TODAY is what has to happen today.
 export const IMPORTANCE_TIER = {
@@ -88,6 +90,13 @@ export function importanceOf(task: TaskResponse, now: Date): Importance {
 		tier = Math.min(tier, IMPORTANCE_TIER.URGENT)
 	}
 
+	if (isWaiting(task)) {
+		reasons.push({
+			kind: 'waiting',
+			for: openPrerequisites(task).map(({title}) => title).join(', '),
+		})
+	}
+
 	return {tier, reasons}
 }
 
@@ -105,11 +114,15 @@ function rankPriority(task: TaskResponse): number {
 	return task.priority === PRIORITIES.UNSET ? PRIORITIES.MEDIUM : task.priority
 }
 
-/** Most important first: by tier, then priority, then the earlier deadline. */
+/**
+ * Most important first: by tier, then priority, then the earlier deadline. A task that waits for
+ * another open one comes after all that can be worked on.
+ */
 export function rankByImportance(tasks: TaskResponse[], now: Date): RankedTask[] {
 	return tasks
 		.map(task => ({task, importance: importanceOf(task, now)}))
-		.sort((a, b) => a.importance.tier - b.importance.tier
+		.sort((a, b) => Number(isWaiting(a.task)) - Number(isWaiting(b.task))
+			|| a.importance.tier - b.importance.tier
 			|| rankPriority(b.task) - rankPriority(a.task)
 			|| anchorTime(a.task) - anchorTime(b.task)
 			|| b.task.id - a.task.id)

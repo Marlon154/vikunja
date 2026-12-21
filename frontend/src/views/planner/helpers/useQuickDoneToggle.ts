@@ -1,7 +1,9 @@
 import {reactive} from 'vue'
+import {useQueryClient} from '@tanstack/vue-query'
 
 import type {TaskResponse} from '@/client/queries/tasks'
 import type {useUpdateTaskMutation} from '@/client/queries/taskMutations'
+import {doneMessage, findNextTask, nextTaskActions} from '@/composables/nextTask'
 import {success} from '@/message'
 import {i18n} from '@/i18n'
 import {playPopSound} from '@/helpers/playPop'
@@ -16,6 +18,7 @@ export const QUICK_DONE_LINGER_MS = 450
  * "lingering" for QUICK_DONE_LINGER_MS so lists can animate it out instead of dropping it.
  */
 export function useQuickDoneToggle(updateMutation: ReturnType<typeof useUpdateTaskMutation>) {
+	const queryClient = useQueryClient()
 	const lingering = reactive(new Set<TaskResponse['id']>())
 
 	function isLingering(taskId: TaskResponse['id']): boolean {
@@ -53,7 +56,8 @@ export function useQuickDoneToggle(updateMutation: ReturnType<typeof useUpdateTa
 		if (done) {
 			playPopSound()
 		}
-		success({message: i18n.global.t(done ? 'task.doneSuccess' : 'task.undoneSuccess')}, [{
+		const next = done ? await findNextTask(queryClient, before) : null
+		success({message: done ? doneMessage(next) : i18n.global.t('task.undoneSuccess')}, [{
 			title: i18n.global.t('task.undo'),
 			// Completing a repeating task moves its dates and reminders on and
 			// unchecks its checklist instead of setting done, so undo has to put
@@ -69,7 +73,7 @@ export function useQuickDoneToggle(updateMutation: ReturnType<typeof useUpdateTa
 					description: before.description,
 				}
 				: {id: task.id, done: before.done}),
-		}])
+		}, ...nextTaskActions(next)])
 	}
 
 	return {

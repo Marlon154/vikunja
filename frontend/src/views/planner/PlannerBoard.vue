@@ -212,9 +212,11 @@ import {computed, provide, reactive, ref, watch} from 'vue'
 import {useRoute, useRouter} from 'vue-router'
 import {useI18n} from 'vue-i18n'
 import {useStorage} from '@vueuse/core'
+import {useQueryClient} from '@tanstack/vue-query'
 import dayjs from 'dayjs'
 
-import type {TaskResponse} from '@/client/queries/tasks'
+import {ensureProjects} from '@/client/queries/projects'
+import {taskQuery, type TaskResponse} from '@/client/queries/tasks'
 import BaseButton from '@/components/base/BaseButton.vue'
 import Loading from '@/components/misc/Loading.vue'
 import Message from '@/components/misc/Message.vue'
@@ -226,6 +228,7 @@ import CalendarGrid from './grid/CalendarGrid.vue'
 import MonthGrid from './grid/MonthGrid.vue'
 
 import {formatDate} from '@/helpers/time/formatDate'
+import {error} from '@/message'
 import {useAuthStore} from '@/stores/auth'
 import {useProjects} from '@/composables/useProjects'
 import {useCurrentProject} from '@/composables/useCurrentProject'
@@ -258,8 +261,10 @@ import {
 import {
 	PLANNER_DATE_PARAM,
 	PLANNER_MODE_PARAM,
+	PLANNER_PICK_PARAM,
 	formatPlannerDate,
 	parsePlannerDate,
+	parsePlannerPick,
 	parsePlannerMode,
 	plannerQuery,
 } from './helpers/plannerUrlState'
@@ -584,6 +589,25 @@ const {
 	// The sheet covers the grid the task is to be placed on.
 	onPick: () => sheetOpen.value = false,
 })
+
+// A link can name a task to choose a time for.
+const queryClient = useQueryClient()
+watch(() => route.query[PLANNER_PICK_PARAM], async raw => {
+	const id = isPlannerRoute() ? parsePlannerPick(raw) : null
+	if (id === null) {
+		return
+	}
+	router.replace({query: {...route.query, [PLANNER_PICK_PARAM]: undefined}})
+	try {
+		// Whether it may be planned depends on its project.
+		const [task] = await Promise.all([queryClient.fetchQuery(taskQuery(id)), ensureProjects()])
+		if (canEdit(task)) {
+			picked.value = task
+		}
+	} catch (e) {
+		error(e)
+	}
+}, {immediate: true})
 
 // Page by the visible window (month=1 month, day=1, full week=7, rolling=daysToShow), and a
 // phone's work days by one work day.

@@ -217,7 +217,7 @@
 							v-for="ranked in shownQueue"
 							:key="ranked.task.id"
 							:task="ranked.task"
-							:reasons="ranked.importance.reasons.filter(reason => reason.kind === 'overdue' || reason.kind === 'dueToday')"
+							:reasons="ranked.importance.reasons.filter(reason => QUEUE_REASONS.includes(reason.kind))"
 							:at="null"
 							:leaving="ranked.task.done && isLingering(ranked.task.id)"
 							class="plan-queue-row"
@@ -301,7 +301,8 @@ import {usePlannerTimeFormatter} from '@/views/planner/helpers/usePlannerTimeFor
 import {slotSecondsFor} from '@/views/planner/helpers/plannerDuration'
 import {minutesOfDay} from '@/views/planner/helpers/plannerDates'
 import {dayKey, timedBlocksByDay} from '@/views/planner/helpers/dayLayout'
-import {IMPORTANCE_TIER, rankByImportance} from './helpers/importance'
+import {IMPORTANCE_TIER, rankByImportance, type ImportanceReason} from './helpers/importance'
+import {isWaiting} from '@/helpers/taskRelations'
 import {clipSpans, coveredMs, freeSpans, suggestGapFill, type Span} from './helpers/dayCapacity'
 import {workingHours} from './helpers/workingHours'
 import {PRIORITIES} from '@/constants/priorities'
@@ -311,6 +312,7 @@ const props = defineProps<{
 }>()
 
 const QUEUE_LIMIT = 10
+const QUEUE_REASONS: ImportanceReason['kind'][] = ['overdue', 'dueToday', 'waiting']
 
 const {t} = useI18n({useScope: 'global'})
 const {settings} = useCalendarSettings()
@@ -530,7 +532,7 @@ const suggestion = computed(() => {
 		: hours.value.start
 	const free = freeSpans(blockSpans.value.map(({start, end}) => ({start, end})), from, hours.value.end)
 	const candidates = queue.value
-		.filter(ranked => !ranked.task.done)
+		.filter(ranked => !ranked.task.done && !isWaiting(ranked.task))
 		.map(ranked => ({item: ranked.task, seconds: slotSecondsFor(ranked.task, defaultDurationMinutes.value)}))
 	const fill = suggestGapFill(free, candidates, {minSeconds: 15 * 60, maxItems: 3})
 	if (!fill || dismissedGaps.value.has(`${fill.start}`)) {

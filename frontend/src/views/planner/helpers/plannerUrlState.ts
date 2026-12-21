@@ -7,6 +7,9 @@ import {PLANNER_VIEW_MODES, type PlannerViewMode} from './types'
 export const PLANNER_DATE_PARAM = 'date'
 export const PLANNER_MODE_PARAM = 'mode'
 
+// A task to choose a time for, as `?plan=12`. Dropped from the url once it is picked.
+export const PLANNER_PICK_PARAM = 'plan'
+
 const DATE_FORMAT = 'YYYY-MM-DD'
 
 function single(value: LocationQuery[string] | undefined): string | null {
@@ -27,6 +30,11 @@ export function parsePlannerDate(value: LocationQuery[string] | undefined): Date
 		return null
 	}
 	return date
+}
+
+export function parsePlannerPick(value: LocationQuery[string] | undefined): number | null {
+	const id = Number(single(value))
+	return Number.isInteger(id) && id > 0 ? id : null
 }
 
 export function parsePlannerMode(value: LocationQuery[string] | undefined): PlannerViewMode | null {
