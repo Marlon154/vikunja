@@ -48,7 +48,7 @@ What to watch for when syncing upstream into prod.
 
 As of 2026-12-21: `prod` is based on upstream `main` at `69a5f97` (v2.9.1, 2026-12-18); upstream has 2 commits
 beyond it (dependency updates `f2589f4`, `86777e0`).
-`prod` carries the 275 non-merge commits counted on 2026-12-18 plus the post-sync fix-up `5785a06`, the four
+`prod` carries the 275 non-merge commits counted on 2026-12-18 plus the post-sync fix-up `5785a06`, the five
 commits of [0014](0014-task-relations.md) and this log's commits (not re-counted: the clone used for the 2026-12-21
 sync was shallow).
 All fork features are listed in the records below.

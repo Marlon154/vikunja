@@ -7,7 +7,7 @@
   depends on the planner ([0001](0001-planner-view.md), [0012](0012-planner-project-view.md)) and the dashboard
   ([0013](0013-dashboard-focus-day-plan.md)).
 - **Commits:** `1cd5d90` (hold gesture, Kanban display, settings), `c382b16` (planner), `65644b5` (waiting tasks, next
-  task), `bf3a00a` (quick add)
+  task), `bf3a00a` (quick add), `71f56d5` (e2e follow-up)
 - **Touches:** Frontend only, no API or DB change. New key `task_drag` in `frontend_settings`. New
   `useTaskRelationHold.ts`, `useTaskRelationDrop.ts`, `nextTask.ts`, `taskRelations.ts`, `kanbanSubtasks.ts`,
   `taskDragSettings.ts`, `namedTask.ts`, `quickAddMagic/relationParser.ts`, `plannerRelations.ts` and
