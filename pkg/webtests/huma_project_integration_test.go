@@ -1,0 +1,190 @@
+// Vikunja is a to-do list application to facilitate your life.
+// Copyright 2018-present Vikunja and contributors. All rights reserved.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU Affero General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU Affero General Public License for more details.
+//
+// You should have received a copy of the GNU Affero General Public License
+// along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+package webtests
+
+import (
+	"encoding/json"
+	"net/http"
+	"strconv"
+	"testing"
+	"time"
+
+	"code.vikunja.io/api/pkg/config"
+	"code.vikunja.io/api/pkg/db"
+	"code.vikunja.io/api/pkg/models"
+	"code.vikunja.io/api/pkg/modules/integrations/github"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+// Providers are registered once per process, by FullInit in production.
+func init() {
+	if err := models.RegisterIntegrationProvider(github.NewProvider()); err != nil {
+		panic(err)
+	}
+}
+
+func TestHumaProjectIntegration(t *testing.T) {
+	// Credentials can't be saved with the generated secret. Set before the routes are registered, because they
+	// keep the secret to check tokens.
+	config.InitDefaultConfig()
+	generatedSecret := config.ServiceSecret.GetString()
+	config.ServiceSecret.Set("configured-secret")
+	t.Cleanup(func() {
+		config.ServiceSecret.Set(generatedSecret)
+	})
+
+	owned := webHandlerTestV2{
+		user:     &testuser1,
+		basePath: "/api/v2/projects/1/integrations",
+		idParam:  "integration",
+		t:        t,
+	}
+	require.NoError(t, owned.ensureEnv())
+
+	// Fixture integrations 1 to 4 are in projects user 1 owns or has read, write and admin access to.
+	on := func(projectID string) *webHandlerTestV2 {
+		return &webHandlerTestV2{
+			user:     &testuser1,
+			basePath: "/api/v2/projects/" + projectID + "/integrations",
+			idParam:  "integration",
+			t:        t,
+			e:        owned.e,
+		}
+	}
+	sync := func(projectID string, id string) int {
+		path := "/api/v2/projects/" + projectID + "/integrations/" + id + "/sync"
+		return humaRequest(t, owned.e, http.MethodPost, path, "", humaTokenFor(t, &testuser1), "").Code
+	}
+	const validBody = `{"provider":"github","config":{"repository":"owner/repo"},"credential":"secret-token"}`
+
+	t.Run("ReadAll", func(t *testing.T) {
+		t.Run("Normal", func(t *testing.T) {
+			rec, err := owned.testReadAllWithUser(nil, nil)
+			require.NoError(t, err)
+			assert.Contains(t, rec.Body.String(), `"total":1`)
+			assert.Contains(t, rec.Body.String(), `"provider":"test"`)
+			assert.NotContains(t, rec.Body.String(), "fixture-cursor")
+		})
+		t.Run("Write share", func(t *testing.T) {
+			_, err := on("10").testReadAllWithUser(nil, nil)
+			require.NoError(t, err)
+		})
+		t.Run("Read share", func(t *testing.T) {
+			_, err := on("9").testReadAllWithUser(nil, nil)
+			assert.Equal(t, http.StatusForbidden, getHTTPErrorCode(err))
+		})
+		t.Run("No access", func(t *testing.T) {
+			_, err := on("2").testReadAllWithUser(nil, nil)
+			assert.Equal(t, http.StatusForbidden, getHTTPErrorCode(err))
+		})
+	})
+
+	t.Run("Create", func(t *testing.T) {
+		t.Run("Normal", func(t *testing.T) {
+			rec, err := owned.testCreateWithUser(nil, nil, `{"provider":"github","config":{"repository":"https://github.com/owner/repo"},"credential":"secret-token","project_id":2}`)
+			require.NoError(t, err)
+			assert.Equal(t, http.StatusCreated, rec.Code)
+			assert.Contains(t, rec.Body.String(), `"project_id":1`)
+			assert.Contains(t, rec.Body.String(), `"config":{"repository":"owner/repo"}`)
+			assert.Contains(t, rec.Body.String(), `"has_credential":true`)
+			assert.NotContains(t, rec.Body.String(), "secret-token")
+		})
+		t.Run("Write share", func(t *testing.T) {
+			_, err := on("10").testCreateWithUser(nil, nil, validBody)
+			require.NoError(t, err)
+		})
+		t.Run("Read share", func(t *testing.T) {
+			_, err := on("9").testCreateWithUser(nil, nil, validBody)
+			assert.Equal(t, http.StatusForbidden, getHTTPErrorCode(err))
+		})
+		t.Run("No access", func(t *testing.T) {
+			_, err := on("2").testCreateWithUser(nil, nil, validBody)
+			assert.Equal(t, http.StatusForbidden, getHTTPErrorCode(err))
+		})
+		for name, body := range map[string]string{
+			"Missing token":      `{"provider":"github","config":{"repository":"owner/repo"}}`,
+			"Invalid repository": `{"provider":"github","config":{"repository":"https://evil.example.com/owner/repo"},"credential":"token"}`,
+			"Unknown provider":   `{"provider":"unknown","config":{"repository":"owner/repo"},"credential":"token"}`,
+		} {
+			t.Run(name, func(t *testing.T) {
+				_, err := owned.testCreateWithUser(nil, nil, body)
+				assert.Equal(t, http.StatusUnprocessableEntity, getHTTPErrorCode(err))
+			})
+		}
+	})
+
+	t.Run("Update", func(t *testing.T) {
+		rec, err := owned.testCreateWithUser(nil, nil, validBody)
+		require.NoError(t, err)
+		created := &models.ProjectIntegration{}
+		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), created))
+		id := map[string]string{"integration": strconv.FormatInt(created.ID, 10)}
+
+		t.Run("Normal", func(t *testing.T) {
+			rec, err := owned.testUpdateWithUser(nil, id, `{"provider":"github","config":{"repository":"owner/repo","labels":["bug"]},"poll_interval_minutes":30}`)
+			require.NoError(t, err)
+			assert.Contains(t, rec.Body.String(), `"labels":["bug"]`)
+			assert.Contains(t, rec.Body.String(), `"poll_interval_minutes":30`)
+			assert.Contains(t, rec.Body.String(), `"has_credential":true`)
+		})
+		t.Run("Integration of another project", func(t *testing.T) {
+			_, err := on("10").testUpdateWithUser(nil, id, validBody)
+			assert.Equal(t, http.StatusForbidden, getHTTPErrorCode(err))
+		})
+		t.Run("Read share", func(t *testing.T) {
+			_, err := on("9").testUpdateWithUser(nil, map[string]string{"integration": "2"}, validBody)
+			assert.Equal(t, http.StatusForbidden, getHTTPErrorCode(err))
+		})
+	})
+
+	t.Run("Sync", func(t *testing.T) {
+		assert.Equal(t, http.StatusAccepted, sync("1", "1"))
+		assert.Equal(t, http.StatusAccepted, sync("10", "3"))
+		assert.Equal(t, http.StatusForbidden, sync("9", "2"))
+		assert.Equal(t, http.StatusForbidden, sync("1", "3"), "integration of another project")
+		assert.Equal(t, http.StatusForbidden, sync("1", "9999"))
+
+		s := db.NewSession()
+		defer s.Close()
+		due, err := s.Where("next_sync_at <= ?", time.Now().UTC()).In("id", []int64{1, 2, 3}).Count(&models.ProjectIntegration{})
+		require.NoError(t, err)
+		assert.Equal(t, int64(2), due)
+	})
+
+	t.Run("Delete", func(t *testing.T) {
+		_, err := on("9").testDeleteWithUser(nil, map[string]string{"integration": "2"})
+		assert.Equal(t, http.StatusForbidden, getHTTPErrorCode(err))
+
+		rec, err := on("11").testDeleteWithUser(nil, map[string]string{"integration": "4"})
+		require.NoError(t, err)
+		assert.Equal(t, http.StatusNoContent, rec.Code)
+		db.AssertMissing(t, "project_integrations", map[string]any{"id": 4})
+	})
+}
+
+func TestHumaProjectIntegration_Disabled(t *testing.T) {
+	config.IntegrationsEnabled.Set(false)
+	defer config.IntegrationsEnabled.Set(true)
+	e, err := setupTestEnv()
+	require.NoError(t, err)
+
+	rec := humaRequest(t, e, http.MethodGet, "/api/v2/projects/1/integrations", "", humaTokenFor(t, &testuser1), "")
+
+	assert.Equal(t, http.StatusNotFound, rec.Code)
+}

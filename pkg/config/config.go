@@ -240,6 +240,9 @@ const (
 	WebhooksProxyPassword       Key = `webhooks.proxypassword`
 	WebhooksAllowNonRoutableIPs Key = `webhooks.allownonroutableips`
 
+	IntegrationsEnabled               Key = `integrations.enabled`
+	IntegrationsGithubEnterpriseHosts Key = `integrations.github.enterprisehosts`
+
 	AuditEnabled           Key = `audit.enabled`
 	AuditLogfile           Key = `audit.logfile`
 	AuditRotationMaxSizeMB Key = `audit.rotation.maxsizemb`
@@ -536,6 +539,9 @@ func initDefaultConfig() {
 	WebhooksEnabled.setDefault(true)
 	WebhooksTimeoutSeconds.setDefault(30)
 	WebhooksAllowNonRoutableIPs.setDefault(false)
+	// Integrations
+	IntegrationsEnabled.setDefault(true)
+	IntegrationsGithubEnterpriseHosts.setDefault([]string{})
 	// Audit
 	AuditEnabled.setDefault(false)
 	AuditLogfile.setDefault("") // empty means <log.path>/audit.log, resolved at init
@@ -632,6 +638,15 @@ func collectLegalLinks(node map[string]any, prefix string, found map[string]Lega
 	}
 }
 
+var generatedServiceSecret string
+
+// ServiceSecretIsPersistent reports whether service.secret survives a restart. Data encrypted with
+// the generated fallback would be unreadable after the next start.
+func ServiceSecretIsPersistent() bool {
+	secret := ServiceSecret.GetString()
+	return secret != "" && secret != generatedServiceSecret
+}
+
 // generateServiceSecretIfEmpty sets a random service.secret when none was configured.
 // service.secret must have no default until this runs, otherwise an empty value is
 // indistinguishable from a configured one and the service.jwtsecret deprecation
@@ -646,6 +661,7 @@ func generateServiceSecretIfEmpty() {
 		log.Fatal(err.Error())
 	}
 
+	generatedServiceSecret = secret
 	ServiceSecret.setDefault(secret)
 }
 

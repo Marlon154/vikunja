@@ -1,0 +1,582 @@
+// Vikunja is a to-do list application to facilitate your life.
+// Copyright 2018-present Vikunja and contributors. All rights reserved.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU Affero General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU Affero General Public License for more details.
+//
+// You should have received a copy of the GNU Affero General Public License
+// along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+package models
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"html"
+	"maps"
+	"slices"
+	"strings"
+	"sync/atomic"
+	"time"
+
+	"code.vikunja.io/api/pkg/cron"
+	"code.vikunja.io/api/pkg/db"
+	"code.vikunja.io/api/pkg/events"
+	"code.vikunja.io/api/pkg/log"
+	"code.vikunja.io/api/pkg/richtext"
+	"code.vikunja.io/api/pkg/user"
+	"code.vikunja.io/api/pkg/utils"
+
+	"github.com/google/uuid"
+	"xorm.io/builder"
+	"xorm.io/xorm"
+)
+
+const (
+	integrationsPerTick     = 5
+	integrationPagesPerSync = 10
+	integrationFetchTimeout = time.Minute
+	// Renewed with every page, so it only has to outlast a fetch and the import of one page.
+	integrationClaimDuration = 10 * time.Minute
+	integrationMaxBackoff    = 6 * time.Hour
+
+	integrationMaxExternalIDLength = 250
+)
+
+// Someone changed or deleted the integration, or another worker took over after the claim ran out.
+var errIntegrationClaimLost = errors.New("the integration was changed during the sync")
+
+// Projects can be restored from the archive or trash, so their integrations keep their schedule.
+var errIntegrationProjectInactive = errors.New("the project is archived or in the trash")
+
+// integrationItemValues is what the sync last saw in the external service. A field which still has this
+// value in the task was not changed by a user, so the sync may update it.
+type integrationItemValues struct {
+	Title string `json:"title"`
+	// Hashed because descriptions can be long.
+	DescriptionHash string `json:"description_hash"`
+	Done            bool   `json:"done"`
+}
+
+// integrationSyncFailure carries the code shown to users next to the error for the log.
+type integrationSyncFailure struct {
+	code IntegrationSyncError
+	err  error
+}
+
+func (e *integrationSyncFailure) Error() string {
+	return fmt.Sprintf("%s: %v", e.code, e.err)
+}
+
+func (e *integrationSyncFailure) Unwrap() error {
+	return e.err
+}
+
+// RegisterProjectIntegrationCron registers the cron which syncs all due integrations
+func RegisterProjectIntegrationCron() {
+	if len(integrationProviders) == 0 {
+		return
+	}
+
+	// A slow external service must not make syncs pile up.
+	var running atomic.Bool
+	err := cron.Schedule("* * * * *", func() {
+		if !running.CompareAndSwap(false, true) {
+			return
+		}
+		defer running.Store(false)
+		syncDueIntegrations(context.Background())
+	})
+	if err != nil {
+		log.Fatalf("Could not register project integration cron: %s", err)
+	}
+}
+
+func syncDueIntegrations(ctx context.Context) {
+	ids, err := getDueIntegrationIDs()
+	if err != nil {
+		log.Errorf("[Project Integrations] Could not get due integrations: %s", err)
+		return
+	}
+
+	for _, id := range ids {
+		integration, err := claimIntegration(id)
+		if err != nil {
+			log.Errorf("[Project Integrations] Could not claim integration %d: %s", id, err)
+			continue
+		}
+		if integration == nil {
+			continue
+		}
+
+		hasMore, syncErr := integration.sync(ctx)
+		if errors.Is(syncErr, errIntegrationClaimLost) {
+			log.Debugf("[Project Integrations] Stopped syncing integration %d: %s", id, syncErr)
+			continue
+		}
+		if syncErr != nil && !errors.Is(syncErr, errIntegrationProjectInactive) {
+			log.Errorf("[Project Integrations] Could not sync integration %d: %s", id, syncErr)
+		}
+		if err := integration.finishSync(hasMore, syncErr); err != nil {
+			log.Errorf("[Project Integrations] Could not save the sync result of integration %d: %s", id, err)
+		}
+	}
+}
+
+func integrationDueCond(now time.Time) builder.Cond {
+	// Conditions are not converted to the timezone of the database like saved values are.
+	now = now.UTC()
+	return builder.And(
+		builder.Eq{"disabled": false},
+		builder.In("provider", slices.Collect(maps.Keys(integrationProviders))),
+		builder.Lte{"next_sync_at": now},
+		builder.Or(
+			builder.IsNull{"claimed_until"},
+			builder.Lt{"claimed_until": now},
+		),
+	)
+}
+
+func getDueIntegrationIDs() (ids []int64, err error) {
+	s := db.NewSession()
+	defer s.Close()
+
+	err = s.Table("project_integrations").
+		Where(integrationDueCond(time.Now())).
+		OrderBy("next_sync_at ASC, id ASC").
+		Limit(integrationsPerTick).
+		Cols("id").
+		Find(&ids)
+	return ids, err
+}
+
+// claimIntegration makes sure only one worker syncs an integration, also across multiple Vikunja instances.
+// It returns nil when the integration is not due anymore.
+func claimIntegration(id int64) (*ProjectIntegration, error) {
+	s := db.NewSession()
+	defer s.Close()
+
+	now := time.Now()
+	claimID := uuid.NewString()
+	claimed, err := s.Where("id = ?", id).
+		And(integrationDueCond(now)).
+		Cols("claim_id", "claimed_until").
+		NoAutoTime().
+		Update(&ProjectIntegration{
+			ClaimID:      claimID,
+			ClaimedUntil: now.Add(integrationClaimDuration),
+		})
+	if err != nil {
+		return nil, err
+	}
+	if claimed == 0 {
+		return nil, nil
+	}
+
+	integration := &ProjectIntegration{}
+	_, err = s.ID(id).Get(integration)
+	if err != nil {
+		return nil, err
+	}
+	return integration, s.Commit()
+}
+
+// sync fetches and imports pages until the external service has no more changes.
+func (p *ProjectIntegration) sync(ctx context.Context) (hasMore bool, err error) {
+	// External data goes through several parsers. A panic would take down the server on every tick.
+	defer func() {
+		if r := recover(); r != nil {
+			err = &integrationSyncFailure{
+				code: IntegrationErrorInternal,
+				err:  fmt.Errorf("panic: %v", r),
+			}
+		}
+	}()
+
+	if err := p.checkOwner(); err != nil {
+		return false, err
+	}
+
+	credential := ""
+	if p.EncryptedCredential != "" {
+		credential, err = utils.DecryptFromStorage(integrationCredentialPurpose, p.EncryptedCredential)
+		if err != nil {
+			return false, &integrationSyncFailure{
+				code: IntegrationErrorCredential,
+				err:  err,
+			}
+		}
+	}
+
+	for range integrationPagesPerSync {
+		page, err := p.fetchPage(ctx, credential)
+		if err != nil {
+			return false, err
+		}
+		if err := p.importPage(ctx, page); err != nil {
+			return false, err
+		}
+		if !page.HasMore {
+			return false, nil
+		}
+	}
+	return true, nil
+}
+
+func (p *ProjectIntegration) fetchPage(ctx context.Context, credential string) (*IntegrationFetchResult, error) {
+	ctx, cancel := context.WithTimeout(ctx, integrationFetchTimeout)
+	defer cancel()
+
+	page, err := integrationProviders[p.Provider].Fetch(ctx, &IntegrationFetchRequest{
+		Config:     p.Config,
+		Credential: credential,
+		Cursor:     p.SyncCursor,
+	})
+	if err != nil {
+		return nil, err
+	}
+	if page.HasMore && page.Cursor == p.SyncCursor {
+		return nil, fmt.Errorf("provider %s returned the same cursor for the next page", p.Provider)
+	}
+	return page, nil
+}
+
+func (p *ProjectIntegration) checkOwner() error {
+	s := db.NewSession()
+	defer s.Close()
+
+	_, err := p.getOwnerWithAccess(s)
+	return err
+}
+
+func (p *ProjectIntegration) getOwnerWithAccess(s *xorm.Session) (*user.User, error) {
+	owners, err := user.GetUsersByIDs(s, []int64{p.OwnerID})
+	if err != nil {
+		return nil, err
+	}
+	owner, exists := owners[p.OwnerID]
+	if !exists || owner.Status != user.StatusActive {
+		return nil, &integrationSyncFailure{
+			code: IntegrationErrorOwnerAccess,
+			err:  fmt.Errorf("user %d is not active", p.OwnerID),
+		}
+	}
+
+	can, err := (&Project{ID: p.ProjectID}).CanWrite(s, owner)
+	if IsErrProjectIsArchived(err) || IsErrProjectDoesNotExist(err) {
+		return nil, errIntegrationProjectInactive
+	}
+	if err != nil {
+		return nil, err
+	}
+	if !can {
+		return nil, &integrationSyncFailure{
+			code: IntegrationErrorOwnerAccess,
+			err:  fmt.Errorf("user %d can't write to project %d", p.OwnerID, p.ProjectID),
+		}
+	}
+	return owner, nil
+}
+
+// importPage saves a page together with its cursor, so a page is imported completely or fetched again.
+func (p *ProjectIntegration) importPage(ctx context.Context, page *IntegrationFetchResult) error {
+	s := db.NewSession()
+	defer s.Close()
+	defer events.CleanupPending(s)
+
+	if err := p.renewClaim(s, page.Cursor); err != nil {
+		return err
+	}
+
+	owner, err := p.getOwnerWithAccess(s)
+	if err != nil {
+		return err
+	}
+	if err := p.importTasks(s, owner, page.Tasks); err != nil {
+		return err
+	}
+
+	if err := s.Commit(); err != nil {
+		return err
+	}
+	events.DispatchPending(ctx, s)
+	p.SyncCursor = page.Cursor
+	return nil
+}
+
+// renewClaim locks the row until the end of the transaction, so nobody can change the integration during an import.
+func (p *ProjectIntegration) renewClaim(s *xorm.Session, cursor string) error {
+	_, err := s.Where("id = ? AND claim_id = ?", p.ID, p.ClaimID).
+		Cols("claimed_until", "sync_cursor").
+		NoAutoTime().
+		Update(&ProjectIntegration{
+			ClaimedUntil: time.Now().Add(integrationClaimDuration),
+			SyncCursor:   cursor,
+		})
+	if err != nil {
+		return err
+	}
+
+	// MySQL reports zero affected rows when the values stay the same, so check the claim itself.
+	claimed, err := s.Where("id = ? AND claim_id = ?", p.ID, p.ClaimID).Exist(&ProjectIntegration{})
+	if err != nil {
+		return err
+	}
+	if !claimed {
+		return errIntegrationClaimLost
+	}
+	return nil
+}
+
+func (p *ProjectIntegration) importTasks(s *xorm.Session, owner *user.User, externalTasks []*ExternalTask) error {
+	byID := make(map[string]*ExternalTask, len(externalTasks))
+	ids := make([]string, 0, len(externalTasks))
+	for _, external := range externalTasks {
+		external = cleanExternalTask(external)
+		if external.ID == "" || len(external.ID) > integrationMaxExternalIDLength {
+			log.Warningf("[Project Integrations] Skipped an item of integration %d because its id is empty or too long", p.ID)
+			continue
+		}
+		if _, exists := byID[external.ID]; !exists {
+			ids = append(ids, external.ID)
+		}
+		byID[external.ID] = external
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+
+	existing := []*ProjectIntegrationItem{}
+	err := s.Where("integration_id = ?", p.ID).In("external_id", ids).Find(&existing)
+	if err != nil {
+		return err
+	}
+	items := make(map[string]*ProjectIntegrationItem, len(existing))
+	for _, item := range existing {
+		items[item.ExternalID] = item
+	}
+
+	newTasks := []*Task{}
+	newItems := []*ProjectIntegrationItem{}
+	for _, id := range ids {
+		external := byID[id]
+		description, err := richtext.MarkdownToHTML(external.Description)
+		if err != nil {
+			// Happens with huge tables. A single item must not stop the sync, anyone could create one in a public repository.
+			log.Warningf("[Project Integrations] Could not convert the description of item %s of integration %d: %s", id, p.ID, err)
+			description = "<pre><code>" + html.EscapeString(external.Description) + "</code></pre>"
+		}
+		values := integrationItemValues{
+			Title:           external.Title,
+			DescriptionHash: utils.Sha256Hex(description),
+			Done:            external.Done,
+		}
+
+		if item, exists := items[id]; exists {
+			err = item.updateTask(s, owner, external, description, values)
+			if err != nil {
+				return err
+			}
+			continue
+		}
+		if external.Done {
+			continue
+		}
+
+		newTasks = append(newTasks, &Task{
+			Title:       external.Title,
+			Description: description,
+		})
+		newItems = append(newItems, &ProjectIntegrationItem{
+			IntegrationID: p.ID,
+			ExternalID:    external.ID,
+			ExternalURL:   external.URL,
+			Synced:        values,
+		})
+	}
+
+	if len(newTasks) == 0 {
+		return nil
+	}
+	err = createTasks(s, p.ProjectID, newTasks, owner, false, true, false)
+	if err != nil {
+		return unwrapBulkCreateError(err)
+	}
+	for i, item := range newItems {
+		item.TaskID = newTasks[i].ID
+	}
+	_, err = s.Insert(&newItems)
+	return err
+}
+
+// updateTask applies what changed in the external service, except for fields a user changed in the task.
+func (i *ProjectIntegrationItem) updateTask(s *xorm.Session, owner *user.User, external *ExternalTask, description string, values integrationItemValues) error {
+	if values == i.Synced && external.URL == i.ExternalURL {
+		return nil
+	}
+
+	tasks, views, err := lockViewsAndTasksForWrite(s, owner, []int64{i.TaskID})
+	if IsErrTaskDoesNotExist(err) || IsErrGenericForbidden(err) || IsErrProjectIsArchived(err) || IsErrProjectDoesNotExist(err) {
+		// Deleted, or moved to where the owner can't change it.
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	task := tasks[i.TaskID]
+
+	update := &Task{ID: task.ID}
+	fields := []string{}
+	if values.Title != i.Synced.Title && task.Title == i.Synced.Title {
+		update.Title = external.Title
+		fields = append(fields, "title")
+	}
+	if values.DescriptionHash != i.Synced.DescriptionHash && utils.Sha256Hex(task.Description) == i.Synced.DescriptionHash {
+		update.Description = description
+		fields = append(fields, "description")
+	}
+	// Completing a repeating task would start its next repetition.
+	if values.Done != i.Synced.Done && task.Done != external.Done && !task.isRepeating() {
+		update.Done = external.Done
+		fields = append(fields, "done")
+	}
+
+	if len(fields) > 0 {
+		err = update.updateSingleTaskInViews(s, owner, fields, task, views)
+		if err != nil {
+			return err
+		}
+	}
+
+	// Also saved for fields the user changed, otherwise their next external change would look like a new one.
+	i.Synced = values
+	i.ExternalURL = external.URL
+	_, err = s.ID(i.ID).Cols("synced", "external_url").Update(i)
+	return err
+}
+
+// cleanExternalTask makes the item fit for storage. Postgres rejects NUL and invalid UTF-8.
+func cleanExternalTask(external *ExternalTask) *ExternalTask {
+	clean := func(value string) string {
+		return strings.ReplaceAll(strings.ToValidUTF8(value, "\uFFFD"), "\x00", "")
+	}
+
+	cleaned := &ExternalTask{
+		ID:          clean(external.ID),
+		URL:         clean(external.URL),
+		Title:       strings.TrimSpace(clean(external.Title)),
+		Description: clean(external.Description),
+		Done:        external.Done,
+	}
+	if cleaned.Title == "" {
+		cleaned.Title = cleaned.ID
+	}
+	if title := []rune(cleaned.Title); len(title) > MaxTaskTitleLength {
+		cleaned.Title = string(title[:MaxTaskTitleLength])
+	}
+	return cleaned
+}
+
+func (p *ProjectIntegration) finishSync(hasMore bool, syncErr error) error {
+	p.setSyncResult(time.Now(), hasMore, syncErr)
+
+	s := db.NewSession()
+	defer s.Close()
+
+	// Does nothing if the claim was lost, whoever has it now sets the schedule.
+	_, err := s.Where("id = ? AND claim_id = ?", p.ID, p.ClaimID).
+		Cols(
+			"claim_id",
+			"claimed_until",
+			"next_sync_at",
+			"last_synced_at",
+			"last_success_at",
+			"last_error",
+			"consecutive_failures",
+		).
+		NoAutoTime().
+		Update(&ProjectIntegration{
+			NextSyncAt:          p.NextSyncAt,
+			LastSyncedAt:        p.LastSyncedAt,
+			LastSuccessAt:       p.LastSuccessAt,
+			LastError:           p.LastError,
+			ConsecutiveFailures: p.ConsecutiveFailures,
+		})
+	if err != nil {
+		return err
+	}
+	return s.Commit()
+}
+
+func (p *ProjectIntegration) setSyncResult(now time.Time, hasMore bool, syncErr error) {
+	interval := time.Duration(p.PollIntervalMinutes) * time.Minute
+	p.NextSyncAt = now.Add(interval)
+	if errors.Is(syncErr, errIntegrationProjectInactive) {
+		return
+	}
+
+	p.LastSyncedAt = now
+	if syncErr == nil {
+		p.LastSuccessAt = now
+		p.LastError = ""
+		p.ConsecutiveFailures = 0
+		if hasMore {
+			p.NextSyncAt = now
+		}
+		return
+	}
+
+	code, retryAt := integrationErrorCode(syncErr)
+	p.LastError = code
+	switch code {
+	case IntegrationErrorAuth:
+		// Services lock accounts after too many attempts with a wrong credential.
+		p.NextSyncAt = time.Time{}
+	case IntegrationErrorOwnerAccess, IntegrationErrorCredential:
+		// Checked without contacting the service, so just try again in case it was fixed.
+	case IntegrationErrorRateLimited:
+		if retryAt.After(p.NextSyncAt) {
+			p.NextSyncAt = retryAt
+		}
+	case IntegrationErrorNotFound, IntegrationErrorConfig, IntegrationErrorUnavailable, IntegrationErrorInternal:
+		p.ConsecutiveFailures++
+		backoff := interval
+		for range p.ConsecutiveFailures {
+			if backoff >= integrationMaxBackoff {
+				break
+			}
+			backoff = min(backoff*2, integrationMaxBackoff)
+		}
+		p.NextSyncAt = now.Add(backoff)
+	}
+}
+
+func integrationErrorCode(err error) (code IntegrationSyncError, retryAt time.Time) {
+	var fetchErr *IntegrationFetchError
+	if errors.As(err, &fetchErr) {
+		known := []IntegrationSyncError{
+			IntegrationErrorAuth,
+			IntegrationErrorNotFound,
+			IntegrationErrorRateLimited,
+			IntegrationErrorConfig,
+		}
+		if slices.Contains(known, fetchErr.Code) {
+			return fetchErr.Code, fetchErr.RetryAt
+		}
+		return IntegrationErrorUnavailable, time.Time{}
+	}
+
+	var failure *integrationSyncFailure
+	if errors.As(err, &failure) {
+		return failure.code, time.Time{}
+	}
+	return IntegrationErrorInternal, time.Time{}
+}

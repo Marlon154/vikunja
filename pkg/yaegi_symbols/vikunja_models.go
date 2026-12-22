@@ -4,6 +4,7 @@ package yaegi_symbols
 
 import (
 	"code.vikunja.io/api/pkg/models"
+	"context"
 	"go/constant"
 	"go/token"
 	"reflect"
@@ -61,6 +62,7 @@ func init() {
 		"ErrCodeCannotRemoveLastBucket":                    reflect.ValueOf(constant.MakeFromLiteral("10003", token.INT, 0)),
 		"ErrCodeFilterTooComplex":                          reflect.ValueOf(constant.MakeFromLiteral("4033", token.INT, 0)),
 		"ErrCodeIDCannotBeZero":                            reflect.ValueOf(constant.MakeFromLiteral("2001", token.INT, 0)),
+		"ErrCodeIntegrationCredentialNotStorable":          reflect.ValueOf(constant.MakeFromLiteral("20001", token.INT, 0)),
 		"ErrCodeInvalidAPITokenPermission":                 reflect.ValueOf(constant.MakeFromLiteral("14002", token.INT, 0)),
 		"ErrCodeInvalidBulkTaskCreationCount":              reflect.ValueOf(constant.MakeFromLiteral("4030", token.INT, 0)),
 		"ErrCodeInvalidData":                               reflect.ValueOf(constant.MakeFromLiteral("2002", token.INT, 0)),
@@ -236,6 +238,14 @@ func init() {
 		"HashAPIToken":                                     reflect.ValueOf(models.HashAPIToken),
 		"HashSessionToken":                                 reflect.ValueOf(models.HashSessionToken),
 		"HashToken":                                        reflect.ValueOf(models.HashToken),
+		"IntegrationErrorAuth":                             reflect.ValueOf(models.IntegrationErrorAuth),
+		"IntegrationErrorConfig":                           reflect.ValueOf(models.IntegrationErrorConfig),
+		"IntegrationErrorCredential":                       reflect.ValueOf(models.IntegrationErrorCredential),
+		"IntegrationErrorInternal":                         reflect.ValueOf(models.IntegrationErrorInternal),
+		"IntegrationErrorNotFound":                         reflect.ValueOf(models.IntegrationErrorNotFound),
+		"IntegrationErrorOwnerAccess":                      reflect.ValueOf(models.IntegrationErrorOwnerAccess),
+		"IntegrationErrorRateLimited":                      reflect.ValueOf(models.IntegrationErrorRateLimited),
+		"IntegrationErrorUnavailable":                      reflect.ValueOf(models.IntegrationErrorUnavailable),
 		"InvalidFieldError":                                reflect.ValueOf(models.InvalidFieldError),
 		"InvalidFieldErrorWithMessage":                     reflect.ValueOf(models.InvalidFieldErrorWithMessage),
 		"IsErrAPITokenDoesNotExist":                        reflect.ValueOf(models.IsErrAPITokenDoesNotExist),
@@ -255,6 +265,7 @@ func init() {
 		"IsErrFilterTooComplex":                            reflect.ValueOf(models.IsErrFilterTooComplex),
 		"IsErrGenericForbidden":                            reflect.ValueOf(models.IsErrGenericForbidden),
 		"IsErrIDCannotBeZero":                              reflect.ValueOf(models.IsErrIDCannotBeZero),
+		"IsErrIntegrationCredentialNotStorable":            reflect.ValueOf(models.IsErrIntegrationCredentialNotStorable),
 		"IsErrInvalidAPITokenPermission":                   reflect.ValueOf(models.IsErrInvalidAPITokenPermission),
 		"IsErrInvalidBulkTaskCreationCount":                reflect.ValueOf(models.IsErrInvalidBulkTaskCreationCount),
 		"IsErrInvalidData":                                 reflect.ValueOf(models.IsErrInvalidData),
@@ -396,10 +407,12 @@ func init() {
 		"RegisterAPITokenExpiryCheckCron":                  reflect.ValueOf(models.RegisterAPITokenExpiryCheckCron),
 		"RegisterAddTaskToFilterViewCron":                  reflect.ValueOf(models.RegisterAddTaskToFilterViewCron),
 		"RegisterEventForWebhook":                          reflect.ValueOf(models.RegisterEventForWebhook),
+		"RegisterIntegrationProvider":                      reflect.ValueOf(models.RegisterIntegrationProvider),
 		"RegisterListeners":                                reflect.ValueOf(models.RegisterListeners),
 		"RegisterOldExportCleanupCron":                     reflect.ValueOf(models.RegisterOldExportCleanupCron),
 		"RegisterOverdueReminderCron":                      reflect.ValueOf(models.RegisterOverdueReminderCron),
 		"RegisterProjectCleanupCron":                       reflect.ValueOf(models.RegisterProjectCleanupCron),
+		"RegisterProjectIntegrationCron":                   reflect.ValueOf(models.RegisterProjectIntegrationCron),
 		"RegisterReminderCron":                             reflect.ValueOf(models.RegisterReminderCron),
 		"RegisterSessionCleanupCron":                       reflect.ValueOf(models.RegisterSessionCleanupCron),
 		"RegisterTaskCleanupCron":                          reflect.ValueOf(models.RegisterTaskCleanupCron),
@@ -520,6 +533,7 @@ func init() {
 		"ErrFilterTooComplex":                          reflect.ValueOf((*models.ErrFilterTooComplex)(nil)),
 		"ErrGenericForbidden":                          reflect.ValueOf((*models.ErrGenericForbidden)(nil)),
 		"ErrIDCannotBeZero":                            reflect.ValueOf((*models.ErrIDCannotBeZero)(nil)),
+		"ErrIntegrationCredentialNotStorable":          reflect.ValueOf((*models.ErrIntegrationCredentialNotStorable)(nil)),
 		"ErrInvalidAPITokenPermission":                 reflect.ValueOf((*models.ErrInvalidAPITokenPermission)(nil)),
 		"ErrInvalidBulkTaskCreationCount":              reflect.ValueOf((*models.ErrInvalidBulkTaskCreationCount)(nil)),
 		"ErrInvalidData":                               reflect.ValueOf((*models.ErrInvalidData)(nil)),
@@ -625,6 +639,7 @@ func init() {
 		"ErrUserIdentityLinkedToOtherUser":             reflect.ValueOf((*models.ErrUserIdentityLinkedToOtherUser)(nil)),
 		"ErrUserIdentityProviderAlreadyLinked":         reflect.ValueOf((*models.ErrUserIdentityProviderAlreadyLinked)(nil)),
 		"ErrUserIsMemberOfTeam":                        reflect.ValueOf((*models.ErrUserIsMemberOfTeam)(nil)),
+		"ExternalTask":                                 reflect.ValueOf((*models.ExternalTask)(nil)),
 		"Favorite":                                     reflect.ValueOf((*models.Favorite)(nil)),
 		"FavoriteKind":                                 reflect.ValueOf((*models.FavoriteKind)(nil)),
 		"HandleTaskCommentEditMentions":                reflect.ValueOf((*models.HandleTaskCommentEditMentions)(nil)),
@@ -632,6 +647,11 @@ func init() {
 		"HandleTaskUpdateLastUpdated":                  reflect.ValueOf((*models.HandleTaskUpdateLastUpdated)(nil)),
 		"HandleTaskUpdatedMentions":                    reflect.ValueOf((*models.HandleTaskUpdatedMentions)(nil)),
 		"HandleUserDataExport":                         reflect.ValueOf((*models.HandleUserDataExport)(nil)),
+		"IntegrationFetchError":                        reflect.ValueOf((*models.IntegrationFetchError)(nil)),
+		"IntegrationFetchRequest":                      reflect.ValueOf((*models.IntegrationFetchRequest)(nil)),
+		"IntegrationFetchResult":                       reflect.ValueOf((*models.IntegrationFetchResult)(nil)),
+		"IntegrationProvider":                          reflect.ValueOf((*models.IntegrationProvider)(nil)),
+		"IntegrationSyncError":                         reflect.ValueOf((*models.IntegrationSyncError)(nil)),
 		"InviteLinkTeam":                               reflect.ValueOf((*models.InviteLinkTeam)(nil)),
 		"Label":                                        reflect.ValueOf((*models.Label)(nil)),
 		"LabelTask":                                    reflect.ValueOf((*models.LabelTask)(nil)),
@@ -654,6 +674,8 @@ func init() {
 		"ProjectDeletedEvent":                          reflect.ValueOf((*models.ProjectDeletedEvent)(nil)),
 		"ProjectDuplicate":                             reflect.ValueOf((*models.ProjectDuplicate)(nil)),
 		"ProjectExpandable":                            reflect.ValueOf((*models.ProjectExpandable)(nil)),
+		"ProjectIntegration":                           reflect.ValueOf((*models.ProjectIntegration)(nil)),
+		"ProjectIntegrationItem":                       reflect.ValueOf((*models.ProjectIntegrationItem)(nil)),
 		"ProjectPurgedEvent":                           reflect.ValueOf((*models.ProjectPurgedEvent)(nil)),
 		"ProjectRestoredEvent":                         reflect.ValueOf((*models.ProjectRestoredEvent)(nil)),
 		"ProjectSharedWithTeamEvent":                   reflect.ValueOf((*models.ProjectSharedWithTeamEvent)(nil)),
@@ -770,5 +792,26 @@ func init() {
 		"WebhookDeliveryListener":                      reflect.ValueOf((*models.WebhookDeliveryListener)(nil)),
 		"WebhookListener":                              reflect.ValueOf((*models.WebhookListener)(nil)),
 		"WebhookPayload":                               reflect.ValueOf((*models.WebhookPayload)(nil)),
+
+		// interface wrapper definitions
+		"_IntegrationProvider": reflect.ValueOf((*_code_vikunja_io_api_pkg_models_IntegrationProvider)(nil)),
 	}
+}
+
+// _code_vikunja_io_api_pkg_models_IntegrationProvider is an interface wrapper for IntegrationProvider type
+type _code_vikunja_io_api_pkg_models_IntegrationProvider struct {
+	IValue          interface{}
+	WFetch          func(ctx context.Context, req *models.IntegrationFetchRequest) (*models.IntegrationFetchResult, error)
+	WName           func() string
+	WValidateConfig func(config map[string]any, hasCredential bool) error
+}
+
+func (W _code_vikunja_io_api_pkg_models_IntegrationProvider) Fetch(ctx context.Context, req *models.IntegrationFetchRequest) (*models.IntegrationFetchResult, error) {
+	return W.WFetch(ctx, req)
+}
+func (W _code_vikunja_io_api_pkg_models_IntegrationProvider) Name() string {
+	return W.WName()
+}
+func (W _code_vikunja_io_api_pkg_models_IntegrationProvider) ValidateConfig(config map[string]any, hasCredential bool) error {
+	return W.WValidateConfig(config, hasCredential)
 }

@@ -77,6 +77,30 @@ func TestServiceSecret(t *testing.T) {
 	})
 }
 
+func TestServiceSecretIsPersistent(t *testing.T) {
+	t.Run("configured", func(t *testing.T) {
+		initConfigFromYAML(t, "service:\n  secret: configured-secret\n")
+
+		assert.True(t, ServiceSecretIsPersistent())
+	})
+	t.Run("deprecated service.jwtsecret", func(t *testing.T) {
+		initConfigFromYAML(t, "service:\n  jwtsecret: legacy-secret\n")
+
+		assert.True(t, ServiceSecretIsPersistent())
+	})
+	t.Run("generated", func(t *testing.T) {
+		initConfigFromYAML(t, "")
+
+		assert.False(t, ServiceSecretIsPersistent())
+	})
+	t.Run("configured after a generated default", func(t *testing.T) {
+		initConfigFromYAML(t, "")
+		ServiceSecret.Set("configured-secret")
+
+		assert.True(t, ServiceSecretIsPersistent())
+	})
+}
+
 func TestLogLevelDefaults(t *testing.T) {
 	t.Run("category levels inherit log.level", func(t *testing.T) {
 		initConfigFromYAML(t, "log:\n  level: WARNING\n")

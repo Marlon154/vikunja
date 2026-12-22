@@ -1,0 +1,43 @@
+# Projects 9, 10 and 11 are shared to user1 with read, write and admin permission.
+- id: 1
+  project_id: 1
+  provider: test
+  config: '{"source": "one"}'
+  disabled: false
+  poll_interval_minutes: 10
+  owner_id: 1
+  sync_cursor: "fixture-cursor"
+  next_sync_at: 2099-01-01 00:00:00
+  created: 2024-01-01 00:00:00
+  updated: 2024-01-01 00:00:00
+- id: 2
+  project_id: 9
+  provider: test
+  config: '{"source": "read"}'
+  disabled: false
+  poll_interval_minutes: 10
+  owner_id: 6
+  next_sync_at: 2099-01-01 00:00:00
+  created: 2024-01-01 00:00:00
+  updated: 2024-01-01 00:00:00
+- id: 3
+  project_id: 10
+  provider: test
+  config: '{"source": "write"}'
+  disabled: false
+  poll_interval_minutes: 10
+  owner_id: 6
+  sync_cursor: "fixture-cursor"
+  next_sync_at: 2099-01-01 00:00:00
+  created: 2024-01-01 00:00:00
+  updated: 2024-01-01 00:00:00
+- id: 4
+  project_id: 11
+  provider: test
+  config: '{"source": "admin"}'
+  disabled: false
+  poll_interval_minutes: 10
+  owner_id: 6
+  next_sync_at: 2099-01-01 00:00:00
+  created: 2024-01-01 00:00:00
+  updated: 2024-01-01 00:00:00
