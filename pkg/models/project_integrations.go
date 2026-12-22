@@ -75,7 +75,7 @@ type ProjectIntegration struct {
 	// When the last successful sync finished.
 	LastSuccessAt time.Time `xorm:"DATETIME null" json:"last_success_at,omitzero" readOnly:"true" doc:"When the last successful sync finished."`
 	// Why the last sync failed.
-	LastError           IntegrationSyncError `xorm:"varchar(50) null" json:"last_error" readOnly:"true" doc:"Why the last sync failed, empty if it succeeded. One of auth_failed, not_found, rate_limited, unavailable, credential_unreadable, owner_lost_access or internal."`
+	LastError           IntegrationSyncError `xorm:"varchar(50) null" json:"last_error" readOnly:"true" doc:"Why the last sync failed, empty if it succeeded. One of auth_failed, not_found, rate_limited, invalid_config, unavailable, credential_unreadable, owner_lost_access or internal."`
 	ConsecutiveFailures int64                `xorm:"bigint not null default 0" json:"-"`
 
 	// A timestamp when this integration was created. You cannot change this value.
@@ -186,31 +186,26 @@ func (p *ProjectIntegration) Update(s *xorm.Session, a web.Auth) (err error) {
 	p.Provider = existing.Provider
 	p.OwnerID = existing.OwnerID
 	p.EncryptedCredential = existing.EncryptedCredential
-	p.SyncCursor = existing.SyncCursor
 	p.LastSyncedAt = existing.LastSyncedAt
 	p.LastSuccessAt = existing.LastSuccessAt
 	p.Created = existing.Created
 
-	if p.Config == nil {
-		p.Config = map[string]any{}
+	if err := p.validate(p.Credential != "" || p.EncryptedCredential != ""); err != nil {
+		return err
 	}
 	configChanged, err := jsonDiffers(p.Config, existing.Config)
 	if err != nil {
 		return err
 	}
-	if configChanged {
-		// Items which only match the new settings are older than the cursor.
-		p.SyncCursor = ""
-	}
 	if p.OwnerID != a.GetID() && (configChanged || p.Credential != "") {
 		// Otherwise a member could point someone else's credential at another target and read it from there.
 		p.EncryptedCredential = ""
 		p.OwnerID = a.GetID()
+		if err := p.validate(p.Credential != ""); err != nil {
+			return err
+		}
 	}
 
-	if err := p.validate(p.Credential != "" || p.EncryptedCredential != ""); err != nil {
-		return err
-	}
 	if err := p.encryptCredential(); err != nil {
 		return err
 	}
@@ -223,7 +218,6 @@ func (p *ProjectIntegration) Update(s *xorm.Session, a web.Auth) (err error) {
 			"disabled",
 			"poll_interval_minutes",
 			"owner_id",
-			"sync_cursor",
 			"next_sync_at",
 			"claim_id",
 			"claimed_until",
@@ -235,6 +229,32 @@ func (p *ProjectIntegration) Update(s *xorm.Session, a web.Auth) (err error) {
 		return err
 	}
 
+	p.Owner, err = user.GetUserByID(s, p.OwnerID)
+	return err
+}
+
+// SyncNow makes the next sync due right away. A rate limit still has to run out first.
+func (p *ProjectIntegration) SyncNow(s *xorm.Session) (err error) {
+	has, err := lockingSession(s).ID(p.ID).Get(p)
+	if err != nil {
+		return err
+	}
+	if !has {
+		return ErrGenericForbidden{}
+	}
+	if p.Disabled {
+		return InvalidFieldErrorWithMessage([]string{"disabled"}, "This integration is turned off.")
+	}
+
+	if p.LastError != IntegrationErrorRateLimited {
+		p.NextSyncAt = time.Now()
+		_, err = s.ID(p.ID).Cols("next_sync_at").NoAutoTime().Update(p)
+		if err != nil {
+			return err
+		}
+	}
+
+	p.HasCredential = p.EncryptedCredential != ""
 	p.Owner, err = user.GetUserByID(s, p.OwnerID)
 	return err
 }

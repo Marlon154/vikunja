@@ -160,6 +160,30 @@ func TestSyncDueIntegrations_Import(t *testing.T) {
 		require.True(t, exists)
 		assert.Equal(t, "Upper", upper.Title)
 	})
+	t.Run("description which can't be converted", func(t *testing.T) {
+		provider := setupIntegrationTest(t)
+		provider.fetch = serveExternalTasks(
+			&ExternalTask{
+				ID:          "table",
+				Title:       "Huge table",
+				Description: strings.Repeat("|a", 1000) + "|\n" + strings.Repeat("|-", 1000) + "|\n" + strings.Repeat("|<b>\n", 5000),
+			},
+			&ExternalTask{
+				ID:    "next",
+				Title: "Next item",
+			},
+		)
+
+		integration := syncTestIntegration(t, 1)
+
+		assert.Empty(t, integration.LastError)
+		task, exists := getImportedTask(t, "table")
+		require.True(t, exists)
+		assert.Contains(t, task.Description, "<pre><code>|a|a")
+		assert.NotContains(t, task.Description, "<b>")
+		_, exists = getImportedTask(t, "next")
+		assert.True(t, exists)
+	})
 	t.Run("unusual values", func(t *testing.T) {
 		provider := setupIntegrationTest(t)
 		provider.fetch = serveExternalTasks(
@@ -579,7 +603,7 @@ func TestSyncDueIntegrations_Claims(t *testing.T) {
 
 		integration := syncTestIntegration(t, 1)
 
-		assert.Empty(t, integration.SyncCursor)
+		assert.Equal(t, "fixture-cursor", integration.SyncCursor)
 		assert.True(t, integration.LastSyncedAt.IsZero())
 		assert.False(t, integration.NextSyncAt.After(time.Now()), "the new settings are synced next")
 		db.AssertMissing(t, "tasks", map[string]any{"title": "Item of the old source"})

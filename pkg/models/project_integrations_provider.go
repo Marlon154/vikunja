@@ -27,7 +27,8 @@ import (
 type IntegrationProvider interface {
 	// Name identifies the provider in the database and the API. It must never change.
 	Name() string
-	// ValidateConfig checks the settings when an integration is saved. It runs inside a database
+	// ValidateConfig checks the settings when an integration is saved and brings them into the form they
+	// are stored in, so the same settings are not mistaken for a change. It runs inside a database
 	// transaction, so it must not make network requests. Reject secrets in the config: everyone who can
 	// write to the project sees it, they belong in the credential.
 	ValidateConfig(config map[string]any, hasCredential bool) error
@@ -40,7 +41,9 @@ type IntegrationProvider interface {
 type IntegrationFetchRequest struct {
 	Config     map[string]any
 	Credential string
-	// Cursor is what the previous page returned. Empty on the first sync and after the config changed.
+	// Cursor is what the previous page returned, empty on the first sync. It stays when the config changes, so
+	// providers have to remember in it which settings it belongs to. After a change, they have to return all
+	// items which match the new settings, but also what was completed since the old cursor.
 	Cursor string
 }
 
@@ -75,6 +78,8 @@ const (
 	IntegrationErrorAuth        IntegrationSyncError = "auth_failed"
 	IntegrationErrorNotFound    IntegrationSyncError = "not_found"
 	IntegrationErrorRateLimited IntegrationSyncError = "rate_limited"
+	// IntegrationErrorConfig means the service rejected the settings, for example a filter for an unknown user.
+	IntegrationErrorConfig IntegrationSyncError = "invalid_config"
 	// IntegrationErrorUnavailable is every other problem with the external service.
 	IntegrationErrorUnavailable IntegrationSyncError = "unavailable"
 	// IntegrationErrorCredential means service.secret changed since the credential was saved.

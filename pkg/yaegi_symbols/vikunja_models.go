@@ -239,6 +239,7 @@ func init() {
 		"HashSessionToken":                                 reflect.ValueOf(models.HashSessionToken),
 		"HashToken":                                        reflect.ValueOf(models.HashToken),
 		"IntegrationErrorAuth":                             reflect.ValueOf(models.IntegrationErrorAuth),
+		"IntegrationErrorConfig":                           reflect.ValueOf(models.IntegrationErrorConfig),
 		"IntegrationErrorCredential":                       reflect.ValueOf(models.IntegrationErrorCredential),
 		"IntegrationErrorInternal":                         reflect.ValueOf(models.IntegrationErrorInternal),
 		"IntegrationErrorNotFound":                         reflect.ValueOf(models.IntegrationErrorNotFound),

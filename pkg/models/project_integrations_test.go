@@ -19,7 +19,9 @@ package models
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
+	"time"
 
 	"code.vikunja.io/api/pkg/config"
 	"code.vikunja.io/api/pkg/db"
@@ -48,6 +50,7 @@ func (*testIntegrationProvider) ValidateConfig(config map[string]any, hasCredent
 	if config["private"] == true && !hasCredential {
 		return InvalidFieldError([]string{"credential"})
 	}
+	config["source"] = strings.TrimSpace(config["source"].(string))
 	return nil
 }
 
@@ -264,7 +267,7 @@ func TestProjectIntegration_Update(t *testing.T) {
 		assert.Equal(t, map[string]any{"source": "changed"}, after.Config)
 		assert.Equal(t, int64(30), after.PollIntervalMinutes)
 		assert.Equal(t, before.EncryptedCredential, after.EncryptedCredential)
-		assert.Empty(t, after.SyncCursor)
+		assert.Equal(t, "fixture-cursor", after.SyncCursor)
 		assert.Empty(t, after.ClaimID)
 		assert.Empty(t, after.LastError)
 		assert.True(t, after.NextSyncAt.Before(before.NextSyncAt))
@@ -272,7 +275,8 @@ func TestProjectIntegration_Update(t *testing.T) {
 	t.Run("member changes the interval", func(t *testing.T) {
 		before := setup(t)
 		after := update(t, member, &ProjectIntegration{
-			Config:              map[string]any{"source": "write"},
+			// The provider removes the space, so this is not a change.
+			Config:              map[string]any{"source": "write "},
 			PollIntervalMinutes: 30,
 		})
 
@@ -288,6 +292,24 @@ func TestProjectIntegration_Update(t *testing.T) {
 
 		assert.Equal(t, member.ID, after.OwnerID)
 		assert.Empty(t, after.EncryptedCredential)
+	})
+	t.Run("member has to send their own credential if one is needed", func(t *testing.T) {
+		setup(t)
+		s := db.NewSession()
+		defer s.Close()
+
+		err := (&ProjectIntegration{
+			ID:        3,
+			ProjectID: 10,
+			Config: map[string]any{
+				"source":  "changed",
+				"private": true,
+			},
+		}).Update(s, member)
+
+		var validationErr ValidationHTTPError
+		require.ErrorAs(t, err, &validationErr)
+		assert.Equal(t, []string{"credential"}, validationErr.InvalidFields)
 	})
 	t.Run("member replaces the credential", func(t *testing.T) {
 		before := setup(t)
@@ -310,6 +332,37 @@ func TestProjectIntegration_Update(t *testing.T) {
 
 		assert.True(t, after.Disabled)
 		assert.True(t, after.NextSyncAt.IsZero())
+	})
+}
+
+func TestProjectIntegration_SyncNow(t *testing.T) {
+	syncNow := func(t *testing.T, cols string, before *ProjectIntegration) (after *ProjectIntegration, err error) {
+		t.Helper()
+		setupIntegrationTest(t)
+		inTestSession(t, func(s *xorm.Session) {
+			_, updateErr := s.ID(1).Cols(cols).Update(before)
+			require.NoError(t, updateErr)
+			err = (&ProjectIntegration{ID: 1}).SyncNow(s)
+		})
+		return getTestIntegration(t, 1), err
+	}
+
+	t.Run("paused by an error", func(t *testing.T) {
+		after, err := syncNow(t, "last_error", &ProjectIntegration{LastError: IntegrationErrorAuth})
+		require.NoError(t, err)
+		assert.WithinDuration(t, time.Now(), after.NextSyncAt, time.Minute)
+		assert.Equal(t, "fixture-cursor", after.SyncCursor)
+	})
+	t.Run("rate limited", func(t *testing.T) {
+		after, err := syncNow(t, "last_error", &ProjectIntegration{LastError: IntegrationErrorRateLimited})
+		require.NoError(t, err)
+		assert.Equal(t, 2099, after.NextSyncAt.Year())
+	})
+	t.Run("disabled", func(t *testing.T) {
+		after, err := syncNow(t, "disabled", &ProjectIntegration{Disabled: true})
+		var validationErr ValidationHTTPError
+		require.ErrorAs(t, err, &validationErr)
+		assert.Equal(t, 2099, after.NextSyncAt.Year())
 	})
 }
 
@@ -496,4 +549,7 @@ func TestIntegrationErrorCode(t *testing.T) {
 	// Providers can't claim a cause which only the sync knows.
 	code, _ = integrationErrorCode(&IntegrationFetchError{Code: IntegrationErrorOwnerAccess})
 	assert.Equal(t, IntegrationErrorUnavailable, code)
+
+	code, _ = integrationErrorCode(&IntegrationFetchError{Code: IntegrationErrorConfig})
+	assert.Equal(t, IntegrationErrorConfig, code)
 }

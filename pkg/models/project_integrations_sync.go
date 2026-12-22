@@ -20,6 +20,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"html"
 	"maps"
 	"slices"
 	"strings"
@@ -367,7 +368,9 @@ func (p *ProjectIntegration) importTasks(s *xorm.Session, owner *user.User, exte
 		external := byID[id]
 		description, err := richtext.MarkdownToHTML(external.Description)
 		if err != nil {
-			return fmt.Errorf("could not convert the description of item %s: %w", id, err)
+			// Happens with huge tables. A single item must not stop the sync, anyone could create one in a public repository.
+			log.Warningf("[Project Integrations] Could not convert the description of item %s of integration %d: %s", id, p.ID, err)
+			description = "<pre><code>" + html.EscapeString(external.Description) + "</code></pre>"
 		}
 		values := integrationItemValues{
 			Title:           external.Title,
@@ -541,7 +544,7 @@ func (p *ProjectIntegration) setSyncResult(now time.Time, hasMore bool, syncErr 
 		if retryAt.After(p.NextSyncAt) {
 			p.NextSyncAt = retryAt
 		}
-	case IntegrationErrorNotFound, IntegrationErrorUnavailable, IntegrationErrorInternal:
+	case IntegrationErrorNotFound, IntegrationErrorConfig, IntegrationErrorUnavailable, IntegrationErrorInternal:
 		p.ConsecutiveFailures++
 		backoff := interval
 		for range p.ConsecutiveFailures {
@@ -561,6 +564,7 @@ func integrationErrorCode(err error) (code IntegrationSyncError, retryAt time.Ti
 			IntegrationErrorAuth,
 			IntegrationErrorNotFound,
 			IntegrationErrorRateLimited,
+			IntegrationErrorConfig,
 		}
 		if slices.Contains(known, fetchErr.Code) {
 			return fetchErr.Code, fetchErr.RetryAt
