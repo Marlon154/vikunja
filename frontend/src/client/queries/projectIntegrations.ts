@@ -1,0 +1,140 @@
+import {
+	keepPreviousData,
+	queryOptions,
+	useMutation,
+} from '@tanstack/vue-query'
+import {
+	projectIntegrationsCreate,
+	projectIntegrationsDelete,
+	projectIntegrationsList,
+	projectIntegrationsSync,
+	projectIntegrationsUpdate,
+} from '@/client/generated'
+import type {
+	ProjectIntegration,
+	ProjectIntegrationWritable,
+} from '@/client/generated'
+import {parseDateOrNull} from '@/helpers/parseDateOrNull'
+import {i18n} from '@/i18n'
+import {contextMutationOptions} from './contextMutation'
+import {kanbanKeys} from './kanban'
+import {
+	removeFromPages,
+	toPaginated,
+	type Paginated,
+} from './pagination'
+import {useSecretMutation} from './secretMutation'
+import {taskKeys} from './tasks'
+
+const SYNC_POLL_INTERVAL = 5000
+
+// The config is untyped in the API because every provider has its own.
+export type GithubConfig = {
+	repository: string,
+	labels?: string[],
+	assignee?: string,
+	include_pull_requests?: boolean,
+}
+
+export const projectIntegrationKeys = {
+	project: (projectId: number) => ['project-integrations', 'list', projectId] as const,
+	list: (projectId: number, page: number) => [...projectIntegrationKeys.project(projectId), page] as const,
+}
+
+// The server moves next_sync_at into the future once a sync is done.
+export function isSyncPending(integration: ProjectIntegration): boolean {
+	const nextSync = parseDateOrNull(integration.next_sync_at)
+	return !integration.disabled && nextSync !== null && nextSync.getTime() <= Date.now()
+}
+
+export function projectIntegrationsQuery(projectId: number, page: number) {
+	return queryOptions({
+		queryKey: projectIntegrationKeys.list(projectId, page),
+		queryFn: async ({signal}): Promise<Paginated<ProjectIntegration>> => {
+			const {data} = await projectIntegrationsList({
+				path: {project: projectId},
+				query: {page},
+				signal,
+			})
+			return toPaginated(data, page)
+		},
+		// Syncs change the result without the user doing anything.
+		staleTime: 0,
+		placeholderData: keepPreviousData,
+		refetchInterval: ({state}) => state.data?.items.some(isSyncPending) ? SYNC_POLL_INTERVAL : false,
+	})
+}
+
+type SaveInput = {
+	projectId: number,
+	// Creates a new integration if empty.
+	id?: number,
+	body: ProjectIntegrationWritable,
+}
+
+export function saveProjectIntegrationMutationOptions() {
+	return contextMutationOptions({
+		mutationFn: async ({projectId, id, body}: SaveInput) => (await (id === undefined
+			? projectIntegrationsCreate({
+				path: {project: projectId},
+				body,
+			})
+			: projectIntegrationsUpdate({
+				path: {
+					project: projectId,
+					integration: id,
+				},
+				body,
+			}))).data,
+		onSettled: ({projectId}, client) =>
+			client.invalidateQueries({queryKey: projectIntegrationKeys.project(projectId)}),
+	})
+}
+
+export function deleteProjectIntegrationMutationOptions() {
+	return contextMutationOptions({
+		mutationFn: async ({projectId, id}: {projectId: number, id: number}) => (await projectIntegrationsDelete({
+			path: {
+				project: projectId,
+				integration: id,
+			},
+		})).data,
+		onSuccess: (_data, {projectId, id}, client) => removeFromPages<ProjectIntegration>(
+			client,
+			projectIntegrationKeys.project(projectId),
+			integration => integration.id === id,
+		),
+		onSettled: ({projectId}, client) =>
+			client.invalidateQueries({queryKey: projectIntegrationKeys.project(projectId)}),
+		successMessage: () => i18n.global.t('project.integrations.deleteSuccess'),
+	})
+}
+
+export function syncProjectIntegrationMutationOptions() {
+	return contextMutationOptions({
+		mutationFn: async ({projectId, id}: {projectId: number, id: number}) => (await projectIntegrationsSync({
+			path: {
+				project: projectId,
+				integration: id,
+			},
+		})).data,
+		onSettled: ({projectId}, client) =>
+			client.invalidateQueries({queryKey: projectIntegrationKeys.project(projectId)}),
+	})
+}
+
+// A sync can change any task and bucket, so unlike after a task mutation, boards are fetched again.
+export function projectIntegrationSyncedMutationOptions() {
+	return contextMutationOptions({
+		mutationFn: async () => undefined,
+		onSettled: (_input, client) => Promise.all([
+			client.invalidateQueries({queryKey: taskKeys.all}),
+			client.invalidateQueries({queryKey: kanbanKeys.all}),
+		]),
+	})
+}
+
+export function useSaveProjectIntegrationMutation() { return useSecretMutation(saveProjectIntegrationMutationOptions()) }
+export function useDeleteProjectIntegrationMutation() { return useMutation(deleteProjectIntegrationMutationOptions()) }
+export function useSyncProjectIntegrationMutation() { return useMutation(syncProjectIntegrationMutationOptions()) }
+export function useProjectIntegrationSyncedMutation() { return useMutation(projectIntegrationSyncedMutationOptions()) }

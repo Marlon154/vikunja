@@ -105,6 +105,13 @@
 				{{ $t('project.webhooks.title') }}
 			</DropdownItem>
 			<DropdownItem
+				v-if="configStore.integrations_enabled"
+				:to="{ name: 'project.settings.integrations', params: { projectId: project.id } }"
+				icon="cloud-download-alt"
+			>
+				{{ $t('project.integrations.title') }}
+			</DropdownItem>
+			<DropdownItem
 				:to="{ name: 'project.createFromParent', params: { parentProjectId: project.id } }"
 				icon="layer-group"
 			>

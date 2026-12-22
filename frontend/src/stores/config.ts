@@ -89,6 +89,7 @@ function defaultConfig(): ConfigState {
 		task_comments_enabled: true,
 		demo_mode_enabled: false,
 		webhooks_enabled: false,
+		integrations_enabled: false,
 		auth: {
 			local: {
 				enabled: true,

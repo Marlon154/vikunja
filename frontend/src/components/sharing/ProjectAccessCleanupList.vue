@@ -5,6 +5,7 @@
 		<li>{{ $t(`project.share.accessCleanup.${perspective}.assignments`) }}</li>
 		<li>{{ $t(`project.share.accessCleanup.${perspective}.subscriptions`) }}</li>
 		<li>{{ $t(`project.share.accessCleanup.${perspective}.webhooks`) }}</li>
+		<li>{{ $t(`project.share.accessCleanup.${perspective}.integrations`) }}</li>
 	</ul>
 </template>
 
