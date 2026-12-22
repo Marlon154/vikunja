@@ -579,6 +579,25 @@ func TestSyncDueIntegrations_Failures(t *testing.T) {
 	})
 }
 
+func TestIntegrationDueCond_Timezone(t *testing.T) {
+	setupIntegrationTest(t)
+	isDue := func(nextSync time.Time, now time.Time) (due bool) {
+		inTestSession(t, func(s *xorm.Session) {
+			_, err := s.ID(1).Cols("next_sync_at").Update(&ProjectIntegration{NextSyncAt: nextSync})
+			require.NoError(t, err)
+			due, err = s.Where("id = 1").And(integrationDueCond(now)).Exist(&ProjectIntegration{})
+			require.NoError(t, err)
+		})
+		return due
+	}
+
+	for _, offset := range []int{-5, 0, 2} {
+		now := time.Now().In(time.FixedZone("server", offset*60*60))
+		assert.False(t, isDue(now.Add(10*time.Minute), now), "offset %d", offset)
+		assert.True(t, isDue(now.Add(-10*time.Minute), now), "offset %d", offset)
+	}
+}
+
 func TestSyncDueIntegrations_Claims(t *testing.T) {
 	t.Run("changed during the sync", func(t *testing.T) {
 		provider := setupIntegrationTest(t)

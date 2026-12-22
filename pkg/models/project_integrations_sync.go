@@ -132,6 +132,8 @@ func syncDueIntegrations(ctx context.Context) {
 }
 
 func integrationDueCond(now time.Time) builder.Cond {
+	// Conditions are not converted to the timezone of the database like saved values are.
+	now = now.UTC()
 	return builder.And(
 		builder.Eq{"disabled": false},
 		builder.In("provider", slices.Collect(maps.Keys(integrationProviders))),

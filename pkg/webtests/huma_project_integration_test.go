@@ -162,7 +162,7 @@ func TestHumaProjectIntegration(t *testing.T) {
 
 		s := db.NewSession()
 		defer s.Close()
-		due, err := s.Where("next_sync_at <= ?", time.Now()).In("id", []int64{1, 2, 3}).Count(&models.ProjectIntegration{})
+		due, err := s.Where("next_sync_at <= ?", time.Now().UTC()).In("id", []int64{1, 2, 3}).Count(&models.ProjectIntegration{})
 		require.NoError(t, err)
 		assert.Equal(t, int64(2), due)
 	})
