@@ -1,0 +1,100 @@
+import type {APIRequestContext} from '@playwright/test'
+import {test, expect} from '../../support/fixtures'
+import {ProjectFactory} from '../../factories/project'
+import {ProjectIntegrationFactory} from '../../factories/projectIntegration'
+
+async function storedIntegrations(apiContext: APIRequestContext, userToken: string) {
+	const response = await apiContext.get('/api/v2/projects/1/integrations', {
+		headers: {Authorization: `Bearer ${userToken}`},
+	})
+	return (await response.json()).items
+}
+
+test.describe('Project integrations', () => {
+	test.beforeEach(async ({currentUser}) => {
+		await ProjectFactory.create(1, {
+			id: 1,
+			owner_id: currentUser.id,
+		}, false)
+	})
+
+	test('creates, edits and deletes an integration', async ({authenticatedPage: page, apiContext, userToken}) => {
+		await page.goto('/projects/1/settings/integrations')
+		await page.getByRole('button', {name: 'Add GitHub repository'}).click()
+
+		await page.getByLabel('Repository').fill('https://gitlab.com/owner/repo')
+		await page.getByLabel('Personal access token').fill('e2e-token')
+		await page.getByLabel('Labels').fill('bug, help wanted')
+		// Keeps the server from contacting GitHub.
+		await page.getByLabel('Sync automatically').uncheck()
+		await page.getByRole('button', {name: 'Save'}).click()
+		await expect(page.getByText('Enter a GitHub repository like owner/name')).toBeVisible()
+
+		await page.getByLabel('Repository').fill('https://github.com/owner/repo/issues')
+		await page.getByRole('button', {name: 'Save'}).click()
+
+		const row = page.locator('table.table tbody tr')
+		await expect(row).toContainText('owner/repo')
+		await expect(row).toContainText('Turned off')
+		expect(await storedIntegrations(apiContext, userToken)).toEqual([
+			expect.objectContaining({
+				config: {
+					repository: 'owner/repo',
+					labels: ['bug', 'help wanted'],
+				},
+				disabled: true,
+				has_credential: true,
+			}),
+		])
+
+		await page.reload()
+		await row.getByRole('button', {name: 'Edit'}).click()
+		await expect(page.getByLabel('Labels')).toHaveValue('bug, help wanted')
+		await expect(page.getByLabel('Personal access token')).toHaveValue('')
+		await page.getByLabel('Labels').fill('')
+		await page.getByLabel('Minutes between syncs').fill('30')
+		await page.getByRole('button', {name: 'Save'}).click()
+		await expect(page.getByLabel('Labels')).toHaveCount(0)
+		expect(await storedIntegrations(apiContext, userToken)).toEqual([
+			expect.objectContaining({
+				config: {repository: 'owner/repo'},
+				poll_interval_minutes: 30,
+				has_credential: true,
+			}),
+		])
+
+		await row.getByRole('button', {name: 'Delete'}).click()
+		await page.locator('dialog[open]').filter({hasText: 'Delete this integration'})
+			.getByRole('button', {name: 'Do it!'}).click()
+		await expect(row).toHaveCount(0)
+		await page.reload()
+		await expect(page.getByRole('button', {name: 'Add GitHub repository'})).toBeVisible()
+		await expect(row).toHaveCount(0)
+	})
+
+	test('shows why a sync failed and starts a new one', async ({authenticatedPage: page, currentUser, apiContext, userToken}) => {
+		await ProjectIntegrationFactory.create(1, {
+			owner_id: currentUser.id,
+			last_error: 'auth_failed',
+			next_sync_at: null,
+		})
+
+		await page.goto('/projects/1/settings/integrations')
+		const row = page.locator('table.table tbody tr')
+		await expect(row).toContainText('GitHub rejected the token')
+
+		await row.getByRole('button', {name: 'Sync now'}).click()
+
+		await expect(row).toContainText('Syncing')
+		const [stored] = await storedIntegrations(apiContext, userToken)
+		expect(new Date(stored.next_sync_at).getTime()).toBeLessThanOrEqual(Date.now())
+	})
+
+	test('is linked in the project menu', async ({authenticatedPage: page}) => {
+		await page.goto('/projects/1')
+		await page.locator('.project-title-dropdown .project-title-button').click()
+		await page.getByRole('link', {name: 'Integrations'}).click()
+
+		await expect(page).toHaveURL(/\/projects\/1\/settings\/integrations/)
+	})
+})

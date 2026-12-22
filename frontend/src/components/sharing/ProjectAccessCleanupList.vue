@@ -9,6 +9,7 @@
 		<li v-if="perspective === 'self'">
 			{{ $t('project.share.accessCleanup.self.webhooks') }}
 		</li>
+		<li>{{ $t(`project.share.accessCleanup.${perspective}.integrations`) }}</li>
 	</ul>
 	<div class="cleanup-options">
 		<FormCheckbox

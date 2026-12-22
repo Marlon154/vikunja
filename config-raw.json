@@ -6,7 +6,7 @@
                 {
                     "key": "secret",
                     "default_value": "\u003ca-secret\u003e",
-                    "comment": "This secret is used to sign JWT tokens and for other cryptographic operations.\nDefault is a random secret which will be generated at each startup of Vikunja.\n(This means all already issued tokens will be invalid once you restart Vikunja)"
+                    "comment": "This secret is used to sign JWT tokens and for other cryptographic operations.\nDefault is a random secret which will be generated at each startup of Vikunja.\n(This means all already issued tokens will be invalid once you restart Vikunja)\nCredentials for external services are encrypted with a key derived from this secret. They can only be saved when you set one, and need to be entered again after you change it."
                 },
                 {
                     "key": "JWTSecret",
@@ -1108,6 +1108,27 @@
                     "key": "allownonroutableips",
                     "default_value": "false",
                     "comment": "Deprecated: use outgoingrequests.allownonroutableips instead. If set to true, webhook target URLs may resolve to non-globally-routable IP addresses (private networks, loopback, link-local, etc). When false (the default), Vikunja blocks outgoing webhook requests to these addresses to prevent SSRF attacks. Set this to true if you need webhooks to reach services on your internal network."
+                }
+            ]
+        },
+        {
+            "key": "integrations",
+            "comment": "Integrations import tasks from external services into a project and keep them up to date.",
+            "children": [
+                {
+                    "key": "enabled",
+                    "default_value": "true",
+                    "comment": "Whether to enable integrations. Saving their credentials also needs a configured `service.secret`."
+                },
+                {
+                    "key": "github",
+                    "children": [
+                        {
+                            "key": "enterprisehosts",
+                            "default_value": "",
+                            "comment": "The hosts of your GitHub Enterprise Servers which users may import issues from, separated by spaces, for example `github.example.com`. Issues from github.com can always be imported. Vikunja connects to these hosts even if they are not publicly routable."
+                        }
+                    ]
                 }
             ]
         },

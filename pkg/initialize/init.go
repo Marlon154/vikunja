@@ -34,6 +34,7 @@ import (
 	"code.vikunja.io/api/pkg/models"
 	"code.vikunja.io/api/pkg/modules/auth/ldap"
 	"code.vikunja.io/api/pkg/modules/auth/openid"
+	"code.vikunja.io/api/pkg/modules/integrations/github"
 	"code.vikunja.io/api/pkg/modules/keyvalue"
 	migrationmodule "code.vikunja.io/api/pkg/modules/migration"
 	migrationHandler "code.vikunja.io/api/pkg/modules/migration/handler"
@@ -137,6 +138,12 @@ func FullInit() {
 
 	FullInitWithoutAsync()
 
+	if config.IntegrationsEnabled.GetBool() {
+		if err := models.RegisterIntegrationProvider(github.NewProvider()); err != nil {
+			log.Fatalf("Could not register the GitHub integration: %s", err)
+		}
+	}
+
 	// Start the cron
 	cron.Init()
 	models.RegisterReminderCron()
@@ -154,6 +161,7 @@ func FullInit() {
 	openid.RegisterEmptyOpenIDTeamCleanupCron()
 	openid.RegisterProviderAvailabilityCron()
 	models.RegisterAPITokenExpiryCheckCron()
+	models.RegisterProjectIntegrationCron()
 
 	// Initialize WebSocket hub
 	ws.InitHub()

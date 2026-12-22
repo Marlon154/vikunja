@@ -97,6 +97,7 @@ const defaultPresets: ApiTokenPreset[] = [
 			'projects_users': '*',
 			'projects_shares': '*',
 			'projects_webhooks': '*',
+			'projects_integrations': '*',
 			'projects_buckets': '*',
 			'projects_views_tasks': '*',
 			'tasks': ['read_one', 'read_all'],

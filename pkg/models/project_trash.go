@@ -218,6 +218,11 @@ func hardDeleteProjectTree(s *xorm.Session, p *Project, doer *user.User, ancesto
 		return
 	}
 
+	err = deleteProjectIntegrations(s, builder.Eq{"project_id": p.ID})
+	if err != nil {
+		return
+	}
+
 	_, err = s.Where("project_id = ?", p.ID).Delete(&TaskIndexAlias{})
 	if err != nil {
 		return

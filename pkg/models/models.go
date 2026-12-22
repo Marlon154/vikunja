@@ -78,6 +78,8 @@ func GetTables() []interface{} {
 		&TimeEntry{},
 		&UserInviteLink{},
 		&UserInviteLinkTeam{},
+		&ProjectIntegration{},
+		&ProjectIntegrationItem{},
 	}
 }
 

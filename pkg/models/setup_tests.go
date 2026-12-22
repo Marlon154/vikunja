@@ -87,6 +87,8 @@ func SetupTests() {
 		"task_buckets",
 		"sessions",
 		"webhooks",
+		"project_integrations",
+		"project_integration_items",
 		"totp",
 		"oauth_codes",
 		"user_identities",

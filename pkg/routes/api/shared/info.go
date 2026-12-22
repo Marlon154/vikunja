@@ -57,6 +57,7 @@ type VikunjaInfos struct {
 	TaskCommentsEnabled        bool      `json:"task_comments_enabled" doc:"Whether task comments are enabled."`
 	DemoModeEnabled            bool      `json:"demo_mode_enabled" doc:"Whether this instance runs in demo mode (data is periodically reset)."`
 	WebhooksEnabled            bool      `json:"webhooks_enabled" doc:"Whether webhooks are enabled."`
+	IntegrationsEnabled        bool      `json:"integrations_enabled" doc:"Whether projects can import tasks from external services."`
 	PublicTeamsEnabled         bool      `json:"public_teams_enabled" doc:"Whether public teams are enabled."`
 	AllowIconChanges           bool      `json:"allow_icon_changes" doc:"Whether users may change project icons."`
 	EnabledProFeatures         []string  `json:"enabled_pro_features" doc:"The licensed pro features enabled on this instance."`
@@ -159,6 +160,7 @@ func BuildInfo() VikunjaInfos {
 		TaskCommentsEnabled:    config.ServiceEnableTaskComments.GetBool(),
 		DemoModeEnabled:        config.ServiceDemoMode.GetBool(),
 		WebhooksEnabled:        config.WebhooksEnabled.GetBool(),
+		IntegrationsEnabled:    config.IntegrationsEnabled.GetBool(),
 		PublicTeamsEnabled:     config.ServiceEnablePublicTeams.GetBool(),
 		AllowIconChanges:       config.ServiceAllowIconChanges.GetBool(),
 		ConcurrentWrites:       config.DatabaseType.GetString() != "sqlite",

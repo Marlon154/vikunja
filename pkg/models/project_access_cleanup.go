@@ -368,7 +368,14 @@ func deleteUserDataInProjects(s *xorm.Session, userID int64, projectIDs []int64)
 	_, err = s.In("entity_id", projectIDs).
 		And("entity_type = ? AND user_id = ?", SubscriptionEntityProject, userID).
 		Delete(&Subscription{})
-	return err
+	if err != nil {
+		return err
+	}
+
+	return deleteProjectIntegrations(s, builder.And(
+		builder.In("project_id", projectIDs),
+		builder.Eq{"owner_id": userID},
+	))
 }
 
 func deleteUserWebhooksAndLinkShares(s *xorm.Session, userID int64, projectIDs []int64, cleanup AccessLossCleanup) error {

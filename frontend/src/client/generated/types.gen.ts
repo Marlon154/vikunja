@@ -1577,6 +1577,18 @@ export type PaginatedProject = {
     total_pages?: number;
 };
 
+export type PaginatedProjectIntegration = {
+    /**
+     * A URL to the JSON Schema for this object.
+     */
+    readonly $schema?: string;
+    items?: Array<ProjectIntegration> | null;
+    page?: number;
+    per_page?: number;
+    total?: number;
+    total_pages?: number;
+};
+
 export type PaginatedProjectView = {
     /**
      * A URL to the JSON Schema for this object.
@@ -1940,6 +1952,71 @@ export type ProjectDuplicate = {
      * The id of the project under which the duplicate should be created. Omit or 0 to place the copy at the top level; you need write access to the parent.
      */
     parent_project_id?: number;
+};
+
+export type ProjectIntegration = {
+    /**
+     * A URL to the JSON Schema for this object.
+     */
+    readonly $schema?: string;
+    /**
+     * The settings of the provider, like the repository to import from. If someone other than the owner changes them, they become the owner and the saved credential is dropped.
+     */
+    config?: {
+        [key: string]: unknown;
+    };
+    /**
+     * A timestamp when this integration was created. You cannot change this value.
+     */
+    readonly created?: string;
+    /**
+     * Whether syncing is turned off.
+     */
+    disabled?: boolean;
+    /**
+     * Whether a credential is saved.
+     */
+    readonly has_credential?: boolean;
+    /**
+     * The unique, numeric id of this integration.
+     */
+    readonly id?: number;
+    /**
+     * Why the last sync failed, empty if it succeeded. One of auth_failed, not_found, rate_limited, invalid_config, unavailable, credential_unreadable, owner_lost_access or internal.
+     */
+    readonly last_error?: string;
+    /**
+     * When the last successful sync finished.
+     */
+    readonly last_success_at?: string;
+    /**
+     * When the last sync finished, successful or not.
+     */
+    readonly last_synced_at?: string;
+    /**
+     * When the next sync is due. Empty while the integration is disabled or paused by a rejected credential.
+     */
+    readonly next_sync_at?: string;
+    /**
+     * The user who saved the credential. The sync acts as this user and stops when they can no longer write to the project.
+     */
+    readonly owner?: User;
+    /**
+     * The minutes between two syncs, from 5 to 10080. Defaults to 10.
+     */
+    poll_interval_minutes?: number;
+    /**
+     * The project the external items are imported to. Taken from the URL path.
+     */
+    readonly project_id?: number;
+    /**
+     * The kind of service. Can only be set on create; ignored on update.
+     */
+    provider: string;
+    /**
+     * A timestamp when this integration was last changed by a user. You cannot change this value.
+     */
+    readonly updated?: string;
 };
 
 export type ProjectReadBody = {
@@ -4430,6 +4507,10 @@ export type VikunjaInfos = {
      */
     frontend_url?: string;
     /**
+     * Whether projects can import tasks from external services.
+     */
+    integrations_enabled?: boolean;
+    /**
      * Links to the instance's legal documents.
      */
     legal?: LegalInfo;
@@ -5230,6 +5311,14 @@ export type PaginatedProjectWritable = {
     total_pages?: number;
 };
 
+export type PaginatedProjectIntegrationWritable = {
+    items?: Array<ProjectIntegrationWritable> | null;
+    page?: number;
+    per_page?: number;
+    total?: number;
+    total_pages?: number;
+};
+
 export type PaginatedProjectViewWritable = {
     items?: Array<ProjectViewWritable> | null;
     page?: number;
@@ -5441,6 +5530,31 @@ export type ProjectDuplicateWritable = {
      * The id of the project under which the duplicate should be created. Omit or 0 to place the copy at the top level; you need write access to the parent.
      */
     parent_project_id?: number;
+};
+
+export type ProjectIntegrationWritable = {
+    /**
+     * The settings of the provider, like the repository to import from. If someone other than the owner changes them, they become the owner and the saved credential is dropped.
+     */
+    config?: {
+        [key: string]: unknown;
+    };
+    /**
+     * The token or password for the external service. Write-only: never returned in responses. Leave it empty on update to keep the saved one. Whoever sets it becomes the owner.
+     */
+    credential?: string;
+    /**
+     * Whether syncing is turned off.
+     */
+    disabled?: boolean;
+    /**
+     * The minutes between two syncs, from 5 to 10080. Defaults to 10.
+     */
+    poll_interval_minutes?: number;
+    /**
+     * The kind of service. Can only be set on create; ignored on update.
+     */
+    provider: string;
 };
 
 export type ProjectReadBodyWritable = {
@@ -6482,6 +6596,10 @@ export type VikunjaInfosWritable = {
      * The publicly configured frontend URL of this instance.
      */
     frontend_url?: string;
+    /**
+     * Whether projects can import tasks from external services.
+     */
+    integrations_enabled?: boolean;
     /**
      * Links to the instance's legal documents.
      */
@@ -9181,6 +9299,153 @@ export type ProjectsBackgroundUploadResponses = {
 };
 
 export type ProjectsBackgroundUploadResponse = ProjectsBackgroundUploadResponses[keyof ProjectsBackgroundUploadResponses];
+
+export type ProjectIntegrationsListData = {
+    body?: never;
+    path: {
+        project: number;
+    };
+    query?: {
+        /**
+         * 1-based page number.
+         */
+        page?: number;
+        /**
+         * Items per page. Defaults to the instance's configured maximum (service.maxitemsperpage, reported as max_items_per_page by /info) and is silently capped at it; asking for more is not an error.
+         */
+        per_page?: number;
+    };
+    url: '/projects/{project}/integrations';
+};
+
+export type ProjectIntegrationsListErrors = {
+    /**
+     * Error
+     */
+    default: VikunjaErrorModel;
+};
+
+export type ProjectIntegrationsListError = ProjectIntegrationsListErrors[keyof ProjectIntegrationsListErrors];
+
+export type ProjectIntegrationsListResponses = {
+    /**
+     * OK
+     */
+    200: PaginatedProjectIntegration;
+};
+
+export type ProjectIntegrationsListResponse = ProjectIntegrationsListResponses[keyof ProjectIntegrationsListResponses];
+
+export type ProjectIntegrationsCreateData = {
+    body: ProjectIntegrationWritable;
+    path: {
+        project: number;
+    };
+    query?: never;
+    url: '/projects/{project}/integrations';
+};
+
+export type ProjectIntegrationsCreateErrors = {
+    /**
+     * Error
+     */
+    default: VikunjaErrorModel;
+};
+
+export type ProjectIntegrationsCreateError = ProjectIntegrationsCreateErrors[keyof ProjectIntegrationsCreateErrors];
+
+export type ProjectIntegrationsCreateResponses = {
+    /**
+     * Created
+     */
+    201: ProjectIntegration;
+};
+
+export type ProjectIntegrationsCreateResponse = ProjectIntegrationsCreateResponses[keyof ProjectIntegrationsCreateResponses];
+
+export type ProjectIntegrationsDeleteData = {
+    body?: never;
+    path: {
+        project: number;
+        integration: number;
+    };
+    query?: never;
+    url: '/projects/{project}/integrations/{integration}';
+};
+
+export type ProjectIntegrationsDeleteErrors = {
+    /**
+     * Error
+     */
+    default: VikunjaErrorModel;
+};
+
+export type ProjectIntegrationsDeleteError = ProjectIntegrationsDeleteErrors[keyof ProjectIntegrationsDeleteErrors];
+
+export type ProjectIntegrationsDeleteResponses = {
+    /**
+     * No Content
+     */
+    204: void;
+};
+
+export type ProjectIntegrationsDeleteResponse = ProjectIntegrationsDeleteResponses[keyof ProjectIntegrationsDeleteResponses];
+
+export type ProjectIntegrationsUpdateData = {
+    body: ProjectIntegrationWritable;
+    path: {
+        project: number;
+        integration: number;
+    };
+    query?: never;
+    url: '/projects/{project}/integrations/{integration}';
+};
+
+export type ProjectIntegrationsUpdateErrors = {
+    /**
+     * Error
+     */
+    default: VikunjaErrorModel;
+};
+
+export type ProjectIntegrationsUpdateError = ProjectIntegrationsUpdateErrors[keyof ProjectIntegrationsUpdateErrors];
+
+export type ProjectIntegrationsUpdateResponses = {
+    /**
+     * OK
+     */
+    200: ProjectIntegration;
+};
+
+export type ProjectIntegrationsUpdateResponse = ProjectIntegrationsUpdateResponses[keyof ProjectIntegrationsUpdateResponses];
+
+export type ProjectIntegrationsSyncData = {
+    body?: never;
+    path: {
+        project: number;
+        integration: number;
+    };
+    query?: never;
+    url: '/projects/{project}/integrations/{integration}/sync';
+};
+
+export type ProjectIntegrationsSyncErrors = {
+    /**
+     * Error
+     */
+    default: VikunjaErrorModel;
+};
+
+export type ProjectIntegrationsSyncError = ProjectIntegrationsSyncErrors[keyof ProjectIntegrationsSyncErrors];
+
+export type ProjectIntegrationsSyncResponses = {
+    /**
+     * Accepted
+     */
+    202: ProjectIntegration;
+};
+
+export type ProjectIntegrationsSyncResponse = ProjectIntegrationsSyncResponses[keyof ProjectIntegrationsSyncResponses];
 
 export type SharesListData = {
     body?: never;
