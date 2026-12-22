@@ -1102,6 +1102,27 @@
             ]
         },
         {
+            "key": "integrations",
+            "comment": "Integrations import tasks from external services into a project and keep them up to date.",
+            "children": [
+                {
+                    "key": "enabled",
+                    "default_value": "true",
+                    "comment": "Whether to enable integrations. Saving their credentials also needs a configured `service.secret`."
+                },
+                {
+                    "key": "github",
+                    "children": [
+                        {
+                            "key": "enterprisehosts",
+                            "default_value": "",
+                            "comment": "The hosts of your GitHub Enterprise Servers which users may import issues from, separated by spaces, for example `github.example.com`. Issues from github.com can always be imported. Vikunja connects to these hosts even if they are not publicly routable."
+                        }
+                    ]
+                }
+            ]
+        },
+        {
             "key": "audit",
             "comment": "Audit logging writes structured JSONL records of authentication, authorization and data lifecycle events. Requires the licensed `audit_logs` feature — with `audit.enabled: true` but no active license, listeners are registered but nothing is written until a license with the feature becomes active.",
             "children": [

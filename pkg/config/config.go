@@ -240,6 +240,9 @@ const (
 	WebhooksProxyPassword       Key = `webhooks.proxypassword`
 	WebhooksAllowNonRoutableIPs Key = `webhooks.allownonroutableips`
 
+	IntegrationsEnabled               Key = `integrations.enabled`
+	IntegrationsGithubEnterpriseHosts Key = `integrations.github.enterprisehosts`
+
 	AuditEnabled           Key = `audit.enabled`
 	AuditLogfile           Key = `audit.logfile`
 	AuditRotationMaxSizeMB Key = `audit.rotation.maxsizemb`
@@ -536,6 +539,9 @@ func initDefaultConfig() {
 	WebhooksEnabled.setDefault(true)
 	WebhooksTimeoutSeconds.setDefault(30)
 	WebhooksAllowNonRoutableIPs.setDefault(false)
+	// Integrations
+	IntegrationsEnabled.setDefault(true)
+	IntegrationsGithubEnterpriseHosts.setDefault([]string{})
 	// Audit
 	AuditEnabled.setDefault(false)
 	AuditLogfile.setDefault("") // empty means <log.path>/audit.log, resolved at init

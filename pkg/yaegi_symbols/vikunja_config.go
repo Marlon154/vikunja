@@ -93,6 +93,8 @@ func init() {
 		"HealthUsername":                             reflect.ValueOf(config.HealthUsername),
 		"InitConfig":                                 reflect.ValueOf(config.InitConfig),
 		"InitDefaultConfig":                          reflect.ValueOf(config.InitDefaultConfig),
+		"IntegrationsEnabled":                        reflect.ValueOf(config.IntegrationsEnabled),
+		"IntegrationsGithubEnterpriseHosts":          reflect.ValueOf(config.IntegrationsGithubEnterpriseHosts),
 		"KeyvalueType":                               reflect.ValueOf(config.KeyvalueType),
 		"Legal":                                      reflect.ValueOf(config.Legal),
 		"LegalImprintURL":                            reflect.ValueOf(config.LegalImprintURL),
