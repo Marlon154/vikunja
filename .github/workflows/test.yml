@@ -538,6 +538,11 @@ jobs:
           VIKUNJA_AUTH_OPENID_PROVIDERS_DEX_AUTHURL: http://dex:5556
           VIKUNJA_AUTH_OPENID_PROVIDERS_DEX_CLIENTID: vikunja
           VIKUNJA_AUTH_OPENID_PROVIDERS_DEX_CLIENTSECRET: secret
+          # Integrations refuse to save credentials without a fixed secret
+          VIKUNJA_SERVICE_SECRET: e2e-test-secret-do-not-use-in-production
+          VIKUNJA_INTEGRATIONS_OUTLOOK_TENANTID: e2e
+          VIKUNJA_INTEGRATIONS_OUTLOOK_CLIENTID: e2e
+          VIKUNJA_INTEGRATIONS_OUTLOOK_CLIENTSECRET: e2e
       - name: Upload Playwright Report
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
