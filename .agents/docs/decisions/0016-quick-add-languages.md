@@ -1,0 +1,52 @@
+# 0016: Quick add in several languages
+
+- **Status:** In prod
+- **Date:** 2026-12-23
+- **Branch:** `claude/inspiring-curie-yo8n26`
+- **Upstream:** Upstream candidate, not offered. Builds on the suggestions ([0006](0006-quick-add-suggestions.md)), the
+  weekday repeats ([0005](0005-calendar-repeat-units.md)), durations ([0011](0011-task-duration.md)) and relations
+  ([0014](0014-task-relations.md)).
+- **Commits:** merge `8e4f63f`; `f7b2546` (parsers, suggestions, settings), `91846b2` (German strings), `e458190`
+  (e2e)
+- **Touches:** Frontend only, no API or DB change. New keys `quick_add_magic_languages` and
+  `quick_add_magic_date_order` in `frontend_settings`. New `languages.ts`, `dateOrder.ts`, `timeParser.ts`, `phrases.ts`
+  and `german/` in `quickAddMagic/`, whose other parsers now take the languages. `de-DE.json`. E2E:
+  `quick-add-languages`.
+
+## Context
+
+Quick add magic knew English words only, whatever the interface language. "7.12.", the way dates are written in German,
+was not read at all, "7. 12." became January 12, and "7/12" always meant July 12. The owner asked for several languages
+in the suggestions, German and English for example, with the German translations, and for a way to set that "7.12."
+means December 7.
+
+## Decision
+
+- **Languages**: titles are read, and phrases suggested, in every chosen language at once, also mixed within one title
+  ("Review tomorrow um 14 Uhr"). Settings > General has a checkbox per language. Without a choice it is English and the
+  interface language, so an English interface behaves as before.
+- **German** covers days, dates, times of day, repeats, durations, the names of the priorities, and the relations
+  `unter:`, `nach:`, `blockiert-von:` and `verwandt:`. It is read before English, whose words German titles borrow
+  ("Daily vorbereiten jeden Montag").
+- **Dates in numbers**: with dots the day comes first in every language ("7.12.", "7. 12.", "7.12.2027"). A second
+  setting decides "7/12": the day or the month first. It follows the interface language until it is chosen.
+- **Changed for everyone**: interface languages that write the day first now read "7/12" as December 7 by default.
+  "august 2027" is no longer August 20, "17. - 19.12." is a range instead of a due date, and the comma before a repeat
+  or duration goes with it.
+- The German strings of quick add were written straight into `de-DE.json`, against the rule to translate in Crowdin
+  only: the owner asked for them, and upstream's Crowdin project has no strings that only exist in this fork.
+
+## Alternatives
+
+- `blockiert:` for "blocked by" would read as this task blocking the other one, hence `blockiert-von:`.
+- Known limits: "halb 9", "jeden Morgen" and "nächstes Wochenende" are not read and stay in the title. A number like
+  "3.12" at the end of a title is still taken for a date, also in "Python 3.12".
+- Not done: the other German strings the fork added and never translated (229 on 2026-12-23), offered to the owner.
+
+## Upstream impact
+
+`dateParser.ts` is upstream's file. `parseDate` now tries German first and hands the rest to `parseEnglishDate` and
+`parseNumericDate`, so upstream changes to `parseDate` belong in those two. A phrase upstream adds is only suggested
+once it is in `phrases.ts`. Crowdin updates of `de-DE.json` can conflict with, or drop, the fork's keys: keep them. For
+another language, add it to `QUICK_ADD_LANGUAGES`: the type checker then names what is missing, except the dates, which
+`parseDate` calls by hand.
