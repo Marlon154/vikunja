@@ -27,6 +27,7 @@ import (
 	"code.vikunja.io/api/pkg/config"
 	"code.vikunja.io/api/pkg/db"
 	"code.vikunja.io/api/pkg/user"
+	"code.vikunja.io/api/pkg/utils"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -692,4 +693,263 @@ func TestSyncDueIntegrations_Claims(t *testing.T) {
 		syncTestIntegration(t, 1)
 		assert.Len(t, provider.requests, 1)
 	})
+}
+
+func TestSyncDueIntegrations_Dates(t *testing.T) {
+	day := func(d int) time.Time {
+		return time.Date(2030, 1, d, 9, 30, 0, 0, time.UTC)
+	}
+	event := func(d int) *ExternalTask {
+		return &ExternalTask{
+			ID:        "event",
+			Title:     "Event",
+			StartDate: day(d),
+			EndDate:   day(d).Add(time.Hour),
+			DueDate:   day(d),
+		}
+	}
+
+	t.Run("imported and moved", func(t *testing.T) {
+		provider := setupIntegrationTest(t)
+		provider.fetch = serveExternalTasks(event(1))
+		syncTestIntegration(t, 1)
+
+		task, exists := getImportedTask(t, "event")
+		require.True(t, exists)
+		assert.True(t, day(1).Equal(task.StartDate))
+		assert.True(t, day(1).Add(time.Hour).Equal(task.EndDate))
+		assert.True(t, day(1).Equal(task.DueDate))
+
+		provider.fetch = serveExternalTasks(event(2))
+		syncTestIntegration(t, 1)
+
+		task, _ = getImportedTask(t, "event")
+		assert.True(t, day(2).Equal(task.StartDate))
+		assert.True(t, day(2).Add(time.Hour).Equal(task.EndDate))
+		assert.True(t, day(2).Equal(task.DueDate))
+	})
+	t.Run("changed by the user", func(t *testing.T) {
+		provider := setupIntegrationTest(t)
+		provider.fetch = serveExternalTasks(event(1))
+		syncTestIntegration(t, 1)
+		task, _ := getImportedTask(t, "event")
+		updateImportedTask(t, &Task{
+			ID:      task.ID,
+			DueDate: day(20),
+		}, "due_date")
+
+		provider.fetch = serveExternalTasks(event(2))
+		syncTestIntegration(t, 1)
+
+		task, _ = getImportedTask(t, "event")
+		assert.True(t, day(20).Equal(task.DueDate))
+		assert.True(t, day(2).Equal(task.StartDate))
+	})
+	t.Run("removed", func(t *testing.T) {
+		provider := setupIntegrationTest(t)
+		provider.fetch = serveExternalTasks(event(1))
+		syncTestIntegration(t, 1)
+
+		provider.fetch = serveExternalTasks(&ExternalTask{
+			ID:    "event",
+			Title: "Event",
+		})
+		syncTestIntegration(t, 1)
+
+		task, _ := getImportedTask(t, "event")
+		assert.True(t, task.StartDate.IsZero())
+		assert.True(t, task.DueDate.IsZero())
+	})
+	t.Run("set by the user on an item without dates", func(t *testing.T) {
+		provider := setupIntegrationTest(t)
+		item := &ExternalTask{
+			ID:    "event",
+			Title: "Item",
+		}
+		provider.fetch = serveExternalTasks(item)
+		syncTestIntegration(t, 1)
+		task, _ := getImportedTask(t, "event")
+		updateImportedTask(t, &Task{
+			ID:      task.ID,
+			DueDate: day(20),
+		}, "due_date")
+
+		item.Title = "Renamed"
+		syncTestIntegration(t, 1)
+
+		task, _ = getImportedTask(t, "event")
+		assert.Equal(t, "Renamed", task.Title)
+		assert.True(t, day(20).Equal(task.DueDate))
+	})
+}
+
+func TestSyncDueIntegrations_Complete(t *testing.T) {
+	first := &ExternalTask{
+		ID:    "first",
+		Title: "First",
+	}
+	second := &ExternalTask{
+		ID:    "second",
+		Title: "Second",
+	}
+	serveAll := func(tasks ...*ExternalTask) func(*IntegrationFetchRequest) (*IntegrationFetchResult, error) {
+		return func(*IntegrationFetchRequest) (*IntegrationFetchResult, error) {
+			return &IntegrationFetchResult{
+				Tasks:    tasks,
+				Complete: true,
+			}, nil
+		}
+	}
+
+	t.Run("completes missing items and reopens them", func(t *testing.T) {
+		provider := setupIntegrationTest(t)
+		provider.fetch = serveAll(first, second)
+		syncTestIntegration(t, 1)
+
+		provider.fetch = serveAll(second)
+		integration := syncTestIntegration(t, 1)
+		require.Empty(t, integration.LastError)
+
+		task, _ := getImportedTask(t, "first")
+		assert.True(t, task.Done)
+		assert.Equal(t, "First", task.Title)
+		task, _ = getImportedTask(t, "second")
+		assert.False(t, task.Done)
+		// The item of integration 3 has the same external id as the one of integration 1.
+		db.AssertExists(t, "tasks", map[string]any{
+			"id":   19,
+			"done": false,
+		}, false)
+
+		provider.fetch = serveAll(first, second)
+		syncTestIntegration(t, 1)
+		task, _ = getImportedTask(t, "first")
+		assert.False(t, task.Done)
+	})
+	t.Run("reopened by the user", func(t *testing.T) {
+		provider := setupIntegrationTest(t)
+		provider.fetch = serveAll(first)
+		syncTestIntegration(t, 1)
+		provider.fetch = serveAll()
+		syncTestIntegration(t, 1)
+		task, _ := getImportedTask(t, "first")
+		require.True(t, task.Done)
+		updateImportedTask(t, &Task{ID: task.ID}, "done")
+
+		syncTestIntegration(t, 1)
+
+		task, _ = getImportedTask(t, "first")
+		assert.False(t, task.Done)
+	})
+	t.Run("changes only are not complete", func(t *testing.T) {
+		provider := setupIntegrationTest(t)
+		provider.fetch = serveExternalTasks(first)
+		syncTestIntegration(t, 1)
+		provider.fetch = serveExternalTasks()
+		syncTestIntegration(t, 1)
+
+		task, _ := getImportedTask(t, "first")
+		assert.False(t, task.Done)
+	})
+	t.Run("with more pages", func(t *testing.T) {
+		provider := setupIntegrationTest(t)
+		provider.fetch = func(*IntegrationFetchRequest) (*IntegrationFetchResult, error) {
+			return &IntegrationFetchResult{
+				Cursor:   "next",
+				HasMore:  true,
+				Complete: true,
+			}, nil
+		}
+
+		integration := syncTestIntegration(t, 1)
+
+		assert.Equal(t, IntegrationErrorInternal, integration.LastError)
+	})
+}
+
+func TestSyncDueIntegrations_SaveCredential(t *testing.T) {
+	saveCredential := func(t *testing.T, id int64, credential string) {
+		t.Helper()
+		inTestSession(t, func(s *xorm.Session) {
+			integration := &ProjectIntegration{Credential: credential}
+			require.NoError(t, integration.encryptCredential())
+			_, err := s.ID(id).Cols("encrypted_credential").Update(integration)
+			require.NoError(t, err)
+		})
+	}
+	storedCredential := func(t *testing.T, integration *ProjectIntegration) string {
+		t.Helper()
+		credential, err := utils.DecryptFromStorage(integrationCredentialPurpose, integration.EncryptedCredential)
+		require.NoError(t, err)
+		return credential
+	}
+
+	t.Run("kept when the fetch fails afterwards", func(t *testing.T) {
+		provider := setupIntegrationTest(t)
+		saveCredential(t, 1, "old")
+		provider.fetch = func(req *IntegrationFetchRequest) (*IntegrationFetchResult, error) {
+			require.NoError(t, req.SaveCredential("renewed"))
+			return nil, errors.New("offline")
+		}
+
+		integration := syncTestIntegration(t, 1)
+
+		assert.Equal(t, "old", provider.requests[0].Credential)
+		assert.Equal(t, "renewed", storedCredential(t, integration))
+		assert.Equal(t, IntegrationErrorInternal, integration.LastError)
+	})
+	t.Run("used for the next page", func(t *testing.T) {
+		provider := setupIntegrationTest(t)
+		saveCredential(t, 1, "old")
+		provider.fetch = func(req *IntegrationFetchRequest) (*IntegrationFetchResult, error) {
+			if len(provider.requests) == 1 {
+				require.NoError(t, req.SaveCredential("renewed"))
+			}
+			return &IntegrationFetchResult{
+				Cursor:  req.Cursor + "+",
+				HasMore: len(provider.requests) == 1,
+			}, nil
+		}
+
+		syncTestIntegration(t, 1)
+
+		require.Len(t, provider.requests, 2)
+		assert.Equal(t, "renewed", provider.requests[1].Credential)
+	})
+	t.Run("doesn't overwrite one saved during the sync", func(t *testing.T) {
+		provider := setupIntegrationTest(t)
+		saveCredential(t, 1, "old")
+		provider.fetch = func(req *IntegrationFetchRequest) (*IntegrationFetchResult, error) {
+			inTestSession(t, func(s *xorm.Session) {
+				require.NoError(t, (&ProjectIntegration{
+					ID:         1,
+					ProjectID:  1,
+					Config:     map[string]any{"source": "one"},
+					Credential: "entered",
+				}).Update(s, &user.User{ID: 1}))
+			})
+			err := req.SaveCredential("renewed")
+			require.ErrorIs(t, err, errIntegrationClaimLost)
+			return nil, err
+		}
+
+		integration := syncTestIntegration(t, 1)
+
+		assert.Equal(t, "entered", storedCredential(t, integration))
+		assert.Empty(t, integration.LastError)
+	})
+}
+
+func TestSyncDueIntegrations_Location(t *testing.T) {
+	provider := setupIntegrationTest(t)
+	provider.fetch = serveExternalTasks()
+	inTestSession(t, func(s *xorm.Session) {
+		_, err := s.ID(1).Cols("timezone").Update(&user.User{Timezone: "Asia/Tokyo"})
+		require.NoError(t, err)
+	})
+
+	syncTestIntegration(t, 1)
+
+	require.Len(t, provider.requests, 1)
+	assert.Equal(t, "Asia/Tokyo", provider.requests[0].Location.String())
 }
