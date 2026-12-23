@@ -1133,6 +1133,44 @@
             ]
         },
         {
+            "key": "places",
+            "comment": "Users can save places and attach them to tasks. This always works with the position of the device, typed coordinates or a pasted map link. The address search and the map below contact another service and are off by default.",
+            "children": [
+                {
+                    "key": "geocoder",
+                    "comment": "The service which finds the coordinates of an address. Vikunja sends the text a user searches for to this service from the server, never the position of the user.",
+                    "children": [
+                        {
+                            "key": "type",
+                            "default_value": "nominatim",
+                            "comment": "Which software runs at `places.geocoder.url`, either `nominatim` or `photon`. Vikunja sends at most one request per second to `nominatim`, for all users together."
+                        },
+                        {
+                            "key": "url",
+                            "default_value": "",
+                            "comment": "The base URL of the geocoder without the search path, for example `https://nominatim.example.com`. If empty, the address search is disabled. Vikunja connects to it even if it is not publicly routable. No public service is preset: if you want to use the one run by the OpenStreetMap Foundation, first check that your usage follows https://operations.osmfoundation.org/policies/nominatim/."
+                        }
+                    ]
+                },
+                {
+                    "key": "map",
+                    "comment": "The map to pick a position on. The browsers of your users load it directly from the tile server, which can see their IP address and the area they look at.",
+                    "children": [
+                        {
+                            "key": "tileurl",
+                            "default_value": "",
+                            "comment": "The URL template of the map tiles, for example `https://tile.openstreetmap.org/{z}/{x}/{y}.png`. If empty, no map is shown. It is public, including any API key in it. If you want to use the tiles of the OpenStreetMap Foundation, first check that your usage follows https://operations.osmfoundation.org/policies/tiles/."
+                        },
+                        {
+                            "key": "attribution",
+                            "default_value": "© OpenStreetMap contributors",
+                            "comment": "The attribution shown on the map. Most tile servers require one."
+                        }
+                    ]
+                }
+            ]
+        },
+        {
             "key": "audit",
             "comment": "Audit logging writes structured JSONL records of authentication, authorization and data lifecycle events. Requires the licensed `audit_logs` feature — with `audit.enabled: true` but no active license, listeners are registered but nothing is written until a license with the feature becomes active.",
             "children": [

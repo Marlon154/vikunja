@@ -325,3 +325,70 @@ func TestGetMaxFileSizeInMBytes(t *testing.T) {
 	require.NoError(t, SetMaxFileSizeMBytesFromString("20MB"))
 	assert.Equal(t, uint64(20), GetMaxFileSizeInMBytes())
 }
+
+func TestValidateGeocoderConfig(t *testing.T) {
+	tests := []struct {
+		name     string
+		geocoder string
+		url      string
+		wantErr  string
+	}{
+		{
+			name:     "disabled",
+			geocoder: "google",
+		},
+		{
+			name:     "nominatim",
+			geocoder: "nominatim",
+			url:      "http://localhost:8080",
+		},
+		{
+			name:     "photon",
+			geocoder: "photon",
+			url:      "https://photon.example.com/",
+		},
+		{
+			name:     "unknown type",
+			geocoder: "google",
+			url:      "https://geocoder.example.com",
+			wantErr:  "places.geocoder.type",
+		},
+		{
+			name:     "no scheme",
+			geocoder: "nominatim",
+			url:      "secret.example.com",
+			wantErr:  "places.geocoder.url",
+		},
+		{
+			name:     "not http",
+			geocoder: "nominatim",
+			url:      "ftp://secret.example.com",
+			wantErr:  "places.geocoder.url",
+		},
+		{
+			name:     "not a url",
+			geocoder: "nominatim",
+			url:      "https://user:secret @example.com",
+			wantErr:  "places.geocoder.url",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			viper.Reset()
+			t.Cleanup(viper.Reset)
+			initDefaultConfig()
+			assert.Equal(t, "nominatim", PlacesGeocoderType.GetString())
+			PlacesGeocoderType.Set(tt.geocoder)
+			PlacesGeocoderURL.Set(tt.url)
+
+			err := validateGeocoderConfig()
+			if tt.wantErr == "" {
+				require.NoError(t, err)
+				return
+			}
+			require.ErrorContains(t, err, tt.wantErr)
+			assert.NotContains(t, err.Error(), "secret")
+		})
+	}
+}

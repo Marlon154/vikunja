@@ -23,6 +23,7 @@ import (
 	"code.vikunja.io/api/pkg/license"
 	"code.vikunja.io/api/pkg/log"
 	"code.vikunja.io/api/pkg/modules/auth/openid"
+	"code.vikunja.io/api/pkg/modules/geocoder"
 	csvmigrator "code.vikunja.io/api/pkg/modules/migration/csv"
 	"code.vikunja.io/api/pkg/modules/migration/kaneo"
 	microsofttodo "code.vikunja.io/api/pkg/modules/migration/microsoft-todo"
@@ -63,6 +64,15 @@ type VikunjaInfos struct {
 	EnabledProFeatures         []string  `json:"enabled_pro_features" doc:"The licensed pro features enabled on this instance."`
 	// ConcurrentWrites reports whether the configured database can handle concurrent writes. It is false on SQLite, where overlapping write transactions deadlock, so clients should serialize batched writes instead of firing them in parallel.
 	ConcurrentWrites bool `json:"concurrent_writes" doc:"Whether the configured database supports concurrent writes. False on SQLite; clients should serialize batched writes when this is false."`
+	// Hidden from the v1 docs, because v1 is frozen.
+	Places PlacesInfo `json:"places" swaggerignore:"true" doc:"The optional services which help to enter a place."`
+}
+
+// PlacesInfo describes the optional services which help to enter a place.
+type PlacesInfo struct {
+	SearchEnabled  bool   `json:"search_enabled" doc:"Whether searching for an address is enabled."`
+	MapTileURL     string `json:"map_tile_url" doc:"The URL template of the map tiles with the placeholders {z}, {x} and {y}. Empty if the map is disabled."`
+	MapAttribution string `json:"map_attribution" doc:"The attribution to show on the map."`
 }
 
 // AuthInfo describes the authentication methods enabled on this instance.
@@ -174,6 +184,11 @@ func BuildInfo() VikunjaInfos {
 			(&kaneo.Migrator{}).Name(),
 		},
 		Legal: buildLegalInfo(),
+		Places: PlacesInfo{
+			SearchEnabled:  geocoder.Enabled(),
+			MapTileURL:     config.PlacesMapTileURL.GetString(),
+			MapAttribution: config.PlacesMapAttribution.GetString(),
+		},
 		AuthInfo: AuthInfo{
 			Local: LocalAuthInfo{
 				Enabled:             config.AuthLocalEnabled.GetBool(),

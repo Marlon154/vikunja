@@ -246,6 +246,11 @@ const (
 	IntegrationsEnabled               Key = `integrations.enabled`
 	IntegrationsGithubEnterpriseHosts Key = `integrations.github.enterprisehosts`
 
+	PlacesGeocoderType   Key = `places.geocoder.type`
+	PlacesGeocoderURL    Key = `places.geocoder.url`
+	PlacesMapTileURL     Key = `places.map.tileurl`
+	PlacesMapAttribution Key = `places.map.attribution`
+
 	AuditEnabled           Key = `audit.enabled`
 	AuditLogfile           Key = `audit.logfile`
 	AuditRotationMaxSizeMB Key = `audit.rotation.maxsizemb`
@@ -546,6 +551,11 @@ func initDefaultConfig() {
 	// Integrations
 	IntegrationsEnabled.setDefault(true)
 	IntegrationsGithubEnterpriseHosts.setDefault([]string{})
+	// Places
+	PlacesGeocoderType.setDefault("nominatim")
+	PlacesGeocoderURL.setDefault("")
+	PlacesMapTileURL.setDefault("")
+	PlacesMapAttribution.setDefault("© OpenStreetMap contributors")
 	// Audit
 	AuditEnabled.setDefault(false)
 	AuditLogfile.setDefault("") // empty means <log.path>/audit.log, resolved at init
@@ -803,6 +813,29 @@ func anchorPathsToRootpath() {
 	PluginsDir.Set(ResolvePath(PluginsDir.GetString()))
 }
 
+func validateGeocoderConfig() error {
+	if PlacesGeocoderURL.GetString() == "" {
+		return nil
+	}
+
+	if geocoder := PlacesGeocoderType.GetString(); geocoder != "nominatim" && geocoder != "photon" {
+		return fmt.Errorf("invalid value for %s: %q (must be \"nominatim\" or \"photon\")", PlacesGeocoderType, geocoder)
+	}
+
+	parsed, err := url.Parse(PlacesGeocoderURL.GetString())
+	if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Host == "" {
+		// The raw value may contain credentials, keep it out of the error.
+		return fmt.Errorf("invalid %s, expected a url like https://geocoder.example.com", PlacesGeocoderURL)
+	}
+	return nil
+}
+
+func checkGeocoderConfig() {
+	if err := validateGeocoderConfig(); err != nil {
+		log.Fatalf("Could not configure the geocoder: %s", err)
+	}
+}
+
 // InitConfig initializes the config, sets defaults etc.
 func InitConfig() {
 
@@ -899,6 +932,8 @@ func InitConfig() {
 	if loader := PluginsLoader.GetString(); loader != "yaegi" && loader != "native" {
 		log.Fatalf("Invalid value for plugins.loader: %q (must be \"yaegi\" or \"native\")", loader)
 	}
+
+	checkGeocoderConfig()
 
 	if CorsEnable.GetBool() && ServicePublicURL.GetString() == "" {
 		log.Fatalf("service.publicurl is required when cors.enable is true")
