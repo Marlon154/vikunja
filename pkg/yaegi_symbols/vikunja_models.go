@@ -38,6 +38,7 @@ func init() {
 		"CreateTaskRelationsForImport":                     reflect.ValueOf(models.CreateTaskRelationsForImport),
 		"CreateTasksForImport":                             reflect.ValueOf(models.CreateTasksForImport),
 		"CreateUserAsAdmin":                                reflect.ValueOf(models.CreateUserAsAdmin),
+		"DecodeIntegrationConfig":                          reflect.ValueOf(models.DecodeIntegrationConfig),
 		"DeleteAllUserSessions":                            reflect.ValueOf(models.DeleteAllUserSessions),
 		"DeleteInviteLinkAsAdmin":                          reflect.ValueOf(models.DeleteInviteLinkAsAdmin),
 		"DeleteOrphanedTaskPositions":                      reflect.ValueOf(models.DeleteOrphanedTaskPositions),
@@ -62,12 +63,15 @@ func init() {
 		"ErrCodeCannotRemoveLastBucket":                    reflect.ValueOf(constant.MakeFromLiteral("10003", token.INT, 0)),
 		"ErrCodeFilterTooComplex":                          reflect.ValueOf(constant.MakeFromLiteral("4033", token.INT, 0)),
 		"ErrCodeIDCannotBeZero":                            reflect.ValueOf(constant.MakeFromLiteral("2001", token.INT, 0)),
+		"ErrCodeIntegrationConnectFailed":                  reflect.ValueOf(constant.MakeFromLiteral("20003", token.INT, 0)),
 		"ErrCodeIntegrationCredentialNotStorable":          reflect.ValueOf(constant.MakeFromLiteral("20001", token.INT, 0)),
+		"ErrCodeIntegrationNeedsNoSignIn":                  reflect.ValueOf(constant.MakeFromLiteral("20004", token.INT, 0)),
 		"ErrCodeInvalidAPITokenPermission":                 reflect.ValueOf(constant.MakeFromLiteral("14002", token.INT, 0)),
 		"ErrCodeInvalidBulkTaskCreationCount":              reflect.ValueOf(constant.MakeFromLiteral("4030", token.INT, 0)),
 		"ErrCodeInvalidData":                               reflect.ValueOf(constant.MakeFromLiteral("2002", token.INT, 0)),
 		"ErrCodeInvalidDefaultProject":                     reflect.ValueOf(constant.MakeFromLiteral("3017", token.INT, 0)),
 		"ErrCodeInvalidFilterExpression":                   reflect.ValueOf(constant.MakeFromLiteral("4024", token.INT, 0)),
+		"ErrCodeInvalidIntegrationState":                   reflect.ValueOf(constant.MakeFromLiteral("20002", token.INT, 0)),
 		"ErrCodeInvalidModel":                              reflect.ValueOf(constant.MakeFromLiteral("2004", token.INT, 0)),
 		"ErrCodeInvalidPreviewSize":                        reflect.ValueOf(constant.MakeFromLiteral("4039", token.INT, 0)),
 		"ErrCodeInvalidReactionEntityKind":                 reflect.ValueOf(constant.MakeFromLiteral("4025", token.INT, 0)),
@@ -177,6 +181,7 @@ func init() {
 		"FavoritesPseudoProject":                           reflect.ValueOf(&models.FavoritesPseudoProject).Elem(),
 		"FavoritesPseudoProjectID":                         reflect.ValueOf(constant.MakeFromLiteral("-1", token.INT, 0)),
 		"FindMentionedUsersInText":                         reflect.ValueOf(models.FindMentionedUsersInText),
+		"FinishIntegrationConnect":                         reflect.ValueOf(models.FinishIntegrationConnect),
 		"GetAPITokenByID":                                  reflect.ValueOf(models.GetAPITokenByID),
 		"GetAPITokenRoutes":                                reflect.ValueOf(models.GetAPITokenRoutes),
 		"GetAllParentProjects":                             reflect.ValueOf(models.GetAllParentProjects),
@@ -246,6 +251,7 @@ func init() {
 		"IntegrationErrorOwnerAccess":                      reflect.ValueOf(models.IntegrationErrorOwnerAccess),
 		"IntegrationErrorRateLimited":                      reflect.ValueOf(models.IntegrationErrorRateLimited),
 		"IntegrationErrorUnavailable":                      reflect.ValueOf(models.IntegrationErrorUnavailable),
+		"IntegrationProviderNames":                         reflect.ValueOf(models.IntegrationProviderNames),
 		"InvalidFieldError":                                reflect.ValueOf(models.InvalidFieldError),
 		"InvalidFieldErrorWithMessage":                     reflect.ValueOf(models.InvalidFieldErrorWithMessage),
 		"IsErrAPITokenDoesNotExist":                        reflect.ValueOf(models.IsErrAPITokenDoesNotExist),
@@ -265,12 +271,15 @@ func init() {
 		"IsErrFilterTooComplex":                            reflect.ValueOf(models.IsErrFilterTooComplex),
 		"IsErrGenericForbidden":                            reflect.ValueOf(models.IsErrGenericForbidden),
 		"IsErrIDCannotBeZero":                              reflect.ValueOf(models.IsErrIDCannotBeZero),
+		"IsErrIntegrationConnectFailed":                    reflect.ValueOf(models.IsErrIntegrationConnectFailed),
 		"IsErrIntegrationCredentialNotStorable":            reflect.ValueOf(models.IsErrIntegrationCredentialNotStorable),
+		"IsErrIntegrationNeedsNoSignIn":                    reflect.ValueOf(models.IsErrIntegrationNeedsNoSignIn),
 		"IsErrInvalidAPITokenPermission":                   reflect.ValueOf(models.IsErrInvalidAPITokenPermission),
 		"IsErrInvalidBulkTaskCreationCount":                reflect.ValueOf(models.IsErrInvalidBulkTaskCreationCount),
 		"IsErrInvalidData":                                 reflect.ValueOf(models.IsErrInvalidData),
 		"IsErrInvalidDefaultProject":                       reflect.ValueOf(models.IsErrInvalidDefaultProject),
 		"IsErrInvalidFilterExpression":                     reflect.ValueOf(models.IsErrInvalidFilterExpression),
+		"IsErrInvalidIntegrationState":                     reflect.ValueOf(models.IsErrInvalidIntegrationState),
 		"IsErrInvalidModel":                                reflect.ValueOf(models.IsErrInvalidModel),
 		"IsErrInvalidPermission":                           reflect.ValueOf(models.IsErrInvalidPermission),
 		"IsErrInvalidPreviewSize":                          reflect.ValueOf(models.IsErrInvalidPreviewSize),
@@ -439,6 +448,7 @@ func init() {
 		"RemoveUnsplashPhoto":                              reflect.ValueOf(models.RemoveUnsplashPhoto),
 		"RepairOrphanedProjects":                           reflect.ValueOf(models.RepairOrphanedProjects),
 		"RepairTaskPositions":                              reflect.ValueOf(models.RepairTaskPositions),
+		"ReplaceIntegrationConfig":                         reflect.ValueOf(models.ReplaceIntegrationConfig),
 		"RequestPasswordResetAsAdmin":                      reflect.ValueOf(models.RequestPasswordResetAsAdmin),
 		"RotateRefreshToken":                               reflect.ValueOf(models.RotateRefreshToken),
 		"SearchUsersForProject":                            reflect.ValueOf(models.SearchUsersForProject),
@@ -533,12 +543,15 @@ func init() {
 		"ErrFilterTooComplex":                          reflect.ValueOf((*models.ErrFilterTooComplex)(nil)),
 		"ErrGenericForbidden":                          reflect.ValueOf((*models.ErrGenericForbidden)(nil)),
 		"ErrIDCannotBeZero":                            reflect.ValueOf((*models.ErrIDCannotBeZero)(nil)),
+		"ErrIntegrationConnectFailed":                  reflect.ValueOf((*models.ErrIntegrationConnectFailed)(nil)),
 		"ErrIntegrationCredentialNotStorable":          reflect.ValueOf((*models.ErrIntegrationCredentialNotStorable)(nil)),
+		"ErrIntegrationNeedsNoSignIn":                  reflect.ValueOf((*models.ErrIntegrationNeedsNoSignIn)(nil)),
 		"ErrInvalidAPITokenPermission":                 reflect.ValueOf((*models.ErrInvalidAPITokenPermission)(nil)),
 		"ErrInvalidBulkTaskCreationCount":              reflect.ValueOf((*models.ErrInvalidBulkTaskCreationCount)(nil)),
 		"ErrInvalidData":                               reflect.ValueOf((*models.ErrInvalidData)(nil)),
 		"ErrInvalidDefaultProject":                     reflect.ValueOf((*models.ErrInvalidDefaultProject)(nil)),
 		"ErrInvalidFilterExpression":                   reflect.ValueOf((*models.ErrInvalidFilterExpression)(nil)),
+		"ErrInvalidIntegrationState":                   reflect.ValueOf((*models.ErrInvalidIntegrationState)(nil)),
 		"ErrInvalidModel":                              reflect.ValueOf((*models.ErrInvalidModel)(nil)),
 		"ErrInvalidPermission":                         reflect.ValueOf((*models.ErrInvalidPermission)(nil)),
 		"ErrInvalidPreviewSize":                        reflect.ValueOf((*models.ErrInvalidPreviewSize)(nil)),
@@ -650,6 +663,7 @@ func init() {
 		"IntegrationFetchError":                        reflect.ValueOf((*models.IntegrationFetchError)(nil)),
 		"IntegrationFetchRequest":                      reflect.ValueOf((*models.IntegrationFetchRequest)(nil)),
 		"IntegrationFetchResult":                       reflect.ValueOf((*models.IntegrationFetchResult)(nil)),
+		"IntegrationOAuthProvider":                     reflect.ValueOf((*models.IntegrationOAuthProvider)(nil)),
 		"IntegrationProvider":                          reflect.ValueOf((*models.IntegrationProvider)(nil)),
 		"IntegrationSyncError":                         reflect.ValueOf((*models.IntegrationSyncError)(nil)),
 		"InviteLinkTeam":                               reflect.ValueOf((*models.InviteLinkTeam)(nil)),
@@ -794,8 +808,35 @@ func init() {
 		"WebhookPayload":                               reflect.ValueOf((*models.WebhookPayload)(nil)),
 
 		// interface wrapper definitions
-		"_IntegrationProvider": reflect.ValueOf((*_code_vikunja_io_api_pkg_models_IntegrationProvider)(nil)),
+		"_IntegrationOAuthProvider": reflect.ValueOf((*_code_vikunja_io_api_pkg_models_IntegrationOAuthProvider)(nil)),
+		"_IntegrationProvider":      reflect.ValueOf((*_code_vikunja_io_api_pkg_models_IntegrationProvider)(nil)),
 	}
+}
+
+// _code_vikunja_io_api_pkg_models_IntegrationOAuthProvider is an interface wrapper for IntegrationOAuthProvider type
+type _code_vikunja_io_api_pkg_models_IntegrationOAuthProvider struct {
+	IValue          interface{}
+	WAuthURL        func(state string, verifier string) string
+	WExchangeCode   func(ctx context.Context, code string, verifier string) (credential string, err error)
+	WFetch          func(ctx context.Context, req *models.IntegrationFetchRequest) (*models.IntegrationFetchResult, error)
+	WName           func() string
+	WValidateConfig func(config map[string]any, hasCredential bool) error
+}
+
+func (W _code_vikunja_io_api_pkg_models_IntegrationOAuthProvider) AuthURL(state string, verifier string) string {
+	return W.WAuthURL(state, verifier)
+}
+func (W _code_vikunja_io_api_pkg_models_IntegrationOAuthProvider) ExchangeCode(ctx context.Context, code string, verifier string) (credential string, err error) {
+	return W.WExchangeCode(ctx, code, verifier)
+}
+func (W _code_vikunja_io_api_pkg_models_IntegrationOAuthProvider) Fetch(ctx context.Context, req *models.IntegrationFetchRequest) (*models.IntegrationFetchResult, error) {
+	return W.WFetch(ctx, req)
+}
+func (W _code_vikunja_io_api_pkg_models_IntegrationOAuthProvider) Name() string {
+	return W.WName()
+}
+func (W _code_vikunja_io_api_pkg_models_IntegrationOAuthProvider) ValidateConfig(config map[string]any, hasCredential bool) error {
+	return W.WValidateConfig(config, hasCredential)
 }
 
 // _code_vikunja_io_api_pkg_models_IntegrationProvider is an interface wrapper for IntegrationProvider type
