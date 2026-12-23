@@ -820,6 +820,32 @@ export type Info = {
     validated_at?: string;
 };
 
+export type IntegrationConnectBodyBody = {
+    /**
+     * A URL to the JSON Schema for this object.
+     */
+    readonly $schema?: string;
+    /**
+     * Where the user signs in to the external service.
+     */
+    url?: string;
+};
+
+export type IntegrationsCallbackRequest = {
+    /**
+     * A URL to the JSON Schema for this object.
+     */
+    readonly $schema?: string;
+    /**
+     * The code the external service handed to the frontend.
+     */
+    code?: string;
+    /**
+     * The state the external service handed to the frontend. It is single-use.
+     */
+    state?: string;
+};
+
 export type InviteLinkCheckBody = {
     /**
      * A URL to the JSON Schema for this object.
@@ -4140,6 +4166,10 @@ export type VikunjaInfos = {
      */
     frontend_url?: string;
     /**
+     * The external services projects can import tasks from on this instance (e.g. github, outlook).
+     */
+    integration_providers?: Array<string> | null;
+    /**
      * Whether projects can import tasks from external services.
      */
     integrations_enabled?: boolean;
@@ -4630,6 +4660,24 @@ export type ImageWritable = {
     url?: string;
 };
 
+export type IntegrationConnectBodyBodyWritable = {
+    /**
+     * Where the user signs in to the external service.
+     */
+    url?: string;
+};
+
+export type IntegrationsCallbackRequestWritable = {
+    /**
+     * The code the external service handed to the frontend.
+     */
+    code?: string;
+    /**
+     * The state the external service handed to the frontend. It is single-use.
+     */
+    state?: string;
+};
+
 export type InviteLinkCheckBodyWritable = {
     /**
      * Secret invitation token.
@@ -5115,7 +5163,7 @@ export type ProjectIntegrationWritable = {
         [key: string]: unknown;
     };
     /**
-     * The token or password for the external service. Write-only: never returned in responses. Leave it empty on update to keep the saved one. Whoever sets it becomes the owner.
+     * The token or password for the external service. Write-only: never returned in responses. Leave it empty on update to keep the saved one, and always for providers which need a sign-in. Whoever sets it becomes the owner.
      */
     credential?: string;
     /**
@@ -6005,6 +6053,10 @@ export type VikunjaInfosWritable = {
      * The publicly configured frontend URL of this instance.
      */
     frontend_url?: string;
+    /**
+     * The external services projects can import tasks from on this instance (e.g. github, outlook).
+     */
+    integration_providers?: Array<string> | null;
     /**
      * Whether projects can import tasks from external services.
      */
@@ -7007,6 +7059,31 @@ export type InfoResponses = {
 };
 
 export type InfoResponse = InfoResponses[keyof InfoResponses];
+
+export type IntegrationsCallbackData = {
+    body: IntegrationsCallbackRequestWritable;
+    path?: never;
+    query?: never;
+    url: '/integrations/callback';
+};
+
+export type IntegrationsCallbackErrors = {
+    /**
+     * Error
+     */
+    default: VikunjaErrorModel;
+};
+
+export type IntegrationsCallbackError = IntegrationsCallbackErrors[keyof IntegrationsCallbackErrors];
+
+export type IntegrationsCallbackResponses = {
+    /**
+     * OK
+     */
+    200: ProjectIntegration;
+};
+
+export type IntegrationsCallbackResponse = IntegrationsCallbackResponses[keyof IntegrationsCallbackResponses];
 
 export type InviteLinksCheckData = {
     body: InviteLinkCheckBodyWritable;
@@ -8762,6 +8839,34 @@ export type ProjectIntegrationsUpdateResponses = {
 };
 
 export type ProjectIntegrationsUpdateResponse = ProjectIntegrationsUpdateResponses[keyof ProjectIntegrationsUpdateResponses];
+
+export type ProjectIntegrationsConnectData = {
+    body?: never;
+    path: {
+        project: number;
+        integration: number;
+    };
+    query?: never;
+    url: '/projects/{project}/integrations/{integration}/connect';
+};
+
+export type ProjectIntegrationsConnectErrors = {
+    /**
+     * Error
+     */
+    default: VikunjaErrorModel;
+};
+
+export type ProjectIntegrationsConnectError = ProjectIntegrationsConnectErrors[keyof ProjectIntegrationsConnectErrors];
+
+export type ProjectIntegrationsConnectResponses = {
+    /**
+     * OK
+     */
+    200: IntegrationConnectBodyBody;
+};
+
+export type ProjectIntegrationsConnectResponse = ProjectIntegrationsConnectResponses[keyof ProjectIntegrationsConnectResponses];
 
 export type ProjectIntegrationsSyncData = {
     body?: never;
