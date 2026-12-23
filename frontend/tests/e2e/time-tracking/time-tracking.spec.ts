@@ -627,6 +627,24 @@ test.describe('Time tracking', () => {
 			await expect(page.locator('[data-cy="timerBadge"]')).toBeVisible()
 		})
 
+		test('never pushes the filter button out of a narrow project header', async ({authenticatedPage: page}) => {
+			await createProjects(1)
+			for (const width of [1100, 1000, 900, 800]) {
+				await page.setViewportSize({
+					width,
+					height: 800,
+				})
+				await page.goto('/projects/1/1')
+				await expect(page.locator('[data-cy="projectTimerMenu"]')).toBeVisible()
+				const filters = page.locator('.switch-view-container .filter-container')
+				await expect.poll(async () => {
+					const box = await filters.boundingBox()
+					const container = await page.locator('.switch-view-container').boundingBox()
+					return box!.x + box!.width - (container!.x + container!.width)
+				}, `at ${width}px`).toBeLessThanOrEqual(1)
+			}
+		})
+
 		test('keeps edited timers and books one on its project', async ({
 			authenticatedPage: page,
 			apiContext,

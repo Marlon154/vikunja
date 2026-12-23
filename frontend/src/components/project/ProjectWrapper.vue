@@ -66,7 +66,10 @@
 					{{ getViewTitle(view) }}
 				</BaseButton>
 			</SwitchView>
-			<div class="switch-view-actions">
+			<div
+				ref="actionsRef"
+				class="switch-view-actions"
+			>
 				<ProjectQuickTimers
 					v-if="currentProject.id > 0 && !currentProject.is_archived"
 					:project-id="currentProject.id"
@@ -123,9 +126,23 @@ const viewFiltersStore = useViewFiltersStore()
 const {currentProject: queriedProject} = useCurrentProject()
 
 const switchViewContainerRef = ref<HTMLElement>()
+const actionsRef = ref<HTMLElement>()
 const switchViewRef = ref<InstanceType<typeof SwitchView>>()
 const isOverflowing = ref(false)
 const overflowChecked = ref(false)
+
+// What the buttons beside the views need at least: the quick timers give way first.
+function actionsWidth(container: HTMLElement): number {
+	const actions = actionsRef.value
+	// Stacked below the views on small screens.
+	if (!actions || actions.children.length === 0 || getComputedStyle(container).flexDirection === 'column') {
+		return 0
+	}
+	const gap = parseFloat(getComputedStyle(container).columnGap) || 0
+	const flexible = actions.querySelector<HTMLElement>('.project-quick-timers__inline')?.offsetWidth ?? 0
+	const children = Array.from(actions.children) as HTMLElement[]
+	return children.reduce((width, child) => width + child.offsetWidth + gap, 0) - flexible
+}
 
 function checkOverflow() {
 	const switchView = unrefElement(switchViewRef)
@@ -133,7 +150,7 @@ function checkOverflow() {
 		return
 	}
 	const buttonsWidth = switchView.scrollWidth
-	const containerWidth = switchViewContainerRef.value.clientWidth
+	const containerWidth = switchViewContainerRef.value.clientWidth - actionsWidth(switchViewContainerRef.value)
 	isOverflowing.value = buttonsWidth > containerWidth
 	overflowChecked.value = true
 }

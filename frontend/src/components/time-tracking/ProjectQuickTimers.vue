@@ -123,7 +123,6 @@ watch(timers, () => nextTick(hideOverflowing))
 <style lang="scss" scoped>
 .project-quick-timers {
 	flex: 1 1 0;
-	min-inline-size: 0;
 	display: flex;
 	justify-content: flex-end;
 	gap: .5rem;
@@ -132,6 +131,8 @@ watch(timers, () => nextTick(hideOverflowing))
 .project-quick-timers__inline {
 	flex: 1 1 0;
 	min-inline-size: 0;
+	// Otherwise the widest button counts as the minimum and pushes the other controls out.
+	contain: inline-size;
 	display: flex;
 	flex-wrap: wrap;
 	justify-content: flex-end;
