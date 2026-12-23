@@ -12,6 +12,7 @@ import {
 	parseTaskText,
 	PrefixMode,
 	resolvePrefixes,
+	toSyntax,
 } from '.'
 import type {QuickAddToken} from '.'
 
@@ -69,6 +70,22 @@ describe('getQuickAddTokens', () => {
 	it('marks repeats on named weekdays', () => {
 		expect(tokensOf('Stand-up every mon, wed and fri')).toEqual([
 			['repeat', 'every mon, wed and fri'],
+		])
+	})
+
+	it('marks the words of every active language', () => {
+		const syntax = {...toSyntax(PrefixMode.Default)!, languages: ['de', 'en']} as const
+		expect(tokensOf('Müll *haushalt am 7.12. um 9 Uhr rausbringen jeden zweiten Montag für 15 min nach:"Tonne putzen"', syntax)).toEqual([
+			['label', '*haushalt'],
+			['date', 'am 7.12. um 9 Uhr'],
+			['repeat', 'jeden zweiten Montag'],
+			['duration', 'für 15 min'],
+			['relation', 'nach:"Tonne putzen"'],
+		])
+		expect(tokensOf('Review tomorrow um 14 Uhr !3 every week', syntax)).toEqual([
+			['date', 'tomorrow um 14 Uhr'],
+			['priority', '!3'],
+			['repeat', 'every week'],
 		])
 	})
 

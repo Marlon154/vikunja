@@ -138,7 +138,7 @@ export function useQuickAddTask() {
 		siblings: string[] = [],
 		own = 0,
 	) {
-		const prefixes = getQuickAddPrefixes(auth.settings.frontend_settings)
+		const prefixes = getQuickAddPrefixes(auth.settings)
 		const parsed = parseTaskText(input.title ?? '', prefixes)
 		// A title that is only magic stays a literal title: nothing parsed out of it may move or decorate the task.
 		const magicOnly = !parsed.text
@@ -235,7 +235,7 @@ export function useQuickAddTask() {
 
 	async function createNewTasksBulk(entries: {title: string, project_id: number}[]) {
 		const context = captureClientRequestContext()
-		const prefixes = getQuickAddPrefixes(auth.settings.frontend_settings)
+		const prefixes = getQuickAddPrefixes(auth.settings)
 		const titles = entries.map(({title}) => parseTaskText(title, prefixes).text)
 		const built = await Promise.all(entries.map((entry, index) => build(entry, context, titles, index)))
 		assertClientRequestContext(context)

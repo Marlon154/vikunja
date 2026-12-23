@@ -1,4 +1,4 @@
-import type {ParsedTaskText, Prefixes} from './types'
+import type {ParsedTaskText, Prefixes, TextRange} from './types'
 
 export const escapeRegExp = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
@@ -28,4 +28,36 @@ export const cleanupResult = (result: ParsedTaskText, prefixes: Prefixes): Parse
 	result.text = result.text.trim()
 
 	return result
+}
+
+/**
+ * A phrase with what only set it apart: the space before it, the comma in "Sport, every monday" or
+ * the colon in "Jeden Montag: Sport".
+ */
+export function withSeparators(text: string, {from, to}: TextRange): TextRange {
+	const before = text.slice(0, from)
+	const after = text.slice(to)
+	if (before === '') {
+		return {from, to: to + /^(?:[,:;]\s*)?/.exec(after)![0].length}
+	}
+	const start = after.trim() === '' ? before.replace(/,?\s*$/, '') : before.replace(/ $/, '')
+	return {from: start.length, to}
+}
+
+/** The text without the date and time in it. */
+export function withoutRanges(text: string, ranges: readonly TextRange[]): string {
+	return ranges.reduceRight((rest, {from, to}) => {
+		const before = rest.slice(0, from).trimEnd()
+		const after = rest.slice(to).trimStart()
+		if (before === '') {
+			return after.replace(/^(?:[,:;]|[–—-](?=\s))\s*/, '')
+		}
+		if (after === '') {
+			return before.replace(/(?:,|\s[–—-])$/, '')
+		}
+		if (/[,:;]$/.test(before)) {
+			return `${before} ${after.replace(/^[,:;]\s*/, '')}`
+		}
+		return /^[,.;:!?)]/.test(after) ? before + after : `${before} ${after}`
+	}, text)
 }

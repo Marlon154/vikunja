@@ -1,11 +1,11 @@
 import {parseDate} from './dateParser'
 import {getDuration} from './durationParser'
-import {PREFIX_KINDS, toPrefixes, type PrefixesInput} from './prefixes'
+import {PREFIX_KINDS, toSyntax, type PrefixesInput} from './prefixes'
 import {parseTaskText} from './quickAddMagic'
 import {findRelations} from './relationParser'
 import {getRepeats} from './repeatParser'
-import {escapeRegExp} from './textCleanup'
-import type {Prefixes, QuickAddToken, QuickAddTokenKind} from './types'
+import {escapeRegExp, withSeparators} from './textCleanup'
+import type {QuickAddSyntax, QuickAddToken, QuickAddTokenKind, TextRange} from './types'
 
 // What parseSubtasksViaIndention strips from a line before parsing it.
 const LINE_LEAD = /^[ \t]*((\* |\+ |- )(\[ \] )?)?/
@@ -18,8 +18,8 @@ function isQuotedLine(line: string) {
 	return line.length >= 2 && (line[0] === '"' || line[0] === '\'') && line.endsWith(line[0])
 }
 
-function scanPrefixTokens(line: string, prefixes: Prefixes): QuickAddToken[] {
-	const tokens: QuickAddToken[] = findRelations(line).map(({from, to}) => ({
+function scanPrefixTokens(line: string, prefixes: QuickAddSyntax): QuickAddToken[] {
+	const tokens: QuickAddToken[] = findRelations(line, prefixes.languages).map(({from, to}) => ({
 		kind: 'relation',
 		from,
 		to,
@@ -78,11 +78,12 @@ function toRanges(line: string, indices: number[], kind: QuickAddTokenKind): Qui
 		.filter(range => range.to > range.from)
 }
 
-/**
- * The duration, repeat and date parsers only report what is left of the text, so the spans they consumed
- * are recovered by diffing their input against their output.
- */
-function scanDateTokens(line: string, prefixTokens: QuickAddToken[], now: Date): QuickAddToken[] {
+function scanDateTokens(
+	line: string,
+	prefixTokens: QuickAddToken[],
+	{languages, dateOrder}: QuickAddSyntax,
+	now: Date,
+): QuickAddToken[] {
 	// parseTaskText removes relations, labels, the project and the priority (with the space after them)
 	// before it looks for durations, repeats and dates. Assignees stay in.
 	const removedFirst = new Set<number>()
@@ -91,38 +92,45 @@ function scanDateTokens(line: string, prefixTokens: QuickAddToken[], now: Date):
 		for (let i = token.from; i < token.to; i++) removedFirst.add(i)
 		if (line[token.to] === ' ') removedFirst.add(token.to)
 	}
-	let index = [...line].map((_, i) => i).filter(i => !removedFirst.has(i))
+	const index = [...line].map((_, i) => i).filter(i => !removedFirst.has(i))
 	let text = index.map(i => line[i]).join('')
 
 	const tokens: QuickAddToken[] = []
-	const consume = (kind: QuickAddTokenKind, after: string) => {
-		const removed = removedIndices(text, after)
-		if (removed === null) return
-		tokens.push(...toRanges(line, removed.map(i => index[i]), kind))
-		const removedSet = new Set(removed)
-		index = index.filter((_, i) => !removedSet.has(i))
+	const add = (kind: QuickAddTokenKind, {from, to}: TextRange) => {
+		tokens.push(...toRanges(line, index.slice(from, to), kind))
+	}
+	const cut = (kind: QuickAddTokenKind, range: TextRange, after: string) => {
+		add(kind, range)
+		const {from, to} = withSeparators(text, range)
+		index.splice(from, to - from)
 		text = after
 	}
 
-	const withoutDuration = getDuration(text)
-	if (withoutDuration.duration !== null) consume('duration', withoutDuration.textWithoutMatched)
+	const withoutDuration = getDuration(text, languages)
+	if (withoutDuration.range) cut('duration', withoutDuration.range, withoutDuration.textWithoutMatched)
 
-	const {textWithoutMatched, repeats} = getRepeats(text)
-	if (repeats !== null) consume('repeat', textWithoutMatched)
+	const withoutRepeat = getRepeats(text, languages)
+	if (withoutRepeat.range) cut('repeat', withoutRepeat.range, withoutRepeat.textWithoutMatched)
 
-	const {newText, date} = parseDate(text, now)
-	if (date !== null) consume('date', newText)
+	const {newText, date, ranges} = parseDate(text, now, languages, dateOrder)
+	if (ranges) {
+		ranges.forEach(range => add('date', range))
+	} else if (date !== null) {
+		// The other date parsers only report what is left of the text.
+		const removed = removedIndices(text, newText) ?? []
+		tokens.push(...toRanges(line, removed.map(i => index[i]), 'date'))
+	}
 
 	return tokens
 }
 
-function scanLine(line: string, prefixes: Prefixes, now: Date): QuickAddToken[] {
+function scanLine(line: string, prefixes: QuickAddSyntax, now: Date): QuickAddToken[] {
 	// A title that is only magic, or wrapped in quotes, is created literally.
 	if (isQuotedLine(line) || !parseTaskText(line, prefixes, now).text) {
 		return []
 	}
 	const prefixTokens = scanPrefixTokens(line, prefixes)
-	return [...prefixTokens, ...scanDateTokens(line, prefixTokens, now)]
+	return [...prefixTokens, ...scanDateTokens(line, prefixTokens, prefixes, now)]
 }
 
 /**
@@ -130,7 +138,7 @@ function scanLine(line: string, prefixes: Prefixes, now: Date): QuickAddToken[] 
  * parsed. Ranges are character offsets into `text`, sorted.
  */
 export function getQuickAddTokens(text: string, prefixesInput: PrefixesInput, now: Date = new Date()): QuickAddToken[] {
-	const prefixes = toPrefixes(prefixesInput)
+	const prefixes = toSyntax(prefixesInput)
 	if (prefixes === undefined) {
 		return []
 	}
