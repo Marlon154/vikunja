@@ -654,6 +654,9 @@ func startE2EAPI(ctx context.Context, port int, rootDir, testingToken string) (s
 		"VIKUNJA_MAILER_ENABLED=false",
 		"VIKUNJA_REDIS_ENABLED=false",
 		"VIKUNJA_RATELIMIT_NOAUTHLIMIT=1000",
+		"VIKUNJA_INTEGRATIONS_OUTLOOK_TENANTID=e2e",
+		"VIKUNJA_INTEGRATIONS_OUTLOOK_CLIENTID=e2e",
+		"VIKUNJA_INTEGRATIONS_OUTLOOK_CLIENTSECRET=e2e",
 	)
 	cmd.Stdout = os.Stdout
 	cmd.Stderr = os.Stderr
