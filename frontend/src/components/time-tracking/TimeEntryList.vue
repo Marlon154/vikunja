@@ -92,6 +92,16 @@
 						<td class="nowrap has-text-right">
 							<template v-if="row.entry.user.id === currentUserId && !row.entry.in_trash">
 								<BaseButton
+									v-if="row.seconds !== null"
+									v-tooltip="$t('timeTracking.startAgain')"
+									v-cy="'restartTimeEntry'"
+									class="entry-action"
+									:aria-label="$t('timeTracking.startAgain')"
+									@click="startAgain(row.entry)"
+								>
+									<Icon icon="play" />
+								</BaseButton>
+								<BaseButton
 									v-tooltip="$t('menu.edit')"
 									v-cy="'editTimeEntry'"
 									class="entry-action"
@@ -139,6 +149,7 @@ import Card from '@/components/misc/Card.vue'
 import BaseButton from '@/components/base/BaseButton.vue'
 import User from '@/components/misc/User.vue'
 
+import {useTimerActions} from '@/composables/useQuickTimers'
 import {useProjects} from '@/composables/useProjects'
 import {useAuthStore} from '@/stores/auth'
 import {getProjectTitle} from '@/helpers/getProjectTitle'
@@ -173,6 +184,7 @@ const emit = defineEmits<{
 }>()
 
 const projectList = useProjects()
+const {start} = useTimerActions()
 const {store: timeFormat} = useTimeFormat()
 
 // Only the author can update/delete (enforced server-side); shared lists include
@@ -207,6 +219,14 @@ const rows = computed(() => props.entries.map(entry => {
 }))
 
 const totalSeconds = computed(() => rows.value.reduce((sum, row) => sum + (row.seconds ?? 0), 0))
+
+function startAgain(entry: ITimeEntry) {
+	start({
+		taskId: entry.task_id,
+		projectId: entry.project_id,
+		comment: entry.comment,
+	})
+}
 
 function formatDuration(seconds: number): string {
 	const hours = Math.floor(seconds / 3600)

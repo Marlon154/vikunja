@@ -1,5 +1,5 @@
 import {test, expect} from '../../support/fixtures'
-import type {Page, Locator} from '@playwright/test'
+import type {APIRequestContext, Page, Locator} from '@playwright/test'
 
 import {ProjectFactory} from '../../factories/project'
 import {TaskFactory} from '../../factories/task'
@@ -7,6 +7,7 @@ import {TimeEntryFactory} from '../../factories/time_entry'
 import {LicenseFactory} from '../../factories/license'
 import {UserFactory} from '../../factories/user'
 import {UserProjectFactory} from '../../factories/users_project'
+import {createProjects} from '../project/prepareProjects'
 import {clickTaskAction} from '../../support/taskDetail'
 
 // Pick a project in the form's project picker. Waits for the project store to
@@ -537,6 +538,146 @@ test.describe('Time tracking', () => {
 					comment: 'after',
 				})
 			})
+		})
+	})
+
+	test.describe('quick timers', () => {
+		test.beforeEach(async () => {
+			await LicenseFactory.enable(['time_tracking'])
+		})
+
+		test.afterEach(async () => {
+			await LicenseFactory.disable()
+		})
+
+		async function storedEntries(apiContext: APIRequestContext, userToken: string) {
+			const response = await apiContext.get('/api/v2/time-entries', {
+				headers: {Authorization: `Bearer ${userToken}`},
+			})
+			return (await response.json()).items
+		}
+
+		test('starts and stops a timer without a project', async ({authenticatedPage: page, apiContext, userToken}) => {
+			await page.goto('/time-tracking')
+			const read = page.locator('[data-cy="quickTimer"]').filter({hasText: 'Read'})
+			await read.click()
+
+			await expect(page.locator('[data-cy="timerBadge"]')).toBeVisible()
+			await expect(read).toHaveAttribute('aria-pressed', 'true')
+			await page.reload()
+			await expect(read).toHaveAttribute('aria-pressed', 'true')
+
+			await read.click()
+			await expect(page.locator('[data-cy="timerBadge"]')).not.toBeVisible()
+			const entries = await storedEntries(apiContext, userToken)
+			expect(entries).toHaveLength(1)
+			expect(entries[0]).toMatchObject({
+				comment: 'Read',
+				task_id: 0,
+				project_id: 0,
+			})
+			expect(entries[0].end_time).not.toBeNull()
+		})
+
+		test('switches timers from a project page', async ({authenticatedPage: page, apiContext, userToken}) => {
+			await createProjects(1)
+			await page.goto('/projects/1/1')
+
+			const group = page.locator('[data-cy="projectQuickTimers"]')
+			await group.locator('[data-cy="quickTimer"]').filter({hasText: 'Code'}).click()
+			await expect(group.locator('[data-cy="quickTimer"]').filter({hasText: 'Code'}))
+				.toHaveAttribute('aria-pressed', 'true')
+
+			await group.locator('[data-cy="projectTimerMenu"]').click()
+			await group.locator('[data-cy="projectTimerMenuItem"]').filter({hasText: 'Read'}).click()
+			await expect(group.locator('[data-cy="quickTimer"]').filter({hasText: 'Read'}))
+				.toHaveAttribute('aria-pressed', 'true')
+
+			const entries = await storedEntries(apiContext, userToken)
+			expect(entries.map((entry: {comment: string, project_id: number, end_time: string | null}) => ({
+				comment: entry.comment,
+				project_id: entry.project_id,
+				running: entry.end_time === null,
+			}))).toEqual([
+				{
+					comment: 'Code',
+					project_id: 1,
+					running: false,
+				},
+				{
+					comment: 'Read',
+					project_id: 1,
+					running: true,
+				},
+			])
+		})
+
+		test('offers every timer in the menu on a phone', async ({authenticatedPage: page}) => {
+			await createProjects(1)
+			await page.setViewportSize({
+				width: 390,
+				height: 800,
+			})
+			await page.goto('/projects/1/1')
+
+			const group = page.locator('[data-cy="projectQuickTimers"]')
+			await group.locator('[data-cy="projectTimerMenu"]').click()
+			await expect(group.locator('[data-cy="quickTimer"]').first()).not.toBeVisible()
+			await group.locator('[data-cy="projectTimerMenuItem"]').filter({hasText: 'Code'}).click()
+			await expect(page.locator('[data-cy="timerBadge"]')).toBeVisible()
+		})
+
+		test('keeps edited timers and books one on its project', async ({
+			authenticatedPage: page,
+			apiContext,
+			userToken,
+		}) => {
+			await ProjectFactory.create(1, {title: 'Thesis'}, false)
+			await page.goto('/time-tracking')
+			await page.locator('[data-cy="editQuickTimers"]').click()
+
+			const editor = page.locator('[data-cy="quickTimersEditor"]')
+			await editor.locator('[data-cy="removeQuickTimer"]').first().click()
+			await editor.locator('[data-cy="addQuickTimer"]').click()
+			const row = editor.locator('[data-cy="quickTimerRow"]').last()
+			await row.locator('[data-cy="quickTimerTitle"]').fill('Write')
+			await selectProject(page, row, 'Thesis')
+			await editor.locator('[data-cy="saveQuickTimers"]').click()
+			await expect(editor).not.toBeVisible()
+
+			await page.reload()
+			const buttons = page.locator('[data-cy="quickTimer"]')
+			await expect(buttons).toHaveText([/Start timer/, /Read/, /Write\s*Thesis/])
+			await buttons.last().click()
+			await expect(page.locator('[data-cy="timerBadge"]')).toBeVisible()
+			expect((await storedEntries(apiContext, userToken))[0]).toMatchObject({
+				comment: 'Write',
+				project_id: 1,
+			})
+		})
+
+		test('starts a finished entry again', async ({authenticatedPage: page, apiContext, userToken}) => {
+			await ProjectFactory.create(1, {title: 'P'}, false)
+			await TaskFactory.create(1, {
+				title: 'Timed task',
+				project_id: 1,
+			}, false)
+			await TimeEntryFactory.create(1, {
+				task_id: 1,
+				comment: 'first half',
+			}, false)
+
+			await page.goto('/time-tracking')
+			await page.locator('[data-cy="restartTimeEntry"]').click()
+			await expect(page.locator('[data-cy="timerBadge"]')).toBeVisible()
+			await expect(page.locator('[data-cy="timeEntry"]')).toHaveCount(2)
+			// Only the finished one can be started again.
+			await expect(page.locator('[data-cy="restartTimeEntry"]')).toHaveCount(1)
+			expect((await storedEntries(apiContext, userToken)).find((entry: {end_time: string | null}) => !entry.end_time))
+				.toMatchObject({
+					comment: 'first half',
+					task_id: 1,
+				})
 		})
 	})
 

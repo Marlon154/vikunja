@@ -51,6 +51,11 @@
 			</DropdownItem>
 		</template>
 		<template v-else>
+			<!-- The admin list shows projects the admin may not be able to track time on. -->
+			<StartTimerDropdownItem
+				v-if="!forceAllActions"
+				:project-id="project.id"
+			/>
 			<DropdownItem
 				:to="{ name: 'project.settings.edit', params: { projectId: project.id } }"
 				icon="pen"
@@ -139,6 +144,7 @@ import BaseButton from '@/components/base/BaseButton.vue'
 import Dropdown from '@/components/misc/Dropdown.vue'
 import DropdownItem from '@/components/misc/DropdownItem.vue'
 import Subscription from '@/components/misc/Subscription.vue'
+import StartTimerDropdownItem from '@/components/time-tracking/StartTimerDropdownItem.vue'
 import type {Project} from '@/client/generated'
 
 import {isSavedFilterProject, useSetProjectSubscriptionMutation} from '@/client/queries/projects'

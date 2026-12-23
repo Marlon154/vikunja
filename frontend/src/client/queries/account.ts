@@ -24,6 +24,7 @@ import {
 	type UserSettings,
 } from '@/helpers/userSettings'
 import {resolvePlannerSettings} from '@/helpers/plannerSettings'
+import {resolveQuickTimers} from '@/helpers/quickTimers'
 import {getBrowserLanguage, i18n, setLanguage, type SupportedLocale} from '@/i18n'
 import {DEFAULT_WORK_DAYS} from '@/helpers/repeat'
 import {error} from '@/message'
@@ -106,11 +107,14 @@ export function normalizeUserSettings(data: UserGeneralSettings = {}): UserSetti
 
 // The edit form mutates its copy, so it must not share nested objects with the read path.
 export function createUserSettingsDraft(settings: DeepReadonly<UserSettings>): UserSettings {
+	const {quick_timers, ...frontend} = settings.frontend_settings
+	const quickTimers = resolveQuickTimers(quick_timers)
 	return {
 		...settings,
 		extra_settings_links: {...settings.extra_settings_links},
 		frontend_settings: {
-			...settings.frontend_settings,
+			...frontend,
+			...(quickTimers ? {quick_timers: quickTimers} : {}),
 			quick_add_default_reminders: settings.frontend_settings.quick_add_default_reminders
 				.map(reminder => ({...reminder})),
 			...(settings.frontend_settings.planner ? {planner: {...settings.frontend_settings.planner}} : {}),
