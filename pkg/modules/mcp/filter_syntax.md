@@ -31,6 +31,7 @@ A filter is one or more conditions of the form `field operator value`.
 | `title`, `description` | text | use `like` for partial matches |
 | `project` / `project_id` | number | project ID |
 | `labels` | number | label ID, not the label title |
+| `places` | number | place ID, not the place title; only `=`, `!=`, `in`, `not in`; `places = null` finds tasks without a place, `places != null` tasks with one |
 | `assignees` | text | username |
 | `created_by` | text | username |
 | `bucket_id` | number | Kanban bucket ID |

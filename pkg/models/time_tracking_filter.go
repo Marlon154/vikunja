@@ -128,7 +128,7 @@ func resolveTimeEntryFilter(field string, comparator taskFilterComparator, raw s
 			isNull := zeroOrNullCond(field)
 			return nullFilterCond(field, isNull, builder.Not{isNull}, comparator)
 		}
-		value, err := timeEntryIntFilterValue(raw, comparator)
+		value, err := intFilterValue(raw, comparator)
 		if err != nil {
 			return nil, ErrInvalidTimeEntryFilterValue{Field: field, Value: raw}
 		}
@@ -140,7 +140,7 @@ func resolveTimeEntryFilter(field string, comparator taskFilterComparator, raw s
 			isNull := timeEntryWithoutContainerCond()
 			return nullFilterCond("project_id", isNull, builder.Not{isNull}, comparator)
 		}
-		value, err := timeEntryIntFilterValue(raw, comparator)
+		value, err := intFilterValue(raw, comparator)
 		if err != nil {
 			return nil, ErrInvalidTimeEntryFilterValue{Field: "project_id", Value: raw}
 		}
@@ -190,7 +190,7 @@ func nullFilterCond(field string, isNull, notNull builder.Cond, comparator taskF
 	return nil, ErrInvalidTimeEntryFilterValue{Field: field, Value: "null"}
 }
 
-func timeEntryIntFilterValue(raw string, comparator taskFilterComparator) (any, error) {
+func intFilterValue(raw string, comparator taskFilterComparator) (any, error) {
 	if comparator == taskFilterComparatorIn || comparator == taskFilterComparatorNotIn {
 		parts := strings.Split(raw, ",")
 		values := make([]int64, 0, len(parts))

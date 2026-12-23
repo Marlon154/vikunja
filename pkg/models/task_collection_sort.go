@@ -52,6 +52,7 @@ const (
 	taskPropertyProjectViewID string = "project_view_id"
 	taskPropertyAssignees     string = "assignees"
 	taskPropertyLabels        string = "labels"
+	taskPropertyPlaces        string = "places"
 	taskPropertyReminders     string = "reminders"
 	taskPropertyCreatedBy     string = "created_by"
 	// Not a task column: sorts by search relevance on ParadeDB. Valid for

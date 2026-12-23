@@ -322,6 +322,9 @@ func (pv *ProjectView) Delete(s *xorm.Session, _ web.Auth) (err error) {
 // @Failure 500 {object} models.Message "Internal error"
 // @Router /projects/{project}/views [put]
 func (pv *ProjectView) Create(s *xorm.Session, a web.Auth) (err error) {
+	if err := pv.rejectNewPlacesFiltersFromLinkShare(a, &ProjectView{}); err != nil {
+		return err
+	}
 	return createProjectView(s, pv, a, true, true)
 }
 
@@ -671,6 +674,10 @@ func (pv *ProjectView) Update(s *xorm.Session, a web.Auth) (err error) {
 
 	normalizeBucketConfigurationModeOnUpdate(pv, oldView)
 
+	err = pv.rejectNewPlacesFiltersFromLinkShare(a, oldView)
+	if err != nil {
+		return
+	}
 	err = validateProjectViewFilters(pv)
 	if err != nil {
 		return

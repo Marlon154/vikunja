@@ -232,7 +232,7 @@ func TestVikunjaFileLimits(t *testing.T) {
 			name    string
 			content []byte
 		}{}
-		for i := range 4 {
+		for i := range 5 {
 			entries = append(entries, struct {
 				name    string
 				content []byte
@@ -464,6 +464,56 @@ func TestVikunjaFileLimits(t *testing.T) {
 			"created_by_id": 1,
 		}, false)
 	})
+}
+
+// The id of an existing place in an uploaded file must neither attach it nor change it.
+func TestVikunjaFileMigrator_IgnoresPlaces(t *testing.T) {
+	// data.json, filters.json, places.json and VERSION must fit next to the allowed files.
+	setLimits(t, "256MB", "1GB", 1)
+	data := `[{
+		"id": 1,
+		"title": "import project",
+		"tasks": [{
+			"id": 1,
+			"title": "imported task",
+			"places": [{"id": 4, "title": "forged"}, {"id": 1, "title": "forged"}],
+			"related_tasks": {"subtask": [{
+				"id": 2,
+				"title": "imported nested task",
+				"places": [{"id": 4, "title": "forged"}]
+			}]}
+		}]
+	}]`
+	places := `[{"id": 4, "title": "forged", "spots": [{"latitude": 1, "longitude": 1, "radius": 200}]}]`
+	export := buildExportWithFiles(t, data, []struct {
+		name    string
+		content []byte
+	}{
+		{
+			name:    "files/1",
+			content: []byte("hello"),
+		},
+		{
+			name:    "filters.json",
+			content: []byte("[]"),
+		},
+		{
+			name:    "places.json",
+			content: []byte(places),
+		},
+	})
+	require.NoError(t, runMigrate(t, export))
+
+	s := db.NewSession()
+	defer s.Close()
+	tasks := []*models.Task{}
+	require.NoError(t, s.In("title", "imported task", "imported nested task").Find(&tasks))
+	require.Len(t, tasks, 2)
+	for _, task := range tasks {
+		db.AssertMissing(t, "task_places", map[string]interface{}{"task_id": task.ID})
+	}
+	db.AssertMissing(t, "places", map[string]interface{}{"title": "forged"})
+	db.AssertExists(t, "places", map[string]interface{}{"id": 4, "title": "Home", "owner_id": 6}, false)
 }
 
 func TestCheckDataItemCount(t *testing.T) {

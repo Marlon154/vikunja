@@ -141,6 +141,10 @@ func (td *TaskDuplicate) Create(s *xorm.Session, doer web.Auth) (err error) {
 	if err := rel.Create(s, doer); err != nil {
 		return err
 	}
+	// Last, because it locks the places and places are locked after tasks.
+	if err := copyTaskPlaces(s, newTaskIDs, doer); err != nil {
+		return err
+	}
 
 	// Re-read the task to populate all fields for the response
 	td.Task = newTask

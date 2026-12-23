@@ -457,6 +457,10 @@ func duplicateTasks(s *xorm.Session, doer web.Auth, ld *ProjectDuplicate) (newTa
 		return nil, err
 	}
 
+	if err := copyTaskPlaces(s, newTaskIDs, doer); err != nil {
+		return nil, err
+	}
+
 	// Relations in that project
 	// Low-Effort: Only copy those relations which are between tasks in the same project
 	// because we can do that without a lot of hassle
