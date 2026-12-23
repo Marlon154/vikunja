@@ -10,12 +10,18 @@ import {parseDateOrNull} from '@/helpers/parseDateOrNull'
 export function useTimeTracking() {
 	const auth = useAuthStore()
 	const config = useConfigStore()
+	const isAvailable = computed(() =>
+		!!auth.info?.id && !auth.isLinkShareAuth && config.isProFeatureEnabled(PRO_FEATURE.TIME_TRACKING))
 	const query = useQuery(computed(() => ({
 		...activeTimerQuery(auth.info?.id ?? 0),
-		enabled: !!auth.info?.id && !auth.isLinkShareAuth && config.isProFeatureEnabled(PRO_FEATURE.TIME_TRACKING),
+		enabled: isAvailable.value,
 	})))
 	const activeTimer = computed(() => query.data.value ?? null)
-	return {activeTimer, hasActiveTimer: computed(() => activeTimer.value !== null)}
+	return {
+		activeTimer,
+		hasActiveTimer: computed(() => activeTimer.value !== null),
+		isAvailable,
+	}
 }
 
 // Live "m:ss" / "h:mm:ss" since startTime, ticking every second.

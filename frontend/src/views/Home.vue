@@ -48,6 +48,8 @@
 			/>
 		</header>
 
+		<QuickTimers />
+
 		<Message
 			v-if="deletionScheduledAt !== null"
 			variant="danger"
@@ -125,6 +127,7 @@ import {useQueryClient} from '@tanstack/vue-query'
 import Message from '@/components/misc/Message.vue'
 import ShowTasks from '@/views/tasks/ShowTasks.vue'
 import AddTask from '@/components/tasks/AddTask.vue'
+import QuickTimers from '@/components/time-tracking/QuickTimers.vue'
 import ImportHint from '@/components/home/ImportHint.vue'
 import HomeFocus from '@/views/home/HomeFocus.vue'
 import HomeDayPlan from '@/views/home/HomeDayPlan.vue'

@@ -1,0 +1,180 @@
+<template>
+	<Modal
+		:overflow="true"
+		variant="hint-modal"
+		:aria-label="$t('timeTracking.quickTimers.edit')"
+		@close="emit('close')"
+	>
+		<Card
+			class="has-overflow"
+			:title="$t('timeTracking.quickTimers.title')"
+			show-close
+			@close="emit('close')"
+		>
+			<form
+				v-cy="'quickTimersEditor'"
+				@submit.prevent="save"
+			>
+				<p class="help mbe-4">
+					{{ $t('timeTracking.quickTimers.help') }}
+				</p>
+				<div
+					v-for="(row, index) in rows"
+					:key="row.key"
+					v-cy="'quickTimerRow'"
+					class="quick-timer-row"
+				>
+					<input
+						:ref="el => setInput(row.key, el)"
+						v-model="row.title"
+						v-cy="'quickTimerTitle'"
+						class="input"
+						type="text"
+						:maxlength="QUICK_TIMER_TITLE_MAX_LENGTH"
+						:placeholder="$t('timeTracking.quickTimers.namePlaceholder')"
+						:aria-label="$t('timeTracking.quickTimers.name')"
+					>
+					<ProjectSearch
+						v-model="row.project"
+						:placeholder="$t('timeTracking.quickTimers.anyProject')"
+					/>
+					<BaseButton
+						v-cy="'removeQuickTimer'"
+						class="quick-timer-row__remove"
+						:aria-label="$t('timeTracking.quickTimers.remove', {title: row.title})"
+						@click="rows.splice(index, 1)"
+					>
+						<Icon icon="trash-alt" />
+					</BaseButton>
+				</div>
+				<div class="editor-actions">
+					<XButton
+						v-cy="'addQuickTimer'"
+						variant="secondary"
+						icon="plus"
+						:shadow="false"
+						@click="add"
+					>
+						{{ $t('timeTracking.quickTimers.add') }}
+					</XButton>
+					<XButton
+						v-cy="'saveQuickTimers'"
+						:loading="isSaving"
+						@click="save"
+					>
+						{{ $t('misc.save') }}
+					</XButton>
+				</div>
+			</form>
+		</Card>
+	</Modal>
+</template>
+
+<script setup lang="ts">
+import {nextTick, ref} from 'vue'
+
+import BaseButton from '@/components/base/BaseButton.vue'
+import Card from '@/components/misc/Card.vue'
+import Modal from '@/components/misc/Modal.vue'
+import ProjectSearch from '@/components/tasks/partials/ProjectSearch.vue'
+
+import {useProjects} from '@/composables/useProjects'
+import {useQuickTimers} from '@/composables/useQuickTimers'
+import {QUICK_TIMER_TITLE_MAX_LENGTH, resolveQuickTimers} from '@/helpers/quickTimers'
+
+import type {ProjectResponse} from '@/client/queries/projects'
+
+const emit = defineEmits<{
+	close: []
+}>()
+
+interface Row {
+	key: number
+	title: string
+	project: ProjectResponse | null
+}
+
+const {quickTimers, saveQuickTimers, isSaving} = useQuickTimers()
+const projectList = useProjects()
+
+let nextKey = 0
+const rows = ref<Row[]>(quickTimers.value.map(timer => ({
+	key: nextKey++,
+	title: timer.title,
+	project: projectList.projects[timer.project_id] ?? null,
+})))
+
+const inputs = new Map<number, HTMLInputElement>()
+function setInput(key: number, el: unknown) {
+	if (el instanceof HTMLInputElement) {
+		inputs.set(key, el)
+	} else {
+		inputs.delete(key)
+	}
+}
+
+async function add() {
+	const key = nextKey++
+	rows.value.push({
+		key,
+		title: '',
+		project: null,
+	})
+	await nextTick()
+	inputs.get(key)?.focus()
+}
+
+async function save() {
+	if (isSaving.value) return
+	const timers = resolveQuickTimers(rows.value.map(row => ({
+		title: row.title,
+		project_id: row.project?.id ?? 0,
+	}))) ?? []
+	// The same timer twice would be two buttons doing the same.
+	const unique = timers.filter((timer, index) => timers.findIndex(other =>
+		other.title === timer.title && other.project_id === timer.project_id) === index)
+	try {
+		await saveQuickTimers(unique)
+	} catch {
+		return
+	}
+	emit('close')
+}
+</script>
+
+<style lang="scss" scoped>
+.quick-timer-row {
+	display: flex;
+	align-items: center;
+	gap: .5rem;
+	margin-block-end: .5rem;
+
+	> * {
+		flex: 1 1 0;
+		min-inline-size: 0;
+	}
+
+	> .quick-timer-row__remove {
+		flex: 0 0 auto;
+		padding: .5rem;
+		color: var(--grey-400);
+
+		&:hover {
+			color: var(--danger);
+		}
+	}
+}
+
+.editor-actions {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: space-between;
+	gap: .5rem;
+	margin-block-start: 1rem;
+}
+
+// The hint is transparent but still reserves its width in the narrow column.
+:deep(.hint-text) {
+	display: none;
+}
+</style>

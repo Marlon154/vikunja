@@ -66,7 +66,13 @@
 					{{ getViewTitle(view) }}
 				</BaseButton>
 			</SwitchView>
-			<slot name="header" />
+			<div class="switch-view-actions">
+				<ProjectQuickTimers
+					v-if="currentProject.id > 0 && !currentProject.is_archived"
+					:project-id="currentProject.id"
+				/>
+				<slot name="header" />
+			</div>
 		</div>
 		<CustomTransition name="fade">
 			<Message
@@ -94,6 +100,7 @@ import Icon from '@/components/misc/Icon'
 import Message from '@/components/misc/Message.vue'
 import CustomTransition from '@/components/misc/CustomTransition.vue'
 import SwitchView from '@/components/misc/SwitchView.vue'
+import ProjectQuickTimers from '@/components/time-tracking/ProjectQuickTimers.vue'
 
 import {getProjectTitle} from '@/helpers/getProjectTitle'
 import {useTitle} from '@/composables/useTitle'
@@ -196,6 +203,18 @@ function getViewRoute(view: ProjectView) {
 	@media screen and (max-width: $tablet) {
 		justify-content: center;
 		flex-direction: column;
+	}
+}
+
+.switch-view-actions {
+	flex: 1 1 0;
+	display: flex;
+	align-items: center;
+	justify-content: flex-end;
+	gap: .5rem;
+
+	@media screen and (max-width: $tablet) {
+		flex: 0 0 auto;
 	}
 }
 

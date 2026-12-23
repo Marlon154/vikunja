@@ -1,5 +1,6 @@
 <template>
 	<div class="time-tracking">
+		<QuickTimers class="mbe-4" />
 		<div class="time-tracking__actions">
 			<span class="time-tracking__range">
 				{{ rangeLabel }}
@@ -132,6 +133,7 @@ import {DATE_RANGES} from '@/components/date/dateRanges'
 import Multiselect from '@/components/input/Multiselect.vue'
 import PaginationEmit from '@/components/misc/PaginationEmit.vue'
 import ProjectSearch from '@/components/tasks/partials/ProjectSearch.vue'
+import QuickTimers from '@/components/time-tracking/QuickTimers.vue'
 import TimeEntryForm from '@/components/time-tracking/TimeEntryForm.vue'
 import TimeEntryList from '@/components/time-tracking/TimeEntryList.vue'
 

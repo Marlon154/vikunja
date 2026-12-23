@@ -2180,7 +2180,22 @@
       "selectRange": "Select a range",
       "userSearch": "Search for a user…"
     },
-    "noProject": "No project"
+    "noProject": "No project",
+    "startAgain": "Start again",
+    "quickTimers": {
+      "title": "Quick timers",
+      "edit": "Edit quick timers",
+      "help": "Start a timer with one click, without a task. A timer without a project books on the project you start it from.",
+      "name": "Name",
+      "namePlaceholder": "e.g. Code",
+      "anyProject": "Any project",
+      "add": "Add quick timer",
+      "remove": "Remove {title}",
+      "defaults": {
+        "code": "Code",
+        "read": "Read"
+      }
+    }
   },
   "time": {
     "justNow": "just now",
