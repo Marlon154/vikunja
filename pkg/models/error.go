@@ -3402,3 +3402,86 @@ func (err ErrIntegrationCredentialNotStorable) HTTPError() web.HTTPError {
 		Message:  "Credentials can't be saved because this server has no service.secret configured. Please ask the administrator to set one.",
 	}
 }
+
+// ErrInvalidIntegrationState represents an error where a sign-in was not started by this user or took too long.
+type ErrInvalidIntegrationState struct{}
+
+// IsErrInvalidIntegrationState checks if an error is ErrInvalidIntegrationState.
+func IsErrInvalidIntegrationState(err error) bool {
+	_, ok := err.(ErrInvalidIntegrationState)
+	return ok
+}
+
+func (err ErrInvalidIntegrationState) Error() string {
+	return "The state of the integration sign-in is unknown, expired or belongs to another user"
+}
+
+// ErrCodeInvalidIntegrationState holds the unique world-error code of this error
+const ErrCodeInvalidIntegrationState = 20002
+
+// HTTPError holds the http error description
+func (err ErrInvalidIntegrationState) HTTPError() web.HTTPError {
+	return web.HTTPError{
+		HTTPCode: http.StatusBadRequest,
+		Code:     ErrCodeInvalidIntegrationState,
+		Message:  "This sign-in expired or was started by someone else. Please connect the integration again.",
+	}
+}
+
+// ErrIntegrationConnectFailed represents an error where the external service did not accept a sign-in.
+type ErrIntegrationConnectFailed struct {
+	Err error
+}
+
+// IsErrIntegrationConnectFailed checks if an error is ErrIntegrationConnectFailed.
+func IsErrIntegrationConnectFailed(err error) bool {
+	_, ok := err.(ErrIntegrationConnectFailed)
+	return ok
+}
+
+func (err ErrIntegrationConnectFailed) Error() string {
+	return fmt.Sprintf("The external service did not accept the sign-in: %v", err.Err)
+}
+
+func (err ErrIntegrationConnectFailed) Unwrap() error {
+	return err.Err
+}
+
+// ErrCodeIntegrationConnectFailed holds the unique world-error code of this error
+const ErrCodeIntegrationConnectFailed = 20003
+
+// HTTPError holds the http error description
+func (err ErrIntegrationConnectFailed) HTTPError() web.HTTPError {
+	return web.HTTPError{
+		HTTPCode: http.StatusBadGateway,
+		Code:     ErrCodeIntegrationConnectFailed,
+		Message:  "The external service did not accept the sign-in. Please try again, or ask your administrator to check the server log.",
+	}
+}
+
+// ErrIntegrationNeedsNoSignIn represents an error where a provider without a sign-in should be connected.
+type ErrIntegrationNeedsNoSignIn struct {
+	Provider string
+}
+
+// IsErrIntegrationNeedsNoSignIn checks if an error is ErrIntegrationNeedsNoSignIn.
+func IsErrIntegrationNeedsNoSignIn(err error) bool {
+	_, ok := err.(ErrIntegrationNeedsNoSignIn)
+	return ok
+}
+
+func (err ErrIntegrationNeedsNoSignIn) Error() string {
+	return fmt.Sprintf("The integration provider %q has no sign-in", err.Provider)
+}
+
+// ErrCodeIntegrationNeedsNoSignIn holds the unique world-error code of this error
+const ErrCodeIntegrationNeedsNoSignIn = 20004
+
+// HTTPError holds the http error description
+func (err ErrIntegrationNeedsNoSignIn) HTTPError() web.HTTPError {
+	return web.HTTPError{
+		HTTPCode: http.StatusBadRequest,
+		Code:     ErrCodeIntegrationNeedsNoSignIn,
+		Message:  "This integration has no sign-in. Save its credential instead.",
+	}
+}
