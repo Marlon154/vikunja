@@ -53,6 +53,7 @@ export const AVAILABLE_FILTER_FIELDS = [
 	'done',
 	'priority',
 	'percentDone',
+	'timeEstimate',
 ]
 
 export const FILTER_OPERATORS = [

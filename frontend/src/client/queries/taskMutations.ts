@@ -54,6 +54,7 @@ const writableFields = [
 	'priority',
 	'hex_color',
 	'percent_done',
+	'time_estimate',
 	'repeat_after',
 	'repeat_mode',
 	'is_favorite',

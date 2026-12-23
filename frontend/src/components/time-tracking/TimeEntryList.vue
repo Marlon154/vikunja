@@ -147,6 +147,7 @@ import {parseDateOrNull} from '@/helpers/parseDateOrNull'
 import {useTimeFormat} from '@/composables/useTimeFormat'
 import {isPrivateEntry} from '@/client/queries/timeEntries'
 
+import {formatDuration} from '@/helpers/time/formatDuration'
 import type {TimeEntryResponse as ITimeEntry} from '@/client/queries/timeEntries'
 
 const props = withDefaults(defineProps<{
@@ -207,12 +208,6 @@ const rows = computed(() => props.entries.map(entry => {
 }))
 
 const totalSeconds = computed(() => rows.value.reduce((sum, row) => sum + (row.seconds ?? 0), 0))
-
-function formatDuration(seconds: number): string {
-	const hours = Math.floor(seconds / 3600)
-	const minutes = Math.floor((seconds % 3600) / 60)
-	return hours > 0 ? `${hours}h ${minutes}m` : `${minutes}m`
-}
 
 function timeRange(entry: ITimeEntry): string {
 	const start = parseDateOrNull(entry.start_time)

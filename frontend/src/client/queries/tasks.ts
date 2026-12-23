@@ -31,6 +31,7 @@ export type TaskResponse = Omit<TaskReadOneBody,
 	'done' |
 	'priority' |
 	'percent_done' |
+	'time_estimate' |
 	'hex_color' |
 	'is_favorite' |
 	'identifier' |
@@ -54,6 +55,7 @@ export type TaskResponse = Omit<TaskReadOneBody,
 	done: boolean
 	priority: number
 	percent_done: number
+	time_estimate: number
 	hex_color: string
 	is_favorite: boolean
 	identifier: string
@@ -99,6 +101,7 @@ export function normalizeTask(task: Task): TaskResponse {
 		done: task.done ?? false,
 		priority: task.priority ?? 0,
 		percent_done: task.percent_done ?? 0,
+		time_estimate: task.time_estimate ?? 0,
 		hex_color: task.hex_color ?? '',
 		is_favorite: task.is_favorite ?? false,
 		identifier: task.identifier ?? '',

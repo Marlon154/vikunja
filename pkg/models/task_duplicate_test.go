@@ -71,6 +71,22 @@ func TestTaskDuplicate(t *testing.T) {
 		assert.Equal(t, int64(1), relationCount)
 	})
 
+	t.Run("keeps the time estimate", func(t *testing.T) {
+		files.InitTestFileFixtures(t)
+		db.LoadAndAssertFixtures(t)
+		s := db.NewSession()
+		defer s.Close()
+
+		_, err := s.ID(int64(1)).Cols("time_estimate").Update(&Task{TimeEstimate: 1800})
+		require.NoError(t, err)
+
+		td := &TaskDuplicate{
+			TaskID: 1,
+		}
+		require.NoError(t, td.Create(s, &user.User{ID: 1}))
+		assert.Equal(t, int64(1800), td.Task.TimeEstimate)
+	})
+
 	t.Run("no permission", func(t *testing.T) {
 		db.LoadAndAssertFixtures(t)
 		s := db.NewSession()

@@ -50,6 +50,33 @@ test.describe('Project View Table', () => {
 		await expect(page.locator('.project-table table.table th').filter({hasText: /^Done$/})).not.toBeVisible()
 	})
 
+	test('Should show and sort by the time estimate', async ({authenticatedPage: page}) => {
+		await createProjects(1)
+		const estimates = [5400, 0, 900]
+		await TaskFactory.create(estimates.length, {
+			project_id: 1,
+			title: (i: number) => `Estimated task ${i}`,
+			time_estimate: (i: number) => estimates[i - 1],
+		})
+		await page.goto('/projects/1/3')
+		await page.getByRole('button', {name: 'Columns', exact: true}).click()
+		await page.locator('.columns-filter').getByText('Time estimate', {exact: true}).click()
+		await page.getByRole('button', {name: 'Columns', exact: true}).click()
+
+		const row = (title: string) => page.locator('.project-table tbody tr').filter({
+			has: page.getByRole('link', {name: title, exact: true}),
+		})
+		await expect(row('Estimated task 1')).toContainText('1h 30m')
+		await expect(row('Estimated task 2')).not.toContainText('0m')
+		await expect(row('Estimated task 3')).toContainText('15m')
+
+		const header = page.locator('.project-table th').filter({hasText: 'Time estimate'})
+		const sorted = page.waitForResponse(r => r.url().includes('time_estimate') && r.ok())
+		await header.getByRole('button').click()
+		await sorted
+		await expect(header).toHaveAttribute('aria-sort', /ascending|descending/)
+	})
+
 	test('Should show every priority for open and completed tasks', async ({authenticatedPage: page}) => {
 		await createProjects(1)
 		const priorities = ['Unset', 'Low', 'Medium', 'High', 'Urgent', 'DO NOW']

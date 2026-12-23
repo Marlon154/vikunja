@@ -97,6 +97,8 @@ const options = computed(() => {
 		{value: 'end_date:desc', label: t('sorting.options.endDateDesc')},
 		{value: 'percent_done:desc', label: t('sorting.options.percentDoneDesc')},
 		{value: 'percent_done:asc', label: t('sorting.options.percentDoneAsc')},
+		{value: 'time_estimate:asc', label: t('sorting.options.timeEstimateAsc')},
+		{value: 'time_estimate:desc', label: t('sorting.options.timeEstimateDesc')},
 		{value: 'created:desc', label: t('sorting.options.createdDesc')},
 		{value: 'created:asc', label: t('sorting.options.createdAsc')},
 		{value: 'updated:desc', label: t('sorting.options.updatedDesc')},

@@ -2498,6 +2498,10 @@ export type Task = {
      */
     readonly time_entries_count?: number;
     /**
+     * How long the task is expected to take, in seconds; 0 means no estimate. Independent of tracked time entries.
+     */
+    time_estimate?: number;
+    /**
      * The task title. This is what you'll see in the project.
      */
     title?: string;
@@ -2843,6 +2847,10 @@ export type TaskReadOneBody = {
      * The number of time entries on this task. Only present when requested via the time_entries_count expand option.
      */
     readonly time_entries_count?: number;
+    /**
+     * How long the task is expected to take, in seconds; 0 means no estimate. Independent of tracked time entries.
+     */
+    time_estimate?: number;
     /**
      * The task title. This is what you'll see in the project.
      */
@@ -3571,6 +3579,10 @@ export type TrashedTask = {
      * The number of time entries on this task. Only present when requested via the time_entries_count expand option.
      */
     readonly time_entries_count?: number;
+    /**
+     * How long the task is expected to take, in seconds; 0 means no estimate. Independent of tracked time entries.
+     */
+    time_estimate?: number;
     /**
      * The task title. This is what you'll see in the project.
      */
@@ -5249,6 +5261,10 @@ export type TaskWritable = {
     repeat_mode?: number;
     start_date?: string;
     /**
+     * How long the task is expected to take, in seconds; 0 means no estimate. Independent of tracked time entries.
+     */
+    time_estimate?: number;
+    /**
      * The task title. This is what you'll see in the project.
      */
     title?: string;
@@ -5349,6 +5365,10 @@ export type TaskReadOneBodyWritable = {
      */
     repeat_mode?: number;
     start_date?: string;
+    /**
+     * How long the task is expected to take, in seconds; 0 means no estimate. Independent of tracked time entries.
+     */
+    time_estimate?: number;
     /**
      * The task title. This is what you'll see in the project.
      */
@@ -5606,6 +5626,10 @@ export type TrashedTaskWritable = {
      */
     repeat_mode?: number;
     start_date?: string;
+    /**
+     * How long the task is expected to take, in seconds; 0 means no estimate. Independent of tracked time entries.
+     */
+    time_estimate?: number;
     /**
      * The task title. This is what you'll see in the project.
      */

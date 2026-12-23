@@ -21,6 +21,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 
@@ -234,6 +235,85 @@ func assertPositionsMatch(t *testing.T, stored, returned []*models.TaskPosition)
 		return m
 	}
 	assert.Equal(t, byView(stored), byView(returned))
+}
+
+func TestHumaTask_TimeEstimate(t *testing.T) {
+	h := webHandlerTestV2{user: &testuser1, t: t}
+	require.NoError(t, h.ensureEnv())
+	token := humaTokenFor(t, &testuser1)
+
+	request := func(method, path, body, contentType string) *httptest.ResponseRecorder {
+		return humaRequest(t, h.e, method, path, body, token, contentType)
+	}
+	estimateOf := func(id int64) int64 {
+		s := db.NewSession()
+		defer s.Close()
+		task := &models.Task{}
+		found, err := s.ID(id).Get(task)
+		require.NoError(t, err)
+		require.True(t, found)
+		return task.TimeEstimate
+	}
+	patch := func(id int64, body string) *httptest.ResponseRecorder {
+		return request(http.MethodPatch, fmt.Sprintf("/api/v2/tasks/%d", id), body, "application/merge-patch+json")
+	}
+
+	t.Run("create", func(t *testing.T) {
+		rec := request(http.MethodPost, "/api/v2/projects/1/tasks", `{"title":"estimated","time_estimate":2700}`, "")
+		require.Equal(t, http.StatusCreated, rec.Code, "body: %s", rec.Body.String())
+		created := &models.Task{}
+		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), created))
+		assert.Equal(t, int64(2700), created.TimeEstimate)
+		assert.Equal(t, int64(2700), estimateOf(created.ID))
+	})
+	t.Run("set, keep on an unrelated patch, clear", func(t *testing.T) {
+		rec := patch(3, `{"time_estimate":1800}`)
+		require.Equal(t, http.StatusOK, rec.Code, "body: %s", rec.Body.String())
+		assert.Equal(t, int64(1800), estimateOf(3))
+
+		rec = patch(3, `{"title":"renamed"}`)
+		require.Equal(t, http.StatusOK, rec.Code, "body: %s", rec.Body.String())
+		assert.Equal(t, int64(1800), estimateOf(3))
+
+		rec = patch(3, `{"time_estimate":0}`)
+		require.Equal(t, http.StatusOK, rec.Code, "body: %s", rec.Body.String())
+		assert.Zero(t, estimateOf(3))
+	})
+	t.Run("rejects values out of range", func(t *testing.T) {
+		for _, value := range []string{"-1", "315360001"} {
+			rec := patch(4, `{"time_estimate":`+value+`}`)
+			assert.Contains(t, []int{http.StatusPreconditionFailed, http.StatusUnprocessableEntity}, rec.Code, "body: %s", rec.Body.String())
+			assert.Contains(t, rec.Body.String(), "time_estimate")
+		}
+		assert.Zero(t, estimateOf(4))
+	})
+	t.Run("forbidden on a read-only share", func(t *testing.T) {
+		rec := patch(14, `{"time_estimate":1800}`)
+		assert.Equal(t, http.StatusForbidden, rec.Code, "body: %s", rec.Body.String())
+		assert.Zero(t, estimateOf(14))
+	})
+	t.Run("filter and sort", func(t *testing.T) {
+		require.Equal(t, http.StatusOK, patch(5, `{"time_estimate":3600}`).Code)
+		require.Equal(t, http.StatusOK, patch(6, `{"time_estimate":900}`).Code)
+		require.Equal(t, http.StatusOK, patch(7, `{"time_estimate":1800}`).Code)
+
+		query := url.Values{
+			"filter":   {"time_estimate > 0 && time_estimate <= 1800"},
+			"sort_by":  {"time_estimate"},
+			"order_by": {"asc"},
+		}
+		rec := request(http.MethodGet, "/api/v2/tasks?"+query.Encode(), "", "")
+		require.Equal(t, http.StatusOK, rec.Code, "body: %s", rec.Body.String())
+		list := struct {
+			Items []*models.Task `json:"items"`
+		}{}
+		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &list))
+		ids := make([]int64, 0, len(list.Items))
+		for _, task := range list.Items {
+			ids = append(ids, task.ID)
+		}
+		assert.Equal(t, []int64{6, 7}, ids)
+	})
 }
 
 // TestHumaTask_ReadByIndex covers the by-index route, including the textual

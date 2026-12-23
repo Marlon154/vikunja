@@ -360,6 +360,22 @@
 						</TaskPropertyRow>
 
 						<TaskPropertyRow
+							name="time-estimate"
+							icon="stopwatch"
+							:label="$t('task.attributes.timeEstimate')"
+							:is-set="isSet.timeEstimate"
+							:can-write="canWrite"
+							:remove-label="$t('task.detail.removeTimeEstimate')"
+							@remove="setTimeEstimate(0)"
+						>
+							<TimeEstimateInput
+								v-model="task.time_estimate"
+								:disabled="!canWrite"
+								@update:modelValue="setTimeEstimate"
+							/>
+						</TaskPropertyRow>
+
+						<TaskPropertyRow
 							name="due-date"
 							icon="calendar"
 							:label="$t('task.detail.properties.dueDate')"
@@ -557,6 +573,7 @@ import RelatedTasks from '@/components/tasks/partials/RelatedTasks.vue'
 import Reminders from '@/components/tasks/partials/Reminders.vue'
 import RepeatAfter from '@/components/tasks/partials/RepeatAfter.vue'
 import TaskPropertyRow from '@/components/tasks/partials/TaskPropertyRow.vue'
+import TimeEstimateInput from '@/components/tasks/partials/TimeEstimateInput.vue'
 import TaskSubscription from '@/components/misc/Subscription.vue'
 import Dropdown from '@/components/misc/Dropdown.vue'
 import DropdownItem from '@/components/misc/DropdownItem.vue'
@@ -646,11 +663,22 @@ const task = ref(createTaskDraft())
 
 // Only fields edited here stay local; the rest follows the cache.
 function followServerFields(loaded: ITask) {
-	const {priority, percent_done, due_date, start_date, end_date, reminders, repeat_after, repeat_mode} = task.value
+	const {
+		priority,
+		percent_done,
+		time_estimate,
+		due_date,
+		start_date,
+		end_date,
+		reminders,
+		repeat_after,
+		repeat_mode,
+	} = task.value
 	task.value = {
 		...createTaskDraft(klona(loaded)),
 		priority,
 		percent_done,
+		time_estimate,
 		due_date,
 		start_date,
 		end_date,
@@ -903,6 +931,7 @@ const isSet = computed(() => ({
 	labels: (task.value.labels?.length ?? 0) > 0,
 	priority: task.value.priority !== PRIORITIES.UNSET,
 	percentDone: (task.value.percent_done ?? 0) > 0,
+	timeEstimate: (task.value.time_estimate ?? 0) > 0,
 	dueDate: Boolean(parseDateOrNull(task.value.due_date)),
 	startDate: Boolean(parseDateOrNull(task.value.start_date)),
 	endDate: Boolean(parseDateOrNull(task.value.end_date)),
@@ -1221,6 +1250,15 @@ async function setPercentDone(percentDone: number) {
 	const newTask: ITask = {
 		...task.value,
 		percent_done: percentDone,
+	}
+
+	return saveTask(newTask)
+}
+
+async function setTimeEstimate(timeEstimate: number) {
+	const newTask: ITask = {
+		...task.value,
+		time_estimate: timeEstimate,
 	}
 
 	return saveTask(newTask)

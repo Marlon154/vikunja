@@ -63,6 +63,9 @@
 							<FancyCheckbox v-model="activeColumns.percentDone">
 								{{ $t('task.attributes.percentDone') }}
 							</FancyCheckbox>
+							<FancyCheckbox v-model="activeColumns.timeEstimate">
+								{{ $t('task.attributes.timeEstimate') }}
+							</FancyCheckbox>
 							<FancyCheckbox v-model="activeColumns.doneAt">
 								{{ $t('task.attributes.doneAt') }}
 							</FancyCheckbox>
@@ -201,6 +204,17 @@
 										/>
 									</th>
 									<th
+										v-if="activeColumns.timeEstimate"
+										:aria-sort="ariaSort('time_estimate')"
+									>
+										{{ $t('task.attributes.timeEstimate') }}
+										<Sort
+											:order="sortBy.time_estimate"
+											:label="$t('task.attributes.timeEstimate')"
+											@click="sort('time_estimate', $event)"
+										/>
+									</th>
+									<th
 										v-if="activeColumns.doneAt"
 										:aria-sort="ariaSort('done_at')"
 									>
@@ -305,6 +319,9 @@
 									<td v-if="activeColumns.percentDone">
 										{{ t.percent_done * 100 }}%
 									</td>
+									<td v-if="activeColumns.timeEstimate">
+										{{ t.time_estimate > 0 ? formatDuration(t.time_estimate) : '' }}
+									</td>
 									<DateTableCell
 										v-if="activeColumns.doneAt"
 										:date="t.done_at"
@@ -373,6 +390,7 @@ import {useTableSort} from '@/composables/useTableSort'
 import {useDelayedLoading} from '@/composables/useDelayedLoading'
 import AssigneeList from '@/components/tasks/partials/AssigneeList.vue'
 import {getTaskIdentifier} from '@/helpers/task'
+import {formatDuration} from '@/helpers/time/formatDuration'
 import { camelCase } from 'change-case'
 import {isSavedFilterProject} from '@/client/queries/projects'
 import {useProjects} from '@/composables/useProjects'
@@ -409,6 +427,7 @@ const ACTIVE_COLUMNS_DEFAULT = {
 	startDate: false,
 	endDate: false,
 	percentDone: false,
+	timeEstimate: false,
 	created: false,
 	updated: false,
 	createdBy: false,

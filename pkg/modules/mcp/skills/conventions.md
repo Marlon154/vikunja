@@ -7,6 +7,7 @@ Tools not in your tool list are called through `do_action`; `find_action` return
 ## Data model
 
 - A task's `priority` is 0 (unset), 1 low, 2 medium, 3 high, 4 urgent, 5 do now.
+- `time_estimate` is how long a task is expected to take, in seconds; 0 is unset. Time entries record what it actually took.
 - `done` is a flag; `done_at` records when it was set.
 - Kanban views have buckets. If a view has a `done_bucket_id`, moving a task there marks it done and marking it done moves it there.
 - `due_date`, `start_date` and `end_date` are RFC 3339 timestamps. An unset date comes back as `0001-01-01T00:00:00Z`; send `null` to clear one.

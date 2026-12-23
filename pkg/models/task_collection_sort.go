@@ -41,6 +41,7 @@ const (
 	taskPropertyEndDate       string = "end_date"
 	taskPropertyHexColor      string = "hex_color"
 	taskPropertyPercentDone   string = "percent_done"
+	taskPropertyTimeEstimate  string = "time_estimate"
 	taskPropertyUID           string = "uid"
 	taskPropertyCreated       string = "created"
 	taskPropertyUpdated       string = "updated"
@@ -112,6 +113,7 @@ func validateTaskFieldForSorting(fieldName string) error {
 		taskPropertyEndDate,
 		taskPropertyHexColor,
 		taskPropertyPercentDone,
+		taskPropertyTimeEstimate,
 		taskPropertyUID,
 		taskPropertyCreated,
 		taskPropertyUpdated,

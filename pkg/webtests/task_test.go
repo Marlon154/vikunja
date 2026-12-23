@@ -265,6 +265,11 @@ func TestTask(t *testing.T) {
 				assert.Contains(t, rec.Body.String(), `"percent_done":0,`)
 				assert.NotContains(t, rec.Body.String(), `"percent_done":0.1`)
 			})
+			t.Run("Time estimate", func(t *testing.T) {
+				rec, err := testHandler.testUpdateWithUser(nil, map[string]string{"projecttask": "1"}, `{"time_estimate":1800}`)
+				require.NoError(t, err)
+				assert.Contains(t, rec.Body.String(), `"time_estimate":1800`)
+			})
 		})
 
 		t.Run("Nonexisting", func(t *testing.T) {

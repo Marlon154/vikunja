@@ -46,6 +46,7 @@ import {
 	faHeader,
 	faHistory,
 	faHourglassEnd,
+	faStopwatch,
 	faImage,
 	faKeyboard,
 	faLayerGroup,
@@ -169,6 +170,7 @@ library.add(faGripLines)
 library.add(faHeader)
 library.add(faHistory)
 library.add(faHourglassEnd)
+library.add(faStopwatch)
 library.add(faImage)
 library.add(faKeyboard)
 library.add(faLayerGroup)

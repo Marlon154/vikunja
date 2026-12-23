@@ -77,6 +77,7 @@ func validateTaskForCreation(t *Task) error {
 
 const MaxTaskTitleLength = 1000
 const MaxRemindersPerTask = 100
+const maxTaskTimeEstimateSeconds int64 = 10 * 365 * 24 * 3600
 
 // validateTaskLimits only checks what an update changes, so tasks already over a limit stay editable. old is nil on create.
 func validateTaskLimits(t, old *Task) error {
@@ -85,6 +86,9 @@ func validateTaskLimits(t, old *Task) error {
 	}
 	if (old == nil || len(t.Reminders) > len(old.Reminders)) && len(t.Reminders) > MaxRemindersPerTask {
 		return InvalidFieldErrorWithMessage([]string{"reminders"}, fmt.Sprintf("A task may have at most %d reminders.", MaxRemindersPerTask))
+	}
+	if (old == nil || t.TimeEstimate != old.TimeEstimate) && (t.TimeEstimate < 0 || t.TimeEstimate > maxTaskTimeEstimateSeconds) {
+		return InvalidFieldErrorWithMessage([]string{"time_estimate"}, fmt.Sprintf("The time estimate must be between 0 and %d seconds (10 years).", maxTaskTimeEstimateSeconds))
 	}
 	return nil
 }
@@ -126,6 +130,8 @@ type Task struct {
 	HexColor string `xorm:"varchar(6) null" json:"hex_color" valid:"hexcolor" maxLength:"7" doc:"The task color as a hex string without the leading '#'."`
 	// Determines how far a task is left from being done
 	PercentDone float64 `xorm:"DOUBLE null" json:"percent_done" doc:"How far the task is from done, between 0 and 1."`
+	// How long the task is expected to take, in seconds. Independent of the time actually tracked on it.
+	TimeEstimate int64 `xorm:"bigint not null default 0" json:"time_estimate" valid:"range(0|9223372036854775807)" doc:"How long the task is expected to take, in seconds; 0 means no estimate. Independent of tracked time entries."`
 
 	// The task identifier, based on the project identifier and the task's index
 	Identifier string `xorm:"-" json:"identifier" readOnly:"true" doc:"The textual task identifier, derived from the project identifier and the task index (e.g. \"PROJ-12\")."`
@@ -1445,6 +1451,7 @@ func (t *Task) updateSingleTaskInViews(s *xorm.Session, a web.Auth, fields []str
 		"end_date",
 		"hex_color",
 		"percent_done",
+		"time_estimate",
 		"project_id",
 		"bucket_id",
 		"repeat_mode",
@@ -1506,6 +1513,9 @@ func (t *Task) updateSingleTaskInViews(s *xorm.Session, a web.Auth, fields []str
 		}
 		if !fieldSet["percent_done"] {
 			t.PercentDone = ot.PercentDone
+		}
+		if !fieldSet["time_estimate"] {
+			t.TimeEstimate = ot.TimeEstimate
 		}
 		if !fieldSet["project_id"] {
 			t.ProjectID = ot.ProjectID
@@ -1770,6 +1780,10 @@ func (t *Task) updateSingleTaskInViews(s *xorm.Session, a web.Auth, fields []str
 	// Percent Done
 	if t.PercentDone == 0 {
 		ot.PercentDone = 0
+	}
+	// Time estimate
+	if t.TimeEstimate == 0 {
+		ot.TimeEstimate = 0
 	}
 	// Repeat from current date
 	if t.RepeatMode == TaskRepeatModeDefault {

@@ -1567,6 +1567,59 @@ test.describe('Task', () => {
 			await expect(page.locator('.task-view .property-percent-done').locator('.select select')).toHaveValue('0.5')
 		})
 
+		test('Can set, change and remove a time estimate', async ({authenticatedPage: page, apiContext, userToken}) => {
+			const [task] = await TaskFactory.create(1, {
+				id: 1,
+			})
+			const row = page.locator('.task-view .property-time-estimate')
+			const amount = row.getByRole('spinbutton', {name: 'Time estimate'})
+			const unit = row.getByRole('combobox', {name: 'Time estimate unit'})
+			const saveBy = async (action: () => Promise<unknown>) => {
+				const saved = page.waitForResponse(r =>
+					new URL(r.url()).pathname.endsWith(`/tasks/${task.id}`) && r.request().method() === 'PATCH',
+				)
+				await action()
+				expect((await saved).ok()).toBeTruthy()
+			}
+			const storedEstimate = async () => {
+				const response = await apiContext.get(`/api/v2/tasks/${task.id}`, {
+					headers: {Authorization: `Bearer ${userToken}`},
+				})
+				return (await response.json()).time_estimate
+			}
+
+			await page.goto(`/tasks/${task.id}`)
+			await expect(amount).toHaveValue('')
+
+			await saveBy(async () => {
+				await amount.fill('45')
+				await amount.press('Enter')
+			})
+			expect(await storedEstimate()).toBe(2700)
+
+			await page.reload()
+			await expect(amount).toHaveValue('45')
+			await expect(unit).toHaveValue('minutes')
+
+			await saveBy(async () => {
+				await amount.fill('1.5')
+				await amount.press('Enter')
+			})
+			await saveBy(() => unit.selectOption('hours'))
+			expect(await storedEstimate()).toBe(5400)
+			await expect(amount).toHaveValue('90')
+			await expect(unit).toHaveValue('minutes')
+
+			// Saving another field must not drop the estimate.
+			await saveBy(() => page.locator('.task-view .property-priority select').selectOption('Urgent'))
+			expect(await storedEstimate()).toBe(5400)
+
+			await saveBy(() => row.getByRole('button', {name: 'Remove time estimate'}).click())
+			expect(await storedEstimate()).toBe(0)
+			await page.reload()
+			await expect(amount).toHaveValue('')
+		})
+
 		test('Can add an attachment to a task', async ({authenticatedPage: page, apiContext, userToken}) => {
 			const tasks = await TaskFactory.create(1, {
 				id: 1,
