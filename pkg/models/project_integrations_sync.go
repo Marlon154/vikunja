@@ -27,6 +27,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"code.vikunja.io/api/pkg/config"
 	"code.vikunja.io/api/pkg/cron"
 	"code.vikunja.io/api/pkg/db"
 	"code.vikunja.io/api/pkg/events"
@@ -63,7 +64,18 @@ type integrationItemValues struct {
 	Title string `json:"title"`
 	// Hashed because descriptions can be long.
 	DescriptionHash string `json:"description_hash"`
-	Done            bool   `json:"done"`
+	// Unix timestamps, so the values can be compared with ==. Zero means no date.
+	StartDate int64 `json:"start_date,omitempty"`
+	EndDate   int64 `json:"end_date,omitempty"`
+	DueDate   int64 `json:"due_date,omitempty"`
+	Done      bool  `json:"done"`
+}
+
+func integrationTimestamp(date time.Time) int64 {
+	if date.IsZero() {
+		return 0
+	}
+	return date.Unix()
 }
 
 // integrationSyncFailure carries the code shown to users next to the error for the log.
@@ -201,7 +213,8 @@ func (p *ProjectIntegration) sync(ctx context.Context) (hasMore bool, err error)
 		}
 	}()
 
-	if err := p.checkOwner(); err != nil {
+	owner, err := p.checkOwner()
+	if err != nil {
 		return false, err
 	}
 
@@ -217,7 +230,7 @@ func (p *ProjectIntegration) sync(ctx context.Context) (hasMore bool, err error)
 	}
 
 	for range integrationPagesPerSync {
-		page, err := p.fetchPage(ctx, credential)
+		page, err := p.fetchPage(ctx, &credential, owner)
 		if err != nil {
 			return false, err
 		}
@@ -231,17 +244,33 @@ func (p *ProjectIntegration) sync(ctx context.Context) (hasMore bool, err error)
 	return true, nil
 }
 
-func (p *ProjectIntegration) fetchPage(ctx context.Context, credential string) (*IntegrationFetchResult, error) {
+func (p *ProjectIntegration) fetchPage(ctx context.Context, credential *string, owner *user.User) (*IntegrationFetchResult, error) {
 	ctx, cancel := context.WithTimeout(ctx, integrationFetchTimeout)
 	defer cancel()
 
+	location, err := time.LoadLocation(owner.Timezone)
+	if err != nil || owner.Timezone == "" {
+		location = config.GetTimeZone()
+	}
+
 	page, err := integrationProviders[p.Provider].Fetch(ctx, &IntegrationFetchRequest{
 		Config:     p.Config,
-		Credential: credential,
+		Credential: *credential,
 		Cursor:     p.SyncCursor,
+		Location:   location,
+		SaveCredential: func(renewed string) error {
+			if err := p.saveRenewedCredential(renewed); err != nil {
+				return err
+			}
+			*credential = renewed
+			return nil
+		},
 	})
 	if err != nil {
 		return nil, err
+	}
+	if page.HasMore && page.Complete {
+		return nil, fmt.Errorf("provider %s returned a complete result with more pages", p.Provider)
 	}
 	if page.HasMore && page.Cursor == p.SyncCursor {
 		return nil, fmt.Errorf("provider %s returned the same cursor for the next page", p.Provider)
@@ -249,12 +278,35 @@ func (p *ProjectIntegration) fetchPage(ctx context.Context, credential string) (
 	return page, nil
 }
 
-func (p *ProjectIntegration) checkOwner() error {
+// saveRenewedCredential does nothing to the schedule, unlike a credential set by a user.
+func (p *ProjectIntegration) saveRenewedCredential(credential string) error {
+	encrypted, err := utils.EncryptForStorage(integrationCredentialPurpose, credential)
+	if err != nil {
+		return err
+	}
+
 	s := db.NewSession()
 	defer s.Close()
 
-	_, err := p.getOwnerWithAccess(s)
-	return err
+	// The encrypted value is always different, so also MySQL reports an affected row when we still have the claim.
+	updated, err := s.Where("id = ? AND claim_id = ?", p.ID, p.ClaimID).
+		Cols("encrypted_credential").
+		NoAutoTime().
+		Update(&ProjectIntegration{EncryptedCredential: encrypted})
+	if err != nil {
+		return err
+	}
+	if updated == 0 {
+		return errIntegrationClaimLost
+	}
+	return s.Commit()
+}
+
+func (p *ProjectIntegration) checkOwner() (*user.User, error) {
+	s := db.NewSession()
+	defer s.Close()
+
+	return p.getOwnerWithAccess(s)
 }
 
 func (p *ProjectIntegration) getOwnerWithAccess(s *xorm.Session) (*user.User, error) {
@@ -302,6 +354,11 @@ func (p *ProjectIntegration) importPage(ctx context.Context, page *IntegrationFe
 	}
 	if err := p.importTasks(s, owner, page.Tasks); err != nil {
 		return err
+	}
+	if page.Complete {
+		if err := p.completeMissingItems(s, owner, page.Tasks); err != nil {
+			return err
+		}
 	}
 
 	if err := s.Commit(); err != nil {
@@ -377,6 +434,9 @@ func (p *ProjectIntegration) importTasks(s *xorm.Session, owner *user.User, exte
 		values := integrationItemValues{
 			Title:           external.Title,
 			DescriptionHash: utils.Sha256Hex(description),
+			StartDate:       integrationTimestamp(external.StartDate),
+			EndDate:         integrationTimestamp(external.EndDate),
+			DueDate:         integrationTimestamp(external.DueDate),
 			Done:            external.Done,
 		}
 
@@ -394,6 +454,9 @@ func (p *ProjectIntegration) importTasks(s *xorm.Session, owner *user.User, exte
 		newTasks = append(newTasks, &Task{
 			Title:       external.Title,
 			Description: description,
+			StartDate:   external.StartDate,
+			EndDate:     external.EndDate,
+			DueDate:     external.DueDate,
 		})
 		newItems = append(newItems, &ProjectIntegrationItem{
 			IntegrationID: p.ID,
@@ -415,6 +478,39 @@ func (p *ProjectIntegration) importTasks(s *xorm.Session, owner *user.User, exte
 	}
 	_, err = s.Insert(&newItems)
 	return err
+}
+
+// completeMissingItems completes the tasks of all items which are not in the external service anymore.
+func (p *ProjectIntegration) completeMissingItems(s *xorm.Session, owner *user.User, externalTasks []*ExternalTask) error {
+	present := make(map[string]bool, len(externalTasks))
+	for _, external := range externalTasks {
+		present[cleanExternalTask(external).ID] = true
+	}
+
+	items := []*ProjectIntegrationItem{}
+	err := s.Where("integration_id = ?", p.ID).
+		And(builder.In("task_id", builder.Select("id").From("tasks").Where(taskNotDeletedCond("tasks")))).
+		OrderBy("id ASC").
+		Find(&items)
+	if err != nil {
+		return err
+	}
+	for _, item := range items {
+		if present[item.ExternalID] || item.Synced.Done {
+			continue
+		}
+		values := item.Synced
+		values.Done = true
+		// Only done differs from the last sync, so nothing else is read from the external task.
+		missing := &ExternalTask{
+			URL:  item.ExternalURL,
+			Done: true,
+		}
+		if err := item.updateTask(s, owner, missing, "", values); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // updateTask applies what changed in the external service, except for fields a user changed in the task.
@@ -442,6 +538,18 @@ func (i *ProjectIntegrationItem) updateTask(s *xorm.Session, owner *user.User, e
 	if values.DescriptionHash != i.Synced.DescriptionHash && utils.Sha256Hex(task.Description) == i.Synced.DescriptionHash {
 		update.Description = description
 		fields = append(fields, "description")
+	}
+	if values.StartDate != i.Synced.StartDate && integrationTimestamp(task.StartDate) == i.Synced.StartDate {
+		update.StartDate = external.StartDate
+		fields = append(fields, "start_date")
+	}
+	if values.EndDate != i.Synced.EndDate && integrationTimestamp(task.EndDate) == i.Synced.EndDate {
+		update.EndDate = external.EndDate
+		fields = append(fields, "end_date")
+	}
+	if values.DueDate != i.Synced.DueDate && integrationTimestamp(task.DueDate) == i.Synced.DueDate {
+		update.DueDate = external.DueDate
+		fields = append(fields, "due_date")
 	}
 	// Completing a repeating task would start its next repetition.
 	if values.Done != i.Synced.Done && task.Done != external.Done && !task.isRepeating() {
@@ -474,6 +582,9 @@ func cleanExternalTask(external *ExternalTask) *ExternalTask {
 		URL:         clean(external.URL),
 		Title:       strings.TrimSpace(clean(external.Title)),
 		Description: clean(external.Description),
+		StartDate:   external.StartDate,
+		EndDate:     external.EndDate,
+		DueDate:     external.DueDate,
 		Done:        external.Done,
 	}
 	if cleaned.Title == "" {

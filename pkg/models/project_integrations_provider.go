@@ -17,7 +17,9 @@
 package models
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
 	"time"
 )
@@ -45,6 +47,11 @@ type IntegrationFetchRequest struct {
 	// providers have to remember in it which settings it belongs to. After a change, they have to return all
 	// items which match the new settings, but also what was completed since the old cursor.
 	Cursor string
+	// Location is the timezone of the owner, for dates without a time.
+	Location *time.Location
+	// SaveCredential replaces the stored credential, for services which renew it. Call it before using the
+	// new credential, so it is not lost when the sync fails afterwards.
+	SaveCredential func(credential string) error
 }
 
 // IntegrationFetchResult is one page of external items. It is saved in one transaction together with the
@@ -55,6 +62,9 @@ type IntegrationFetchResult struct {
 	Cursor string
 	// HasMore makes the sync ask for the next page right away.
 	HasMore bool
+	// Complete means Tasks are all items which currently match, not only changed ones. Tasks of items which are
+	// missing get completed. It can't be combined with HasMore.
+	Complete bool
 }
 
 // ExternalTask is an item of an external service which becomes a task.
@@ -65,6 +75,10 @@ type ExternalTask struct {
 	Title string
 	// Description is Markdown. Raw HTML in it is dropped.
 	Description string
+	// Dates are optional. They are saved with a precision of one second.
+	StartDate time.Time
+	EndDate   time.Time
+	DueDate   time.Time
 	// Done items are not imported, they only complete a task which was imported before.
 	Done bool
 }
@@ -118,4 +132,28 @@ func RegisterIntegrationProvider(provider IntegrationProvider) error {
 	}
 	integrationProviders[name] = provider
 	return nil
+}
+
+// DecodeIntegrationConfig reads the settings of an integration into a struct. Unknown keys are an error.
+func DecodeIntegrationConfig(raw map[string]any, settings any) error {
+	encoded, err := json.Marshal(raw)
+	if err != nil {
+		return err
+	}
+	decoder := json.NewDecoder(bytes.NewReader(encoded))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(settings); err != nil {
+		return InvalidFieldErrorWithMessage([]string{"config"}, "The settings are invalid: "+err.Error())
+	}
+	return nil
+}
+
+// ReplaceIntegrationConfig writes normalized settings back for ValidateConfig.
+func ReplaceIntegrationConfig(raw map[string]any, settings any) error {
+	encoded, err := json.Marshal(settings)
+	if err != nil {
+		return err
+	}
+	clear(raw)
+	return json.Unmarshal(encoded, &raw)
 }
