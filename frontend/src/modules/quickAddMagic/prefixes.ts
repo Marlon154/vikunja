@@ -1,4 +1,6 @@
-import type {Prefixes} from './types'
+import {DEFAULT_DATE_ORDER} from './dateOrder'
+import {DEFAULT_LANGUAGES} from './languages'
+import type {Prefixes, QuickAddSyntax} from './types'
 
 const VIKUNJA_PREFIXES: Prefixes = {
 	label: '*',
@@ -60,8 +62,14 @@ export function resolvePrefixes(
 }
 
 /** Null means quick add magic is off; parseTaskText() reads a missing value as the default mode. */
-export type PrefixesInput = PrefixMode | Prefixes | null | undefined
+export type PrefixesInput = PrefixMode | Prefixes | QuickAddSyntax | null | undefined
 
-export function toPrefixes(input: PrefixesInput): Prefixes | undefined {
-	return typeof input === 'string' ? PREFIXES[input] : input ?? undefined
+/** Undefined when quick add magic is off. Prefixes alone go with the defaults of everything else. */
+export function toSyntax(input: PrefixesInput): QuickAddSyntax | undefined {
+	const prefixes = typeof input === 'string' ? PREFIXES[input] : input ?? undefined
+	return prefixes && {
+		languages: DEFAULT_LANGUAGES,
+		dateOrder: DEFAULT_DATE_ORDER,
+		...prefixes,
+	}
 }

@@ -1,5 +1,5 @@
 import {withoutRelations} from './relationParser'
-import {toPrefixes, type PrefixesInput} from './prefixes'
+import {toSyntax, type PrefixesInput} from './prefixes'
 
 export const getItemsFromPrefix = (text: string, prefix: string): string[] => {
 	const items: string[] = []
@@ -39,18 +39,18 @@ export const getItemsFromPrefix = (text: string, prefix: string): string[] => {
 }
 
 export const getProjectFromPrefix = (text: string, prefixMode: PrefixesInput): string | null => {
-	const projectPrefix = toPrefixes(prefixMode)?.project
-	if(typeof projectPrefix === 'undefined') {
+	const syntax = toSyntax(prefixMode)
+	if(typeof syntax === 'undefined') {
 		return null
 	}
-	const projects: string[] = getItemsFromPrefix(withoutRelations(text), projectPrefix)
+	const projects: string[] = getItemsFromPrefix(withoutRelations(text, syntax.languages), syntax.project)
 	return projects.length > 0 ? projects[0] : null
 }
 
 export const getLabelsFromPrefix = (text: string, prefixMode: PrefixesInput): string[] | null => {
-	const labelsPrefix = toPrefixes(prefixMode)?.label
-	if(typeof labelsPrefix === 'undefined') {
+	const syntax = toSyntax(prefixMode)
+	if(typeof syntax === 'undefined') {
 		return null
 	}
-	return getItemsFromPrefix(withoutRelations(text), labelsPrefix)
+	return getItemsFromPrefix(withoutRelations(text, syntax.languages), syntax.label)
 }

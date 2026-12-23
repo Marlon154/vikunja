@@ -6,7 +6,16 @@ import type {DateDisplay} from '@/constants/dateDisplay'
 import type {TimeFormat} from '@/constants/timeFormat'
 import type {IRelationKind} from '@/types/IRelationKind'
 import type {TaskReminder, UserGeneralSettings} from '@/client/generated'
-import {PrefixMode, resolvePrefixes, type Prefixes} from '@/modules/quickAddMagic'
+import {
+	PrefixMode,
+	resolveDateOrder,
+	resolvePrefixes,
+	resolveQuickAddLanguages,
+	type DateOrder,
+	type Prefixes,
+	type QuickAddLanguage,
+	type QuickAddSyntax,
+} from '@/modules/quickAddMagic'
 import {DEFAULT_PROJECT_VIEW_SETTINGS} from '@/constants/projectView'
 import {PRIORITIES} from '@/constants/priorities'
 import {DATE_DISPLAY} from '@/constants/dateDisplay'
@@ -21,6 +30,10 @@ export interface FrontendSettings {
 	quick_add_magic_mode: PrefixMode
 	/** The characters used when `quick_add_magic_mode` is custom. */
 	quick_add_magic_prefixes?: Prefixes
+	/** Read through resolveQuickAddLanguages(): absent means English and the interface language. */
+	quick_add_magic_languages?: readonly QuickAddLanguage[]
+	/** Read through resolveDateOrder(): absent means what the interface language does. */
+	quick_add_magic_date_order?: DateOrder
 	color_schema: BasicColorSchema
 	allow_icon_changes: boolean
 	filter_id_used_on_overview: number | null
@@ -58,10 +71,20 @@ export function taskRemindersFromSettings(
 	}))
 }
 
-export function getQuickAddPrefixes(
-	settings: Pick<FrontendSettings, 'quick_add_magic_mode' | 'quick_add_magic_prefixes'>,
-): Prefixes | null {
-	return resolvePrefixes(settings.quick_add_magic_mode, settings.quick_add_magic_prefixes)
+/** The user's prefix characters, with the languages and the date order they type in. */
+export function getQuickAddPrefixes({language, frontend_settings: settings}: {
+	language: SupportedLocale,
+	frontend_settings: Pick<
+		FrontendSettings,
+		'quick_add_magic_mode' | 'quick_add_magic_prefixes' | 'quick_add_magic_languages' | 'quick_add_magic_date_order'
+	>,
+}): QuickAddSyntax | null {
+	const prefixes = resolvePrefixes(settings.quick_add_magic_mode, settings.quick_add_magic_prefixes)
+	return prefixes && {
+		...prefixes,
+		languages: resolveQuickAddLanguages(settings.quick_add_magic_languages, language),
+		dateOrder: resolveDateOrder(settings.quick_add_magic_date_order, language),
+	}
 }
 
 export interface ExtraSettingsLink {

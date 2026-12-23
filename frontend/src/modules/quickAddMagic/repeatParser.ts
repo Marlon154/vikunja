@@ -1,6 +1,9 @@
 import {REPEAT_UNITS} from '@/helpers/repeat'
-import type {ParsedRepeat, repeatParsedResult} from './types'
+import {GERMAN_REPEATS} from './german/repeats'
+import {DEFAULT_LANGUAGES, inParsingOrder, type QuickAddLanguage} from './languages'
+import type {ParsedRepeat, RepeatPattern, repeatParsedResult} from './types'
 import {numberWordsRegexGroup, parseAmount} from './numberWords'
+import {withSeparators} from './textCleanup'
 
 const DAY_NUMBERS: Record<string, number> = {
 	sunday: 0,
@@ -31,7 +34,7 @@ const workdays = '(?:workdays|weekdays)'
 const workday = '(?:workday|weekday|work day|business day)'
 
 // A phrase starts the text or follows a space, and ends the text or is followed by a space.
-const phrase = (body: string) => new RegExp(`(^| )(?:${body})(?=$| )`, 'i')
+const phrase = (body: string) => new RegExp(`(^| )(?:${body})(?=$| )`, 'gi')
 
 function parseDays(text: string): number {
 	let days = 0
@@ -63,7 +66,7 @@ const WORDS: Record<string, Omit<ParsedRepeat, 'weekdays'>> = {
 
 // The first pattern that matches wins, so longer phrases come first:
 // "every 2 weeks on monday" must not stop at "every 2 weeks".
-const PATTERNS: {regex: RegExp, repeat: (match: RegExpExecArray) => ParsedRepeat}[] = [
+const ENGLISH_REPEATS: RepeatPattern[] = [
 	{
 		// "every 2 weeks on mon and thu", "weekly on workdays"
 		regex: phrase(`(?:${every} ${amount}weeks?|weekly) on (${workdays}|${dayList})`),
@@ -97,14 +100,30 @@ const PATTERNS: {regex: RegExp, repeat: (match: RegExpExecArray) => ParsedRepeat
 	},
 ]
 
-export const getRepeats = (text: string): repeatParsedResult => {
-	for (const {regex, repeat} of PATTERNS) {
-		const match = regex.exec(text)
-		if (match === null) continue
+const PATTERNS: Record<QuickAddLanguage, RepeatPattern[]> = {
+	en: ENGLISH_REPEATS,
+	de: GERMAN_REPEATS,
+}
 
-		return {
-			textWithoutMatched: text.slice(0, match.index) + text.slice(match.index + match[0].length),
-			repeats: repeat(match),
+export const getRepeats = (
+	text: string,
+	languages: readonly QuickAddLanguage[] = DEFAULT_LANGUAGES,
+): repeatParsedResult => {
+	for (const {regex, repeat} of inParsingOrder(languages).flatMap(language => PATTERNS[language])) {
+		for (const match of text.matchAll(regex)) {
+			const repeats = repeat(match)
+			if (repeats === null) continue
+
+			const range = {
+				from: match.index + (match[0].startsWith(' ') ? 1 : 0),
+				to: match.index + match[0].length,
+			}
+			const cut = withSeparators(text, range)
+			return {
+				textWithoutMatched: text.slice(0, cut.from) + text.slice(cut.to),
+				repeats,
+				range,
+			}
 		}
 	}
 
