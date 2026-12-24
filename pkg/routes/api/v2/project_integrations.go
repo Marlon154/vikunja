@@ -54,7 +54,7 @@ func RegisterProjectIntegrationRoutes(api huma.API) {
 	Register(api, huma.Operation{
 		OperationID: "project-integrations-create",
 		Summary:     "Create an integration in a project",
-		Description: "Imports tasks from an external service into the project and keeps them up to date, starting within a minute. The service is not contacted while saving, so a wrong credential or repository shows up as last_error after the first sync. Requires write access to the project, and link shares can't create integrations.\n\nThe only provider is github. Its credential is a personal access token, and its config has these keys: repository (required, owner/name or a url), labels (a list, issues need all of them), assignee (a username, none or *) and include_pull_requests (off by default).",
+		Description: "Imports tasks from an external service into the project and keeps them up to date, starting within a minute. The service is not contacted while saving, so a wrong credential or repository shows up as last_error after the first sync. Requires write access to the project, and link shares can't create integrations.\n\nThe providers are github and gitea. Their credential is an access token, and their config has these keys: repository (required, a url, or owner/name on github.com), labels (a list, issues need all of them), assignee (a username, on github also none or *) and include_pull_requests (off by default).",
 		Method:      http.MethodPost,
 		Path:        "/projects/{project}/integrations",
 		Tags:        tags,

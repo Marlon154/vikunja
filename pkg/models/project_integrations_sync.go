@@ -546,7 +546,7 @@ func (p *ProjectIntegration) setSyncResult(now time.Time, hasMore bool, syncErr 
 		if retryAt.After(p.NextSyncAt) {
 			p.NextSyncAt = retryAt
 		}
-	case IntegrationErrorNotFound, IntegrationErrorConfig, IntegrationErrorUnavailable, IntegrationErrorInternal:
+	case IntegrationErrorNotFound, IntegrationErrorConfig, IntegrationErrorHostNotAllowed, IntegrationErrorUnavailable, IntegrationErrorInternal:
 		p.ConsecutiveFailures++
 		backoff := interval
 		for range p.ConsecutiveFailures {
@@ -567,6 +567,7 @@ func integrationErrorCode(err error) (code IntegrationSyncError, retryAt time.Ti
 			IntegrationErrorNotFound,
 			IntegrationErrorRateLimited,
 			IntegrationErrorConfig,
+			IntegrationErrorHostNotAllowed,
 		}
 		if slices.Contains(known, fetchErr.Code) {
 			return fetchErr.Code, fetchErr.RetryAt

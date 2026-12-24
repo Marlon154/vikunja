@@ -552,4 +552,6 @@ func TestIntegrationErrorCode(t *testing.T) {
 
 	code, _ = integrationErrorCode(&IntegrationFetchError{Code: IntegrationErrorConfig})
 	assert.Equal(t, IntegrationErrorConfig, code)
+	code, _ = integrationErrorCode(&IntegrationFetchError{Code: IntegrationErrorHostNotAllowed})
+	assert.Equal(t, IntegrationErrorHostNotAllowed, code)
 }

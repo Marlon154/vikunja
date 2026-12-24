@@ -82,6 +82,8 @@ const (
 	IntegrationErrorRateLimited IntegrationSyncError = "rate_limited"
 	// IntegrationErrorConfig means the service rejected the settings, for example a filter for an unknown user.
 	IntegrationErrorConfig IntegrationSyncError = "invalid_config"
+	// IntegrationErrorHostNotAllowed means the address is private and an admin has to allow requests to it.
+	IntegrationErrorHostNotAllowed IntegrationSyncError = "host_not_allowed"
 	// IntegrationErrorUnavailable is every other problem with the external service.
 	IntegrationErrorUnavailable IntegrationSyncError = "unavailable"
 	// IntegrationErrorCredential means service.secret changed since the credential was saved.

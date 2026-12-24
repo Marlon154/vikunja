@@ -96,6 +96,8 @@ type Page[T any] struct {
 	// The service's own time, so a wrong clock on this server can't make us miss changes.
 	FetchedAt time.Time
 	HasMore   bool
+	// Total is how many issues match on all pages, or 0 if the service doesn't say so.
+	Total int64
 }
 
 // FetchPage sends the request, which already has to contain the credential. The client needs the SSRF guard if users
@@ -118,6 +120,9 @@ func FetchPage[T any](client *http.Client, req *http.Request) (*Page[T], error) 
 	}
 	if err := body.Decode(&page.Issues); err != nil {
 		return nil, unavailable(fmt.Errorf("could not read the response: %w", err))
+	}
+	if total, err := strconv.ParseInt(resp.Header.Get("X-Total-Count"), 10, 64); err == nil {
+		page.Total = total
 	}
 	page.FetchedAt, err = http.ParseTime(resp.Header.Get("Date"))
 	if err != nil {
