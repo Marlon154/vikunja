@@ -350,7 +350,7 @@ describe('useQuickAddTask', () => {
 			await expect(createNewTask({
 				title: 'Milk place:Aldi',
 				project_id: 1,
-			})).rejects.toThrow(i18n.global.t('offline.extrasUnavailable'))
+			})).rejects.toThrow(/\bplaces\b.* can't be added offline/)
 			expect(sdk.tasksCreate).not.toHaveBeenCalled()
 			network.isOffline = false
 		})
