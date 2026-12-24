@@ -359,10 +359,14 @@ $modal-width: 1024px;
 	@media screen and (max-width: $tablet) {
 		margin: 0;
 		position: static;
-		transform: none;
 		// the fullscreen mobile layout flows and scrolls in .modal-container
 		max-block-size: none;
 		overflow: visible;
+
+		&,
+		[dir="rtl"] & {
+			transform: none;
+		}
 	}
 
 	.modal-header {
@@ -388,9 +392,13 @@ $modal-width: 1024px;
 
 	// the fullscreen mobile layout flows and scrolls in .modal-container
 	@media screen and (max-width: $tablet) {
-		transform: none;
 		max-block-size: none;
 		overflow: visible;
+
+		&,
+		[dir="rtl"] & {
+			transform: none;
+		}
 	}
 }
 
