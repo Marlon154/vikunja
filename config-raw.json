@@ -1159,7 +1159,7 @@
                         {
                             "key": "tileurl",
                             "default_value": "",
-                            "comment": "The URL template of the map tiles, for example `https://tile.openstreetmap.org/{z}/{x}/{y}.png`. If empty, no map is shown. It is public, including any API key in it. If you want to use the tiles of the OpenStreetMap Foundation, first check that your usage follows https://operations.osmfoundation.org/policies/tiles/."
+                            "comment": "The URL template of the map tiles, for example `https://tile.openstreetmap.org/{z}/{x}/{y}.png`. If empty, no map is shown. Any server with raster tiles works, also your own: for TileServer GL it is `https://maps.example.com/styles/{id}/{z}/{x}/{y}{r}.png` with the id of a style instead of `{id}`. A path like `/tiles/{z}/{x}/{y}.png` stands for the host Vikunja runs on. The browsers of your users must be able to reach the address, over https if Vikunja uses it. It is public, including any API key in it. If you want to use the tiles of the OpenStreetMap Foundation, first check that your usage follows https://operations.osmfoundation.org/policies/tiles/."
                         },
                         {
                             "key": "attribution",

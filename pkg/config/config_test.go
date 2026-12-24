@@ -392,3 +392,113 @@ func TestValidateGeocoderConfig(t *testing.T) {
 		})
 	}
 }
+
+func TestValidateMapConfig(t *testing.T) {
+	const (
+		placeholders = "must contain the placeholders"
+		unknown      = "may only contain the placeholders"
+		format       = "expected a url like"
+	)
+	tests := []struct {
+		name    string
+		tileURL string
+		wantErr string
+	}{
+		{
+			name: "disabled",
+		},
+		{
+			name:    "openstreetmap",
+			tileURL: "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
+		},
+		{
+			name:    "tileserver gl under a path",
+			tileURL: "http://localhost:8080/maps/styles/basic-preview/{z}/{x}/{y}{r}.png",
+		},
+		{
+			name:    "subdomains and an api key",
+			tileURL: "https://{s}.tiles.example.com/{z}/{x}/{y}.png?key=secret",
+		},
+		{
+			name:    "rows counted from the bottom",
+			tileURL: "https://tiles.example.com/{z}/{x}/{-y}.png",
+		},
+		{
+			name:    "path on the same host",
+			tileURL: "/tiles/{z}/{x}/{y}.png",
+		},
+		{
+			name:    "no placeholders",
+			tileURL: "https://tiles.example.com/secret",
+			wantErr: placeholders,
+		},
+		{
+			name:    "no zoom",
+			tileURL: "https://tiles.example.com/{x}/{y}.png?key=secret",
+			wantErr: placeholders,
+		},
+		{
+			name:    "no column",
+			tileURL: "https://tiles.example.com/{z}/{y}.png?key=secret",
+			wantErr: placeholders,
+		},
+		{
+			name:    "no row",
+			tileURL: "https://tiles.example.com/{z}/{x}.png?key=secret",
+			wantErr: placeholders,
+		},
+		{
+			name:    "placeholder of the documentation left in",
+			tileURL: "https://tiles.example.com/styles/{id}/{z}/{x}/{y}.png?key=secret",
+			wantErr: unknown,
+		},
+		{
+			name:    "no scheme",
+			tileURL: "secret.example.com/{z}/{x}/{y}.png",
+			wantErr: format,
+		},
+		{
+			name:    "no scheme but a port",
+			tileURL: "secret.example.com:8080/{z}/{x}/{y}.png",
+			wantErr: format,
+		},
+		{
+			name:    "host without a scheme",
+			tileURL: "//secret.example.com/{z}/{x}/{y}.png",
+			wantErr: format,
+		},
+		{
+			name:    "no host",
+			tileURL: "https:///secret/{z}/{x}/{y}.png",
+			wantErr: format,
+		},
+		{
+			name:    "not http",
+			tileURL: "ftp://secret.example.com/{z}/{x}/{y}.png",
+			wantErr: format,
+		},
+		{
+			name:    "not a url",
+			tileURL: "https://user:secret @example.com/{z}/{x}/{y}.png",
+			wantErr: format,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			viper.Reset()
+			t.Cleanup(viper.Reset)
+			initDefaultConfig()
+			PlacesMapTileURL.Set(tt.tileURL)
+
+			err := validateMapConfig()
+			if tt.wantErr == "" {
+				require.NoError(t, err)
+				return
+			}
+			require.ErrorContains(t, err, "places.map.tileurl")
+			require.ErrorContains(t, err, tt.wantErr)
+			assert.NotContains(t, err.Error(), "secret")
+		})
+	}
+}

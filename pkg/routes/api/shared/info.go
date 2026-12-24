@@ -71,7 +71,7 @@ type VikunjaInfos struct {
 // PlacesInfo describes the optional services which help to enter a place.
 type PlacesInfo struct {
 	SearchEnabled  bool   `json:"search_enabled" doc:"Whether searching for an address is enabled."`
-	MapTileURL     string `json:"map_tile_url" doc:"The URL template of the map tiles with the placeholders {z}, {x} and {y}. Empty if the map is disabled."`
+	MapTileURL     string `json:"map_tile_url" doc:"The URL template of the map tiles with the placeholders {z}, {x} and {y} (or {-y}), and optionally {s} and {r}. Starts with / if they are on the same host as this server. Empty if the map is disabled."`
 	MapAttribution string `json:"map_attribution" doc:"The attribution to show on the map."`
 }
 

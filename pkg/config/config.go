@@ -836,6 +836,51 @@ func checkGeocoderConfig() {
 	}
 }
 
+// mapTilePlaceholders are the ones the map in the web app fills in, any other breaks it.
+var mapTilePlaceholders = strings.NewReplacer(
+	"{z}", "0",
+	"{x}", "0",
+	"{y}", "0",
+	"{-y}", "0",
+	"{s}", "a",
+	"{r}", "",
+)
+
+func validateMapConfig() error {
+	template := PlacesMapTileURL.GetString()
+	if template == "" {
+		return nil
+	}
+
+	// The raw value may contain an API key, keep it out of the errors.
+	if !strings.Contains(template, "{z}") ||
+		!strings.Contains(template, "{x}") ||
+		(!strings.Contains(template, "{y}") && !strings.Contains(template, "{-y}")) {
+		return fmt.Errorf("invalid %s, it must contain the placeholders {z}, {x} and {y} (or {-y})", PlacesMapTileURL)
+	}
+
+	tile := mapTilePlaceholders.Replace(template)
+	if strings.ContainsAny(tile, "{}") {
+		return fmt.Errorf("invalid %s, it may only contain the placeholders {z}, {x}, {y}, {-y}, {s} and {r}", PlacesMapTileURL)
+	}
+
+	parsed, err := url.Parse(tile)
+	if err == nil {
+		isURL := (parsed.Scheme == "http" || parsed.Scheme == "https") && parsed.Host != ""
+		isPath := parsed.Scheme == "" && parsed.Host == "" && strings.HasPrefix(tile, "/")
+		if isURL || isPath {
+			return nil
+		}
+	}
+	return fmt.Errorf("invalid %s, expected a url like https://maps.example.com/{z}/{x}/{y}.png or a path like /tiles/{z}/{x}/{y}.png", PlacesMapTileURL)
+}
+
+func checkMapConfig() {
+	if err := validateMapConfig(); err != nil {
+		log.Fatalf("Could not configure the map: %s", err)
+	}
+}
+
 // InitConfig initializes the config, sets defaults etc.
 func InitConfig() {
 
@@ -934,6 +979,7 @@ func InitConfig() {
 	}
 
 	checkGeocoderConfig()
+	checkMapConfig()
 
 	if CorsEnable.GetBool() && ServicePublicURL.GetString() == "" {
 		log.Fatalf("service.publicurl is required when cors.enable is true")
