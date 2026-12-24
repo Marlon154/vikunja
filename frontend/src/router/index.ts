@@ -28,6 +28,10 @@ import UpcomingTasks from '@/views/tasks/ShowTasks.vue'
 
 import NotFoundComponent from '@/views/404.vue'
 
+function refuseLinkShares() {
+	return useAuthStore().authLinkShare ? {name: 'not-found'} : true
+}
+
 const router = createRouter({
 	history: createWebHistory(import.meta.env.BASE_URL),
 	scrollBehavior(to, from, savedPosition) {
@@ -459,6 +463,27 @@ const router = createRouter({
 			meta: {
 				showAsModal: true,
 			},
+		},
+		{
+			path: '/places',
+			name: 'places.index',
+			component: () => import('@/views/places/ListPlaces.vue'),
+			beforeEnter: refuseLinkShares,
+		},
+		{
+			path: '/places/new',
+			name: 'places.create',
+			component: () => import('@/views/places/NewPlace.vue'),
+			beforeEnter: refuseLinkShares,
+			meta: {
+				showAsModal: true,
+			},
+		},
+		{
+			path: '/nearby',
+			name: 'nearby.index',
+			component: () => import('@/views/places/Nearby.vue'),
+			beforeEnter: refuseLinkShares,
 		},
 		{
 			path: '/filters/new',

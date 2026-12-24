@@ -8,6 +8,8 @@
 			id="bottom-banners-actions"
 			class="bottom-banners__actions"
 		/>
+		<!-- Link shares have no places. -->
+		<NearbyBanner v-if="authStore.authUser" />
 		<OfflineBanner />
 		<AddToHomeScreen />
 		<UpdateNotification />
@@ -23,8 +25,12 @@ import AddToHomeScreen from '@/components/home/AddToHomeScreen.vue'
 import OfflineBanner from '@/components/home/OfflineBanner.vue'
 import UpdateNotification from '@/components/home/UpdateNotification.vue'
 import DemoMode from '@/components/home/DemoMode.vue'
+import NearbyBanner from '@/components/places/NearbyBanner.vue'
 import {bottomBannerRects, useBottomBannersOffset} from '@/composables/useBottomBanners'
 import {useIsRtl} from '@/composables/useIsRtl'
+import {useAuthStore} from '@/stores/auth'
+
+const authStore = useAuthStore()
 
 const stack = useTemplateRef<HTMLElement>('stack')
 const {width: viewportWidth, height: viewportHeight} = useWindowSize()
