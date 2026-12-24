@@ -157,7 +157,7 @@
 											:key="view.id"
 											:value="view.id"
 										>
-											{{ view.title }}
+											{{ getProjectViewTitle(view) }}
 										</option>
 									</select>
 								</div>
@@ -205,6 +205,7 @@ import {linkSharesQuery, createLinkShareDraft, useCreateLinkShareMutation, useDe
 import {PERMISSIONS} from '@/constants/permissions'
 import FormField from '@/components/input/FormField.vue'
 import {useCopyToClipboard} from '@/composables/useCopyToClipboard'
+import {getProjectViewTitle} from '@/helpers/projectView'
 import {getDisplayName} from '@/helpers/user'
 import {useConfigStore} from '@/stores/config'
 import {useProjectViews} from '@/composables/useProjectViews'

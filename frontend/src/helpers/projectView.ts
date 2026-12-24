@@ -1,5 +1,6 @@
 import type {ProjectView} from '@/client/generated'
 import {DEFAULT_PROJECT_VIEW_SETTINGS, type DefaultProjectViewKind} from '@/constants/projectView'
+import {i18n} from '@/i18n'
 
 export type ProjectViewSettings = Record<number, number>
 
@@ -9,6 +10,23 @@ export function getDefaultProjectView(views: readonly ProjectView[], preferredKi
 	return (preferredKind !== DEFAULT_PROJECT_VIEW_SETTINGS.FIRST
 		? views.find(view => view.view_kind === preferredKind)
 		: undefined) ?? views[0]
+}
+
+export function getProjectViewTitle(view: ProjectView) {
+	switch (view.title) {
+		case 'List':
+			return i18n.global.t('project.list.title')
+		case 'Gantt':
+			return i18n.global.t('project.gantt.title')
+		case 'Table':
+			return i18n.global.t('project.table.title')
+		case 'Kanban':
+			return i18n.global.t('project.kanban.title')
+		case 'Planner':
+			return i18n.global.t('project.planner.title')
+	}
+
+	return view.title ?? ''
 }
 
 /**
