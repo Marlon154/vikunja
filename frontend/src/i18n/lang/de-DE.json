@@ -119,7 +119,7 @@
 		"banner": "Du bist offline. Du siehst gespeicherte Daten.",
 		"pending": "{count} Änderung wartet auf die Synchronisierung | {count} Änderungen warten auf die Synchronisierung",
 		"writeUnavailable": "Du bist offline. Diese Änderung kann erst gespeichert werden, wenn du wieder online bist.",
-		"extrasUnavailable": "Labels, Zugewiesene und verwandte Aufgaben können offline nicht hinzugefügt werden. Entferne sie aus dem Titel oder versuche es erneut, sobald du wieder online bist.",
+		"extrasUnavailable": "Labels, Zugewiesene, Orte und verwandte Aufgaben können offline nicht hinzugefügt werden. Entferne sie aus dem Titel oder versuche es erneut, sobald du wieder online bist.",
 		"syncFailed": "Eine Änderung, die du offline an „{title}“ gemacht hast, konnte nicht gespeichert werden: {reason}"
 	},
 	"user": {
@@ -382,7 +382,7 @@
 				"duplicate": "Jede Art braucht ihr eigenes Zeichen.",
 				"example": "Beispiel: Lieferanten anrufen {label}dringend {project}Einkauf {priority}3 {assignee}anna",
 				"languages": "Sprachen für Quick Add Magic",
-				"languagesHelp": "Wörter für Datum, Wiederholung, Dauer und Beziehungen werden in diesen Sprachen verstanden und vorgeschlagen.",
+				"languagesHelp": "Wörter für Datum, Wiederholung, Dauer, Beziehungen und Orte werden in diesen Sprachen verstanden und vorgeschlagen.",
 				"dateOrder": "Quick Add Magic liest 7/12 als",
 				"dateOrderHelp": "Mit Punkten steht der Tag immer vorn: 7.12. ist der 7. Dezember.",
 				"dateOrders": {
@@ -876,8 +876,12 @@
 			"search": "Aufgaben durchsuchen",
 			"labelPlaceholder": "Nach Label filtern…",
 			"assigneePlaceholder": "Nach Zugewiesenen filtern…",
+			"placePlaceholder": "Nach Ort filtern…",
+			"nearMe": "In meiner Nähe",
+			"noPlaceNear": "Gerade ist keiner deiner Orte in der Nähe.",
 			"unknownLabel": "Unbekanntes Label #{id}",
 			"unknownProject": "Unbekanntes Projekt #{id}",
+			"unknownPlace": "Unbekannter Ort #{id}",
 			"until": "bis {date}"
 		},
 		"title": "Filter",
@@ -928,6 +932,7 @@
 					"createdBy": "Die Person, die die Aufgabe erstellt hat (abgeglichen mit dem Anmeldenamen)",
 					"labels": "Die der Aufgabe zugeordneten Labels",
 					"project": "Das Projekt, zu dem die Aufgabe gehört (nur verfügbar für gespeicherte Filter, nicht auf Projektebene)",
+					"places": "Die Orte der Aufgabe. Funktioniert nur mit =, !=, in und not in. Mit = null findest du Aufgaben ohne Ort, mit != null Aufgaben mit Ort. Wenn mehrere Orte gleich heißen oder ein Titel Sonderzeichen wie Klammern oder Kommas enthält, zeigt der Filter stattdessen die Nummer des Ortes",
 					"reminders": "Die Erinnerungen einer Aufgabe als Datumsfeld, gibt alle Aufgaben mit mindestens einer Erinnerung zurück, die dem Filter entspricht",
 					"created": "Datum und Uhrzeit, an dem die Aufgabe erstellt wurde",
 					"updated": "Datum und Uhrzeit, an dem die Aufgabe zuletzt geändert wurde"
@@ -957,6 +962,8 @@
 					"undoneHighPriority": "Findet Aufgaben, die nicht erledigt sind und Priorität Level mindestens 3 haben",
 					"assigneesIn": "Findet Aufgaben, die entweder „user1“ oder „user2“ zugewiesen sind",
 					"createdByEqual": "Findet Aufgaben, die von „user1“ erstellt wurden",
+					"placesIn": "Findet Aufgaben, die entweder den Ort „Supermarket“ oder „Bakery“ haben",
+					"placesNull": "Findet Aufgaben ohne Ort",
 					"priorityOneOrTwoPastDue": "Findet Aufgaben mit Priorität Level 1 oder 2 und einem Fälligkeitsdatum in der Vergangenheit"
 				}
 			}
@@ -1071,6 +1078,82 @@
 			"titlePlaceholder": "Gib einen Labelnamen an…",
 			"description": "Beschreibung",
 			"color": "Farbe"
+		}
+	},
+	"place": {
+		"title": "Orte",
+		"description": "Speichere die Orte, an die du gehst, zum Beispiel deinen Supermarkt, und füge sie den Aufgaben hinzu, die du dort erledigen möchtest.",
+		"visibility": "Wer eine Aufgabe sehen kann, sieht auch die Titel ihrer Orte. Wo sie liegen, siehst nur du. Besucher eines Link Shares sehen beides nicht.",
+		"hintsWhileOpen": "Hinweise, dass du in der Nähe eines Ortes bist, erscheinen nur, solange Vikunja geöffnet ist.",
+		"none": "Du hast noch keine Orte gespeichert.",
+		"spotCount": "Noch keine Position | {count} Standort | {count} Standorte",
+		"titlePlaceholder": "Zum Beispiel Supermarkt",
+		"create": {
+			"title": "Neuer Ort",
+			"success": "Der Ort wurde gespeichert."
+		},
+		"edit": {
+			"title": "Ort bearbeiten",
+			"success": "Der Ort wurde aktualisiert."
+		},
+		"delete": {
+			"title": "Ort löschen",
+			"text": "Dies löscht „{place}“ und entfernt den Ort von allen Aufgaben. Das kann nicht rückgängig gemacht werden.",
+			"success": "Der Ort wurde gelöscht."
+		},
+		"spots": {
+			"title": "Standorte",
+			"description": "Ein Ort kann mehrere Standorte haben, zum Beispiel jede Filiale eines Supermarkts. Du bist in der Nähe des Ortes, sobald du in der Nähe eines davon bist.",
+			"spot": "Standort {number}",
+			"add": "Standort hinzufügen",
+			"remove": "Standort {number} entfernen",
+			"address": "Adresse (optional)",
+			"search": "Adresse suchen",
+			"searchHint": "Bei der Suche sendet dieser Server den Text an seinen Dienst für die Adresssuche.",
+			"searchResults": "Keine Adresse gefunden | {count} Adresse gefunden | {count} Adressen gefunden",
+			"position": "Position",
+			"positionPlaceholder": "Zum Beispiel 52.5163, 13.3777",
+			"positionHint": "Koordinaten oder ein Link aus Google Maps, Apple Karten oder OpenStreetMap.",
+			"useMyPosition": "Meine Position verwenden",
+			"accuracy": "Diese Position ist nur auf etwa {meters} m genau. Prüfe sie vor dem Speichern.",
+			"radius": "Radius in Metern",
+			"radiusHint": "Innerhalb dieser Entfernung bist du in der Nähe des Standorts.",
+			"radiusInvalid": "Gib eine ganze Zahl von {min} bis {max} ein.",
+			"positionMissing": "Gib eine Position an oder entferne diesen Standort.",
+			"positionInvalid": "Das sind weder Koordinaten noch ein Kartenlink mit einer Position.",
+			"positionOutOfRange": "Diese Koordinaten gibt es nicht. Der Breitengrad reicht von -90 bis 90, der Längengrad von -180 bis 180.",
+			"positionShortLink": "Kurzlinks enthalten die Position nicht. Öffne den Link in deinem Browser und kopiere die lange Adresse von dort."
+		},
+		"map": {
+			"label": "Karte",
+			"show": "Karte anzeigen",
+			"hide": "Karte ausblenden",
+			"hint": "Klicke auf die Karte oder ziehe eine Markierung, um die Position von Standort {number} festzulegen.",
+			"source": "Die Karte kommt von {host}. Dort ist sichtbar, welche Gegend du dir ansiehst.",
+			"unavailable": "Die Karte konnte nicht geladen werden. Vielleicht ist ihr Server nicht erreichbar oder hat keine Karte dieser Gegend."
+		},
+		"position": {
+			"denied": "Vikunja darf deine Position nicht verwenden. Erlaube es in den Einstellungen deines Browsers oder Geräts und versuche es erneut.",
+			"insecure": "Dein Browser gibt deine Position nur an Seiten weiter, die über HTTPS geladen werden.",
+			"unavailable": "Deine Position konnte nicht bestimmt werden.",
+			"timeout": "Die Bestimmung deiner Position hat zu lange gedauert. Versuche es gleich noch einmal."
+		},
+		"nearby": {
+			"title": "In der Nähe",
+			"description": "Sieh dir deine offenen Aufgaben an den Orten an, in deren Nähe du gerade bist.",
+			"privacy": "Deine Position bleibt in diesem Browser. Um die Aufgaben anzuzeigen, fragt Vikunja den Server nach denen an den Orten in deiner Nähe.",
+			"hint": "Solange Vikunja geöffnet ist, sagt es dir auch Bescheid, wenn du in der Nähe eines Ortes mit offenen Aufgaben bist. Das gilt nur für dieses Gerät.",
+			"turnOff": "Meine Position nicht mehr verwenden",
+			"locating": "Deine Position wird bestimmt…",
+			"noPosition": "Noch keiner deiner Orte hat eine Position. Füge eine hinzu, damit Vikunja erkennt, wann du in der Nähe bist.",
+			"nothingNear": "Keiner deiner Orte ist in der Nähe.",
+			"closest": "Nächstgelegene Orte",
+			"away": "{distance} entfernt",
+			"noTasks": "Hier gibt es keine offenen Aufgaben.",
+			"tasksUnavailable": "Die Aufgaben konnten nicht geladen werden.",
+			"placesUnavailable": "Deine Orte konnten nicht geladen werden.",
+			"banner": "In deiner Nähe: {places}",
+			"openTasks": "{count} offene Aufgabe | {count} offene Aufgaben"
 		}
 	},
 	"sharing": {
@@ -1636,6 +1719,13 @@
 				"text2": "Es wird von allen Aufgaben entfernt und kann nicht wiederhergestellt werden."
 			}
 		},
+		"place": {
+			"placeholder": "Beginne zu schreiben, um einen Ort hinzuzufügen…",
+			"create": "Ort erstellen",
+			"remove": "Ort {place} entfernen",
+			"addSuccess": "Der Ort wurde hinzugefügt.",
+			"removeSuccess": "Der Ort wurde entfernt."
+		},
 		"priority": {
 			"unset": "Nicht eingestellt",
 			"low": "Niedrig",
@@ -1769,6 +1859,7 @@
 				"newLabel": "neues Label",
 				"noTask": "Keine offene Aufgabe passt zu „{query}“",
 				"noUser": "Niemand mit Zugriff passt zu „{query}“",
+				"noPlace": "Kein Ort passt zu „{query}“",
 				"searching": "Suche …",
 				"move": "bewegen",
 				"pick": "auswählen",
@@ -1797,6 +1888,9 @@
 				"priority": "Priorität",
 				"assignee": "Zugewiesen an",
 				"taskNotFound": "Aufgabe „{task}“ nicht gefunden, bleibt im Titel",
+				"place": "Ort",
+				"placeNotFound": "Ort „{place}“ nicht gefunden, bleibt im Titel",
+				"placeAmbiguous": "mehrere Orte heißen „{place}“, bleibt im Titel",
 				"userNotFound": "„{user}“ nicht gefunden, bleibt im Titel",
 				"magicOnly": "Nur Magie: Der Text wird unverändert zum Titel"
 			},
@@ -1809,6 +1903,7 @@
 				"repeat": "Stunden bis Jahre, deine Arbeitswoche oder bestimmte Tage",
 				"duration": "wie lange die Aufgabe dauert; so viel Zeit reserviert der Planer",
 				"relations": "Titel oder Nummer einer anderen Aufgabe",
+				"places": "einer deiner gespeicherten Orte, auch mehrere",
 				"subtasks": "Unteraufgaben",
 				"subtasksNote": "Rücke eine Zeile unter einer anderen ein. Umschalt ↵ beginnt eine neue Zeile.",
 				"literal": "Wie eingegeben",
@@ -1907,6 +2002,7 @@
 			"doneAndBack": "Aufgabe markieren und zurückgehen",
 			"assign": "Diese Aufgabe jemandem zuweisen",
 			"labels": "Dieser Aufgabe ein Label hinzufügen",
+			"places": "Orte zu dieser Aufgabe hinzufügen",
 			"dueDate": "Ändere das Fälligkeitsdatum dieser Aufgabe",
 			"attachment": "Einen Anhang dieser Aufgabe hinzufügen",
 			"related": "Ändere die Abhängigen Aufgaben dieser Aufgabe",
@@ -2178,6 +2274,11 @@
 		"15003": "Du hast bereits einen Account dieses Anbieters verknüpft. Hebe zuerst dessen Verknüpfung auf.",
 		"15004": "Dieser verknüpfte Account existiert nicht.",
 		"20001": "Tokens können nicht gespeichert werden, weil diese Vikunja-Instanz kein festes Secret hat. Bitte die Administration, service.secret zu setzen.",
+		"21001": "Der Ort existiert nicht.",
+		"21002": "Dieser Ort ist ungültig. Prüfe Titel, Positionen und Radien.",
+		"21003": "Dieser Ort ist der Aufgabe bereits zugeordnet.",
+		"21004": "Die Adresssuche ist gerade nicht verfügbar. Versuche es später erneut oder gib die Position selbst ein.",
+		"21005": "Zurzeit gibt es zu viele Adresssuchen. Warte ein paar Sekunden und versuche es erneut.",
 		"error": "Fehler",
 		"success": "Erfolgreich",
 		"0001": "Das darfst du nicht tun."
