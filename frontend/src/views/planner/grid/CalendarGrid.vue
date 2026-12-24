@@ -665,6 +665,9 @@ $gutter-width-mobile: 2.6rem;
 	align-items: center;
 	justify-content: flex-end;
 	padding-inline-end: .35rem;
+	// Two lines, as "Ganzer Tag" takes in the narrow gutter, are no taller than one row of tasks.
+	line-height: 1.1;
+	text-align: end;
 }
 
 .all-day-cell {
