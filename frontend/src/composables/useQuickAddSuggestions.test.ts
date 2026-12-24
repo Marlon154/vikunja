@@ -9,7 +9,7 @@ const sdk = vi.hoisted(() => ({
 	labelsList: vi.fn(async () => ({data: {items: [], total_pages: 1}})),
 	projectsList: vi.fn(async () => ({data: {items: [], total_pages: 1}})),
 	placesList: vi.fn(),
-	userShow: vi.fn(async () => ({data: {id: 1}})),
+	userShow: vi.fn(),
 }))
 vi.mock('@/client/generated', () => sdk)
 
@@ -98,6 +98,7 @@ async function typing(initial: string) {
 
 describe('places in quick add suggestions', () => {
 	beforeEach(() => {
+		sdk.userShow.mockResolvedValue({data: {id: 1}})
 		sdk.placesList.mockReset()
 		sdk.placesList.mockResolvedValue({data: {
 			items: PLACES,
@@ -168,6 +169,37 @@ describe('places in quick add suggestions', () => {
 		const {suggestions, wrapper} = await typing('Milk place:')
 
 		expect(suggestions.isOpen.value).toBe(false)
+		wrapper.unmount()
+	})
+
+	it('suggests them for the word of another language and keeps that word', async () => {
+		sdk.userShow.mockResolvedValue({data: {
+			id: 1,
+			settings: {frontend_settings: {quick_add_magic_languages: ['de', 'en']}},
+		}})
+		const {suggestions, text, wrapper} = await typing('Milch ort:')
+
+		expect(suggestions.items.value).toHaveLength(PLACES.length)
+		// The title is enough, no number is needed.
+		expect(suggestions.items.value.map(({value}) => value)).toEqual(
+			expect.arrayContaining(['Aldi', 'Lidl (Nord)', 'My home office']))
+		for (const [index, item] of suggestions.items.value.entries()) {
+			text.value = 'Milch ort:'
+			suggestions.caret.value = text.value.length
+			await nextTick()
+			suggestions.select(index)
+			expect(text.value).toMatch(/^Milch ort:/)
+			const [{name}] = findPlaces(text.value, ['de'])
+			expect(`place-${findNamedPlace(PLACES, name)?.id}`).toBe(item.key)
+			await nextTick()
+		}
+		wrapper.unmount()
+	})
+
+	it('suggests nothing for the word of a language that is not active', async () => {
+		const {suggestions, wrapper} = await typing('Milch ort:')
+
+		expect(suggestions.token.value).toBeNull()
 		wrapper.unmount()
 	})
 })

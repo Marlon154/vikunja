@@ -1,14 +1,30 @@
+import {QUICK_ADD_LANGUAGES, type QuickAddLanguage} from './languages'
+
 export type RelationKeyword = 'under' | 'after' | 'blocked' | 'related'
 export type Keyword = RelationKeyword | 'place'
 
-// Not localized, like the phrases for dates.
-const KEYWORDS: readonly Keyword[] = ['under', 'after', 'blocked', 'related', 'place']
+/** What is typed before the colon. A word must mean the same in every language that has it. */
+export const KEYWORD_WORDS: Record<QuickAddLanguage, Record<Keyword, string>> = {
+	en: {
+		under: 'under',
+		after: 'after',
+		blocked: 'blocked',
+		related: 'related',
+		place: 'place',
+	},
+	de: {
+		under: 'unter',
+		after: 'nach',
+		// "blockiert:" would read as this task blocking the other one.
+		blocked: 'blockiert-von',
+		related: 'verwandt',
+		place: 'ort',
+	},
+}
 
-// One pass for all keywords, so a quoted name can hold another keyword without it being picked up.
-const PREFIX = `((?:${KEYWORDS.join('|')}):)`
-const ITEM_REGEX = new RegExp(`(^| )${PREFIX}("[^"]+"|'[^']+'|[^ "'][^ ]*)(?=$| )`, 'gi')
-const QUOTED_AT_CARET = new RegExp(`(?:^| )${PREFIX}(["'])((?:(?!\\2).)*)$`, 'i')
-const PLAIN_AT_CARET = new RegExp(`(?:^| )${PREFIX}((?:[^ "'][^ ]*)?)$`, 'i')
+const KEYWORDS = new Map(QUICK_ADD_LANGUAGES.flatMap(language =>
+	(Object.entries(KEYWORD_WORDS[language]) as [Keyword, string][])
+		.map(([keyword, word]) => [word, keyword] as const)))
 
 export interface KeywordItem {
 	keyword: Keyword,
@@ -19,10 +35,23 @@ export interface KeywordItem {
 	to: number,
 }
 
-const keywordOf = (prefix: string) => prefix.slice(0, -1).toLowerCase() as Keyword
+/** Any keyword of these languages with its colon, in a group. Without a language that is nothing. */
+function anyPrefix(languages: readonly QuickAddLanguage[]): string {
+	const words = languages.flatMap(language => Object.values(KEYWORD_WORDS[language]))
+	return `((?:${words.join('|') || '(?!)'}):)`
+}
 
-export function findKeywordItems(text: string): KeywordItem[] {
-	return [...text.matchAll(ITEM_REGEX)].map(match => {
+// One pass for all keywords, so a quoted name can hold another keyword without it being picked up.
+function itemRegex(languages: readonly QuickAddLanguage[]): RegExp {
+	return new RegExp(`(^| )${anyPrefix(languages)}("[^"]+"|'[^']+'|[^ "'][^ ]*)(?=$| )`, 'gi')
+}
+
+function keywordOf(prefix: string): Keyword {
+	return KEYWORDS.get(prefix.slice(0, -1).toLowerCase())!
+}
+
+export function findKeywordItems(text: string, languages: readonly QuickAddLanguage[]): KeywordItem[] {
+	return [...text.matchAll(itemRegex(languages))].map(match => {
 		const [, space, prefix, value] = match
 		const from = match.index + space.length
 		const raw = prefix + value
@@ -36,8 +65,8 @@ export function findKeywordItems(text: string): KeywordItem[] {
 	})
 }
 
-export function withoutKeywordItems(text: string): string {
-	return text.replace(ITEM_REGEX, '').trimStart()
+export function withoutKeywordItems(text: string, languages: readonly QuickAddLanguage[]): string {
+	return text.replace(itemRegex(languages), '').trimStart()
 }
 
 export interface KeywordAtCaret {
@@ -48,8 +77,11 @@ export interface KeywordAtCaret {
 }
 
 /** The keyword item being typed right before the caret. */
-export function keywordItemAtCaret(before: string): KeywordAtCaret | null {
-	const quoted = before.match(QUOTED_AT_CARET)
+export function keywordItemAtCaret(
+	before: string,
+	languages: readonly QuickAddLanguage[],
+): KeywordAtCaret | null {
+	const quoted = before.match(new RegExp(`(?:^| )${anyPrefix(languages)}(["'])((?:(?!\\2).)*)$`, 'i'))
 	if (quoted) {
 		return {
 			keyword: keywordOf(quoted[1]),
@@ -58,7 +90,7 @@ export function keywordItemAtCaret(before: string): KeywordAtCaret | null {
 			query: quoted[3],
 		}
 	}
-	const plain = before.match(PLAIN_AT_CARET)
+	const plain = before.match(new RegExp(`(?:^| )${anyPrefix(languages)}((?:[^ "'][^ ]*)?)$`, 'i'))
 	return plain && {
 		keyword: keywordOf(plain[1]),
 		prefix: plain[1],

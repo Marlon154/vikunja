@@ -4,15 +4,16 @@ import {createPinia, setActivePinia} from 'pinia'
 import {queryClient} from '@/client/queryClient'
 import {useAuthStore} from '@/stores/auth'
 
-import {DATE_PHRASES, REPEAT_PHRASES} from './activeToken'
 import {
 	formatTokenValue,
 	getActiveToken,
 	getPrefixesError,
 	getQuickAddTokens,
 	parseTaskText,
+	PHRASES,
 	PrefixMode,
 	resolvePrefixes,
+	toSyntax,
 } from '.'
 import type {QuickAddToken} from '.'
 
@@ -70,6 +71,22 @@ describe('getQuickAddTokens', () => {
 	it('marks repeats on named weekdays', () => {
 		expect(tokensOf('Stand-up every mon, wed and fri')).toEqual([
 			['repeat', 'every mon, wed and fri'],
+		])
+	})
+
+	it('marks the words of every active language', () => {
+		const syntax = {...toSyntax(PrefixMode.Default)!, languages: ['de', 'en']} as const
+		expect(tokensOf('Müll *haushalt am 7.12. um 9 Uhr rausbringen jeden zweiten Montag für 15 min nach:"Tonne putzen"', syntax)).toEqual([
+			['label', '*haushalt'],
+			['date', 'am 7.12. um 9 Uhr'],
+			['repeat', 'jeden zweiten Montag'],
+			['duration', 'für 15 min'],
+			['relation', 'nach:"Tonne putzen"'],
+		])
+		expect(tokensOf('Review tomorrow um 14 Uhr !3 every week', syntax)).toEqual([
+			['date', 'tomorrow um 14 Uhr'],
+			['priority', '!3'],
+			['repeat', 'every week'],
 		])
 	})
 
@@ -317,12 +334,12 @@ describe('the edges of a completion', () => {
 		expect(phrasesOf(text)).toEqual(expected)
 	})
 
-	it.each(DATE_PHRASES)('knows the date "%s"', phrase => {
+	it.each(PHRASES.en.dates)('knows the date "%s"', phrase => {
 		expect(phrase).not.toBe('')
 		expect(phrasesOf(phrase.slice(0, -1))).toContain(`date: ${phrase}`)
 	})
 
-	it.each(REPEAT_PHRASES)('knows the repeat "%s"', phrase => {
+	it.each(PHRASES.en.repeats)('knows the repeat "%s"', phrase => {
 		expect(phrase).not.toBe('')
 		expect(phrasesOf(phrase.slice(0, -1))).toContain(`repeat: ${phrase}`)
 	})

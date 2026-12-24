@@ -21,7 +21,10 @@ const sdk = vi.hoisted(() => ({
 	labelsList: vi.fn(async () => ({data: {items: [], total_pages: 1}})),
 	projectsList: vi.fn(async () => ({data: {items: [], total_pages: 1}})),
 	placesList: vi.fn(async () => ({data: {items: [], total_pages: 1}})),
-	userShow: vi.fn(async () => ({data: {id: 1}})),
+	userShow: vi.fn(async () => ({data: {
+		id: 1,
+		settings: {frontend_settings: {quick_add_magic_languages: ['en', 'de']}},
+	}})),
 	projectsRead: vi.fn(async () => ({data: {id: 1, title: 'Test'}})),
 }))
 
@@ -113,6 +116,7 @@ describe('QuickActions', () => {
 		// Either of them can be meant, and a search may find too much.
 		['place:Home', '', 'places in 2, 3'],
 		['milk place:Rewe', 'milk place:Rewe', ''],
+		['Milch ort:Aldi ort:Rewe', 'Milch ort:Rewe', 'places in 1'],
 	])('searches the tasks at a place for "%s"', async (query, q, filter) => {
 		const queryClient = new QueryClient()
 		queryClient.setQueryData(placeKeys.list(), ['Aldi', 'Home', 'home'].map((title, index) => normalizePlace({

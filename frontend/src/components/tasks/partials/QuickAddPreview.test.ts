@@ -7,6 +7,7 @@ import {beforeEach, describe, expect, it, vi} from 'vitest'
 
 import {normalizePlace} from '@/client/queries/places'
 import en from '@/i18n/lang/en.json'
+import {PrefixMode, toSyntax, type QuickAddLanguage} from '@/modules/quickAddMagic'
 
 vi.mock('@/client/generated', () => ({
 	labelsList: vi.fn(async () => ({data: {items: [], total_pages: 1}})),
@@ -23,6 +24,14 @@ vi.mock('@/composables/usePlaces', () => ({
 		}))),
 		isPending,
 	}),
+}))
+
+const languages = ref<QuickAddLanguage[]>(['en'])
+vi.mock('@/composables/useQuickAddPrefixes', () => ({
+	useQuickAddPrefixes: () => computed(() => ({
+		...toSyntax(PrefixMode.Default)!,
+		languages: languages.value,
+	})),
 }))
 
 import QuickAddPreview from './QuickAddPreview.vue'
@@ -54,6 +63,22 @@ function preview(text: string) {
 describe('places in the quick add preview', () => {
 	beforeEach(() => {
 		isPending.value = false
+		languages.value = ['en']
+	})
+
+	it('reads the word of every active language', () => {
+		expect(preview('Milch ort:aldi ')).toEqual({
+			title: null,
+			chips: [],
+		})
+		languages.value = ['de', 'en']
+		expect(preview('Milch ort:aldi ort:Rewe ')).toEqual({
+			title: '“Milch ort:Rewe”',
+			chips: [
+				['is-ok', 'PlaceAldi'],
+				['is-warn', 'Placeno place “Rewe”, stays in the title'],
+			],
+		})
 	})
 
 	it('shows each place once, by its own title', () => {

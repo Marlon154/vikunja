@@ -4,8 +4,8 @@
     "@stryker-mutator/vitest-runner"
   ],
   "mutate": [
-    "src/modules/quickAddMagic/*.ts",
-    "!src/modules/quickAddMagic/*.test.ts",
+    "src/modules/quickAddMagic/**/*.ts",
+    "!src/modules/quickAddMagic/**/*.test.ts",
     "!src/modules/quickAddMagic/types.ts",
     "!src/modules/quickAddMagic/index.ts",
     "src/helpers/filters.ts",

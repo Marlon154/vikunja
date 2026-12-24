@@ -1,16 +1,39 @@
 import {calculateDayInterval} from '@/helpers/time/calculateDayInterval'
 import {getDateWithTime, getUserDefaultTimeParts} from '@/helpers/time/getDateWithTime'
 import {replaceAll} from '@/helpers/replaceAll'
+import {DEFAULT_DATE_ORDER, type DateOrder} from './dateOrder'
+import {parseGermanDate} from './german/dates'
+import {findGermanTime} from './german/times'
+import {DEFAULT_LANGUAGES, type QuickAddLanguage} from './languages'
 import {numberWordsRegexGroup, parseAmount} from './numberWords'
+import {withoutRanges} from './textCleanup'
+import {findAtTime} from './timeParser'
+import type {TextRange} from './types'
 
 export interface dateParseResult {
 	newText: string,
 	date: Date | null,
+	/** What was read as the date and time, when the parser knows. */
+	ranges?: TextRange[],
 }
 
 interface dateFoundResult {
 	foundText: string | null,
 	date: Date | null,
+}
+
+interface DateRules {
+	dateOrder: DateOrder,
+	/** "7/12", "7.12." and "7.": off where another language reads them, which knows when they are no due date. */
+	withNumbers: boolean,
+	/** "jan 21" */
+	withMonthNames: boolean,
+}
+
+const DEFAULT_RULES: DateRules = {
+	dateOrder: DEFAULT_DATE_ORDER,
+	withNumbers: true,
+	withMonthNames: true,
 }
 
 const monthsRegexGroup = '(january|february|march|april|june|july|august|september|october|november|december|jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)'
@@ -33,7 +56,7 @@ function matchDateAtBoundary(text: string, pattern: string): RegExpExecArray | n
 
 		// A range like "31.12.2026 - 01.01.2027" describes the task, it is not a due date
 		const isRangeStart = /^[-–—] ?[0-9]+[./-][0-9]/.test(text.substring(matchEnd))
-		const isRangeEnd = /[0-9][./-][0-9]+\.? [-–—]$/.test(text.substring(0, result.index))
+		const isRangeEnd = /[0-9](\.|[./-][0-9]+\.?) [-–—]$/.test(text.substring(0, result.index))
 		if (isRangeStart || isRangeEnd) continue
 
 		if (isAtStart || isAtEnd) return result
@@ -52,7 +75,39 @@ function matchesDateExpr(text: string, dateExpr: string): boolean {
 	return text.match(new RegExp('(^| )' + dateExpr + '(?![a-z0-9_])', 'gi')) !== null
 }
 
-export const parseDate = (text: string, now: Date = new Date()): dateParseResult => {
+export const parseDate = (
+	text: string,
+	now: Date = new Date(),
+	languages: readonly QuickAddLanguage[] = DEFAULT_LANGUAGES,
+	dateOrder: DateOrder = DEFAULT_DATE_ORDER,
+): dateParseResult => {
+	const isEnglish = languages.includes('en')
+	const isGerman = languages.includes('de')
+	const german = isGerman ? parseGermanDate(text, now, dateOrder) : null
+	if (german !== null) {
+		return german
+	}
+
+	const rules = {
+		dateOrder,
+		withNumbers: !isGerman,
+		withMonthNames: isEnglish,
+	}
+	const parseOther = isEnglish ? parseEnglishDate : parseNumericDate
+	const time = isGerman && findAtTime(text) === null ? findGermanTime(text) : null
+	if (time === null) {
+		return parseOther(text, now, rules)
+	}
+
+	// Languages mix within a title: "Review tomorrow um 14 Uhr".
+	const rest = withoutRanges(text, [time])
+	const {newText, date} = parseOther(rest, now, rules)
+	const due = date ?? new Date(now)
+	due.setHours(time.hours, time.minutes, 0, 0)
+	return date === null ? {newText: rest, date: due, ranges: [time]} : {newText, date: due}
+}
+
+const parseEnglishDate = (text: string, now: Date, rules: DateRules): dateParseResult => {
 	if (matchesDateExpr(text, 'today')) {
 		return addTimeToDate(text, getDateFromInterval(calculateDayInterval('today')), 'today')
 	}
@@ -98,7 +153,7 @@ export const parseDate = (text: string, now: Date = new Date()): dateParseResult
 		return addTimeToDate(text, parsed.date, parsed.foundText, true)
 	}
 
-	parsed = getDayFromText(text.trimEnd(), now)
+	parsed = getDayFromText(text.trimEnd(), now, rules.withNumbers)
 	if (parsed.date !== null) {
 		const month = getMonthFromText(text, parsed.date)
 		return addTimeToDate(month.newText, month.date, parsed.foundText, true)
@@ -109,7 +164,11 @@ export const parseDate = (text: string, now: Date = new Date()): dateParseResult
 		return addTimeToDate(text, parsed.date, parsed.foundText)
 	}
 
-	parsed = getDateFromText(text, now)
+	return parseNumericDate(text, now, rules)
+}
+
+const parseNumericDate = (text: string, now: Date, rules: DateRules): dateParseResult => {
+	const parsed = getDateFromText(text, now, rules)
 
 	if (parsed.date === null) {
 		const time = addTimeToDate(text, new Date(now), parsed.foundText)
@@ -137,30 +196,10 @@ const addTimeToDate = (text: string, date: Date, previousMatch: string | null, u
 		}
 	}
 
-	const timeRegex = ' (at|@) ([0-9][0-9]?(:[0-9][0-9])?( ?(a|p)m)?)'
-	const matcher = new RegExp(timeRegex, 'ig')
-	const results = matcher.exec(text)
+	const time = findAtTime(text)
 
-	if (results !== null) {
-		const time = results[2]
-		const parts = time.split(':')
-		let hours = parseInt(parts[0])
-		let minutes = 0
-		if (time.toLowerCase().endsWith('pm')) {
-			if (hours !== 12) {
-				hours += 12
-			}
-		} else if (time.toLowerCase().endsWith('am') && hours === 12) {
-			hours = 0
-		}
-		if (parts.length > 1) {
-			minutes = parseInt(parts[1])
-		}
-
-		date.setHours(hours)
-		date.setMinutes(minutes)
-		date.setSeconds(0)
-		date.setMilliseconds(0)
+	if (time !== null) {
+		date.setHours(time.hours, time.minutes, 0, 0)
 	} else if (useDefaultTime) {
 		// Only a configured default applies, otherwise the time stays as parsed
 		const defaultTime = getUserDefaultTimeParts()
@@ -169,28 +208,32 @@ const addTimeToDate = (text: string, date: Date, previousMatch: string | null, u
 		}
 	}
 
-	const replace = results !== null ? results[0] : previousMatch
+	const replace = time !== null ? text.slice(time.from - 1, time.to) : previousMatch
 	return {
 		newText: replaceAll(text, replace, '').trim(),
 		date,
 	}
 }
 
-export const getDateFromText = (text: string, now: Date = new Date()) => {
-	const datePatterns: string[] = [
-		'(?<found>(?<month>[0-9][0-9]?)\\/(?<day>[0-9][0-9]?)(\\/(?<year>[0-9][0-9]([0-9][0-9])?))?)',
+function getDatePatterns({dateOrder, withNumbers}: DateRules): string[] {
+	const [first, second] = dateOrder === 'dayFirst' ? ['day', 'month'] : ['month', 'day']
+	return !withNumbers ? [] : [
+		`(?<found>(?<${first}>[0-9][0-9]?)\\/(?<${second}>[0-9][0-9]?)(\\/(?<year>[0-9][0-9]([0-9][0-9])?))?)`,
 		'(?<found>(?<year>[0-9][0-9][0-9][0-9]?)\\/(?<month>[0-9][0-9]?)\\/(?<day>[0-9][0-9]))',
 		'(?<found>(?<year>[0-9][0-9][0-9][0-9]?)-(?<month>[0-9][0-9]?)-(?<day>[0-9][0-9]))',
-		'(?<found>(?<day>[0-9][0-9]?)\\.(?<month>[0-9][0-9]?)(\\.(?<year>[0-9][0-9]([0-9][0-9])?))?)',
+		'(?<found>(?<day>[0-9][0-9]?)\\.(?<month>[0-9][0-9]?)(\\.(?<year>[0-9][0-9]([0-9][0-9])?)?)?)',
+		'(?<found>(?<day>[0-9][0-9]?)\\. (?<month>[0-9][0-9]?)\\.( (?<year>[0-9][0-9][0-9][0-9]))?)',
 	]
+}
 
+export const getDateFromText = (text: string, now: Date = new Date(), rules: DateRules = DEFAULT_RULES) => {
 	let result: string | null = null
 	let results: RegExpExecArray | null
 	let foundText: string | null = ''
 	let containsYear = true
 
 	// 1. Try parsing the text as a "usual" date, like 2021-06-24 or "06/24/2021" or "27/01" or "01/27"
-	for (const datePattern of datePatterns) {
+	for (const datePattern of getDatePatterns(rules)) {
 		results = matchDateAtBoundary(text, datePattern)
 		if (results !== null) {
 			const {day, month, year, found} = {...results.groups}
@@ -213,8 +256,9 @@ export const getDateFromText = (text: string, now: Date = new Date()) => {
 	}
 
 	// 2. Try parsing the date as something like "jan 21" or "21 jan"
-	if (result === null) {
-		const monthRegex = new RegExp(`(^| )(${monthsRegexGroup} [0-9][0-9]?|[0-9][0-9]? ${monthsRegexGroup})`, 'ig')
+	if (result === null && rules.withMonthNames) {
+		// Not the "august 20" of "august 2027"
+		const monthRegex = new RegExp(`(^| )(${monthsRegexGroup} [0-9][0-9]?(?![0-9])|[0-9][0-9]? ${monthsRegexGroup})`, 'ig')
 		results = monthRegex.exec(text)
 		result = results === null ? null : `${results[0]} ${now.getFullYear()}`.trim()
 		foundText = results === null ? '' : results[0].trim()
@@ -351,10 +395,11 @@ const getDateFromWeekday = (text: string, date: Date = new Date()): dateFoundRes
 	}
 }
 
-const getDayFromText = (text: string, now: Date = new Date()) => {
+const getDayFromText = (text: string, now: Date = new Date(), withNumbers = true) => {
 	// Only match ordinals when followed by end-of-string, time expressions, or month names
 	// This prevents matching "2nd Floor" or "13th floor" as dates
-	const matcher = new RegExp('(^| )(([1-2][0-9])|(3[01])|(0?[1-9]))(st|nd|rd|th|\\.)(?=$| at | @ | ' + monthsRegexGroup + ')', 'ig')
+	// The "12." of "7. 12." is a month
+	const matcher = new RegExp('(^|(?<![0-9]\\.) )(([1-2][0-9])|(3[01])|(0?[1-9]))(st|nd|rd|th' + (withNumbers ? '|\\.' : '') + ')(?=$| at | @ | ' + monthsRegexGroup + ')', 'ig')
 	const results = matcher.exec(text)
 	if (results === null) {
 		return {

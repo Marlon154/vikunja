@@ -263,6 +263,49 @@ describe('General user settings', () => {
 		})
 	})
 
+	it('saves the languages and the date order of quick add magic', async () => {
+		seedAccount()
+		sdk.patchUserSettingsRead.mockResolvedValue({data: {}, response: {status: 200}})
+		wrapper = await mountComponent()
+		await flushPromises()
+
+		const languages = wrapper.find('[data-cy=quickAddLanguages]')
+		const boxes = wrapper.findAllComponents(FormCheckbox).filter(box => languages.element.contains(box.element))
+		const dateOrder = wrapper.find('select[data-cy=quickAddDateOrder]')
+		const checked = () => boxes.map(box => box.props('modelValue'))
+
+		// The interface is English and nothing is chosen yet.
+		expect(boxes.map(box => box.props('label'))).toEqual(['Deutsch', 'English'])
+		expect(checked()).toEqual([false, true])
+		expect((dateOrder.element as HTMLSelectElement).value).toBe('monthFirst')
+
+		boxes[0].vm.$emit('update:modelValue', true)
+		await flushPromises()
+		expect(checked()).toEqual([true, true])
+		await dateOrder.setValue('dayFirst')
+		await wrapper.find('.sticky-save button').trigger('click')
+		await flushPromises()
+
+		expect(sdk.patchUserSettingsRead.mock.calls[0][0].body).toStrictEqual({
+			frontend_settings: {
+				quick_add_magic_languages: ['de', 'en'],
+				quick_add_magic_date_order: 'dayFirst',
+			},
+		})
+	})
+
+	it('hides the languages and the date order while quick add magic is off', async () => {
+		seedAccount()
+		wrapper = await mountComponent()
+		await flushPromises()
+		expect(wrapper.find('[data-cy=quickAddLanguages]').exists()).toBe(true)
+
+		const modeSelect = wrapper.findAll('select').find(select => select.find('option[value="custom"]').exists())!
+		await modeSelect.setValue('disabled')
+		expect(wrapper.find('[data-cy=quickAddLanguages]').exists()).toBe(false)
+		expect(wrapper.find('select[data-cy=quickAddDateOrder]').exists()).toBe(false)
+	})
+
 	it('maps the quick add magic characters and refuses a duplicate', async () => {
 		seedAccount()
 		sdk.patchUserSettingsRead.mockResolvedValue({data: {}, response: {status: 200}})

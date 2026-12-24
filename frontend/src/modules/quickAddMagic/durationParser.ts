@@ -1,10 +1,15 @@
 import {DURATION_BODY, parseDuration} from '@/helpers/time/taskDuration'
+import {findGermanDuration} from './german/durations'
+import {DEFAULT_LANGUAGES, inParsingOrder, type QuickAddLanguage} from './languages'
 import {NUMBER_WORDS, numberWordsRegexGroup} from './numberWords'
+import {withSeparators} from './textCleanup'
+import type {TextRange} from './types'
 
 export interface durationParsedResult {
 	textWithoutMatched: string,
 	// Seconds.
 	duration: number | null,
+	range?: TextRange,
 }
 
 const WORDS: Record<string, number> = {
@@ -30,18 +35,38 @@ function toSeconds(body: string): number | null {
 	return parseDuration(digits, {needsUnit: true})
 }
 
-export const getDuration = (text: string): durationParsedResult => {
+type FoundDuration = TextRange & {seconds: number}
+
+function findEnglishDuration(text: string): FoundDuration | null {
 	const match = DURATION_REGEX.exec(text)
-	const duration = match ? toSeconds(match[2]) : null
-	if (match === null || !duration) {
-		return {
-			textWithoutMatched: text,
-			duration: null,
+	const seconds = match ? toSeconds(match[2]) : null
+	return match === null || !seconds
+		? null
+		: {from: match.index + match[1].length, to: match.index + match[0].length, seconds}
+}
+
+const FINDERS: Record<QuickAddLanguage, (text: string) => FoundDuration | null> = {
+	en: findEnglishDuration,
+	de: findGermanDuration,
+}
+
+export const getDuration = (
+	text: string,
+	languages: readonly QuickAddLanguage[] = DEFAULT_LANGUAGES,
+): durationParsedResult => {
+	for (const language of inParsingOrder(languages)) {
+		const found = FINDERS[language](text)
+		if (found !== null) {
+			const cut = withSeparators(text, found)
+			return {
+				textWithoutMatched: text.slice(0, cut.from) + text.slice(cut.to),
+				duration: found.seconds,
+				range: found,
+			}
 		}
 	}
-
 	return {
-		textWithoutMatched: text.slice(0, match.index) + text.slice(match.index + match[0].length),
-		duration,
+		textWithoutMatched: text,
+		duration: null,
 	}
 }

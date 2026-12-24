@@ -2,6 +2,8 @@ import type {Page} from '@playwright/test'
 
 import {PlaceFactory} from '../../factories/place'
 import {TaskFactory} from '../../factories/task'
+import {UserFactory} from '../../factories/user'
+import {login} from '../../support/authenticateUser'
 import {expect, test} from '../../support/fixtures'
 import {apiV2, recordRequests, SUPERMARKET} from '../../support/places'
 import {createProjects} from '../project/prepareProjects'
@@ -75,5 +77,34 @@ test.describe('Places in quick add', () => {
 		await input.press('Enter')
 		await expect(task(page, 'Buy rolls place:Bakery')).toBeVisible()
 		await expect(page.locator('.tasks .place-chip')).toHaveCount(0)
+	})
+
+	test('knows the German word next to the English one', async ({page, apiContext}) => {
+		const [user] = await UserFactory.create(1, {
+			language: 'de-DE',
+			frontend_settings: JSON.stringify({}),
+		})
+		await login(page, apiContext, user)
+		await page.goto('/projects/1/1')
+		const input = page.locator('.task-add textarea')
+		await page.locator('.quick-add-magic-trigger-btn').click()
+		await expect(page.locator('.quick-add-cheat-sheet code').filter({hasText: /^(ort|place):/})).toHaveText([
+			'ort:Supermarkt',
+			'ort:"Alte Post"',
+			'place:Supermarket',
+			'place:"Post office"',
+		])
+		await page.keyboard.press('Escape')
+
+		await input.pressSequentially('Milch kaufen morgen ort:lid')
+		await expect(options(page)).toHaveText([/Lidl \(Nord\)/])
+		await input.press('Enter')
+		await expect(input).toHaveValue('Milch kaufen morgen ort:"Lidl (Nord)" ')
+		await input.pressSequentially('place:supermarket ort:Hornbach ')
+		await expect(preview(page)).toContainText('Milch kaufen ort:Hornbach')
+		await input.press('Enter')
+
+		await expect(input).toHaveValue('')
+		await expect(task(page, 'Milch kaufen ort:Hornbach').locator('.place-chip')).toHaveText(['Lidl (Nord)', 'Supermarket'])
 	})
 })

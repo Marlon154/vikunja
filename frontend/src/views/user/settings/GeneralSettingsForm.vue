@@ -254,7 +254,7 @@
 				/>
 			</FormField>
 			<!-- Not a FormField: its label would toggle the first day when clicked. -->
-			<div class="field work-week-field">
+			<div class="field labelled-group">
 				<span :id="workWeekLabelId">{{ $t('user.settings.general.workWeek') }}</span>
 				<div>
 					<WeekdayPicker
@@ -368,6 +368,45 @@
 					{{ $t('user.settings.quickAddMagic.example', {...customPrefixes}) }}
 				</p>
 			</div>
+			<template v-if="settings.frontend_settings.quick_add_magic_mode !== PrefixMode.Disabled">
+				<!-- Not a FormField: its label would toggle the first language when clicked. -->
+				<div class="field labelled-group">
+					<span :id="quickAddLanguagesLabelId">{{ $t('user.settings.quickAddMagic.languages') }}</span>
+					<div
+						role="group"
+						:aria-labelledby="quickAddLanguagesLabelId"
+						:aria-describedby="`${quickAddLanguagesLabelId}-help`"
+						data-cy="quickAddLanguages"
+					>
+						<FormCheckbox
+							v-for="language in QUICK_ADD_LANGUAGES"
+							:key="language"
+							:model-value="quickAddLanguages.includes(language)"
+							:label="QUICK_ADD_LANGUAGE_NAMES[language]"
+							@update:modelValue="active => setQuickAddLanguage(language, active)"
+						/>
+						<p
+							:id="`${quickAddLanguagesLabelId}-help`"
+							class="help"
+						>
+							{{ $t('user.settings.quickAddMagic.languagesHelp') }}
+						</p>
+					</div>
+				</div>
+				<FormField
+					:label="$t('user.settings.quickAddMagic.dateOrder')"
+					layout="two-col"
+				>
+					<FormSelect
+						v-model="quickAddDateOrder"
+						:options="quickAddDateOrderOptions"
+						data-cy="quickAddDateOrder"
+					/>
+				</FormField>
+				<p class="help">
+					{{ $t('user.settings.quickAddMagic.dateOrderHelp') }}
+				</p>
+			</template>
 			<div
 				v-if="settings.frontend_settings.quick_add_magic_mode !== PrefixMode.Disabled"
 				class="field"
@@ -490,11 +529,17 @@ import isEqual from 'fast-deep-equal'
 
 import {
 	CUSTOM_PREFIX_CHARACTERS,
+	DATE_ORDERS,
 	getPrefixesError,
 	PREFIX_KINDS,
 	PREFIXES,
 	PrefixMode,
+	QUICK_ADD_LANGUAGE_NAMES,
+	QUICK_ADD_LANGUAGES,
+	resolveDateOrder,
+	resolveQuickAddLanguages,
 	type Prefixes,
+	type QuickAddLanguage,
 } from '@/modules/quickAddMagic'
 
 import ProjectSearch from '@/components/tasks/partials/ProjectSearch.vue'
@@ -557,6 +602,7 @@ const {t} = useI18n({useScope: 'global'})
 const DEFAULT_PROJECT_ID = 0
 
 const workWeekLabelId = useId()
+const quickAddLanguagesLabelId = useId()
 
 const defaultViewOptions = computed(() =>
 	Object.values(DEFAULT_PROJECT_VIEW_SETTINGS).map(view => ({
@@ -729,6 +775,32 @@ const customPrefixesError = computed(() => settings.value.frontend_settings.quic
 	? getPrefixesError(customPrefixes.value)
 	: null)
 
+const quickAddLanguages = computed(() => resolveQuickAddLanguages(
+	settings.value.frontend_settings.quick_add_magic_languages,
+	settings.value.language,
+))
+
+function setQuickAddLanguage(language: QuickAddLanguage, isActive: boolean) {
+	// Replaced, not mutated: the saved settings share this array.
+	settings.value.frontend_settings.quick_add_magic_languages = QUICK_ADD_LANGUAGES.filter(candidate =>
+		candidate === language ? isActive : quickAddLanguages.value.includes(candidate))
+}
+
+const quickAddDateOrder = computed({
+	get: () => resolveDateOrder(
+		settings.value.frontend_settings.quick_add_magic_date_order,
+		settings.value.language,
+	),
+	set: order => {
+		settings.value.frontend_settings.quick_add_magic_date_order = order
+	},
+})
+
+const quickAddDateOrderOptions = computed(() => DATE_ORDERS.map(order => ({
+	value: order,
+	label: t(`user.settings.quickAddMagic.dateOrders.${order}`),
+})))
+
 const hasTaskDragErrors = computed(() => {
 	const taskDrag = settings.value.frontend_settings.task_drag
 	return taskDrag !== undefined && taskDrag.relate && taskDragErrors(taskDrag).length > 0
@@ -820,7 +892,7 @@ defineExpose({
 </script>
 
 <style lang="scss" scoped>
-.work-week-field {
+.labelled-group {
 	display: flex;
 	align-items: center;
 	gap: .5rem;

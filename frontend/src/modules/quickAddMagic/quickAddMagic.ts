@@ -2,7 +2,7 @@ import {parseDate} from './dateParser'
 import {getDuration} from './durationParser'
 import {withoutKeywordItems} from './keywordParser'
 import {findPlaces} from './placeParser'
-import {PrefixMode, toPrefixes, type PrefixesInput} from './prefixes'
+import {PrefixMode, toSyntax, type PrefixesInput} from './prefixes'
 import {getItemsFromPrefix, getLabelsFromPrefix, getProjectFromPrefix} from './prefixParser'
 import {getPriority} from './priorityParser'
 import {findRelations} from './relationParser'
@@ -43,15 +43,16 @@ export const parseTaskText = (
 		return result
 	}
 
-	const prefixes = toPrefixes(prefixesMode)
+	const prefixes = toSyntax(prefixesMode)
 	if (prefixes === undefined) {
 		return result
 	}
+	const {languages, dateOrder} = prefixes
 
 	// First, because the name of another task or a place can hold anything the parsers below look for.
-	result.relations = findRelations(text)
-	result.places = findPlaces(text)
-	result.text = withoutKeywordItems(text)
+	result.relations = findRelations(text, languages)
+	result.places = findPlaces(text, languages)
+	result.text = withoutKeywordItems(text, languages)
 
 	result.labels = getLabelsFromPrefix(result.text, prefixes) ?? []
 	result.text = cleanupItemText(result.text, result.labels, prefixes.label)
@@ -64,15 +65,15 @@ export const parseTaskText = (
 
 	result.assignees = getItemsFromPrefix(result.text, prefixes.assignee)
 
-	const withoutDuration = getDuration(result.text)
+	const withoutDuration = getDuration(result.text, languages)
 	result.text = withoutDuration.textWithoutMatched
 	result.duration = withoutDuration.duration
 
-	const {textWithoutMatched, repeats} = getRepeats(result.text)
+	const {textWithoutMatched, repeats} = getRepeats(result.text, languages)
 	result.text = textWithoutMatched
 	result.repeats = repeats
 
-	const {newText, date} = parseDate(result.text, now)
+	const {newText, date} = parseDate(result.text, now, languages, dateOrder)
 	result.text = newText
 	result.date = date
 

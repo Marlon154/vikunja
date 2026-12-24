@@ -11,7 +11,7 @@ const sdk = vi.hoisted(() => ({
 	labelsList: vi.fn(),
 	placesList: vi.fn(),
 	taskPlacesCreate: vi.fn(),
-	userShow: vi.fn(async () => ({data: {id: 1}})),
+	userShow: vi.fn(),
 	labelsCreate: vi.fn(),
 	taskLabelsCreate: vi.fn(),
 	taskAssigneesCreate: vi.fn(),
@@ -207,6 +207,22 @@ describe('useQuickAddTask', () => {
 				},
 			])
 			expect(sdk.placesList).toHaveBeenCalledOnce()
+		})
+
+		it('knows the word of every active language and puts unknown names back as typed', async () => {
+			sdk.userShow.mockResolvedValue({data: {
+				id: 1,
+				settings: {language: 'de-DE'},
+			}})
+			const actions = signIn()
+			await vi.waitFor(() => expect(useAuthStore().settings.language).toBe('de-DE'))
+			await actions.createNewTask({
+				title: 'Milch ort:"Lidl (Nord)" place:Aldi Ort:Rewe',
+				project_id: 1,
+			})
+
+			expect(createdTitle()).toBe('Milch Ort:Rewe')
+			expect(sdk.taskPlacesCreate.mock.calls.map(([{body}]) => body.place_id).sort()).toEqual([1, 2])
 		})
 
 		it('leaves unknown and ambiguous names in the title', async () => {

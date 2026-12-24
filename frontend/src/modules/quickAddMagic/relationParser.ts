@@ -1,5 +1,6 @@
 import {RELATION_KIND, type IRelationKind} from '@/types/IRelationKind'
 import {findKeywordItems, type RelationKeyword} from './keywordParser'
+import {DEFAULT_LANGUAGES, type QuickAddLanguage} from './languages'
 import type {ParsedRelation} from './types'
 
 /** What the other task is to the new one. */
@@ -10,8 +11,11 @@ export const RELATION_KEYWORDS: Record<RelationKeyword, IRelationKind> = {
 	related: RELATION_KIND.RELATED,
 }
 
-export function findRelations(text: string): ParsedRelation[] {
-	return findKeywordItems(text).flatMap(({keyword, name, raw}) => keyword === 'place'
+export function findRelations(
+	text: string,
+	languages: readonly QuickAddLanguage[] = DEFAULT_LANGUAGES,
+): ParsedRelation[] {
+	return findKeywordItems(text, languages).flatMap(({keyword, name, raw}) => keyword === 'place'
 		? []
 		: [{
 			kind: RELATION_KEYWORDS[keyword],

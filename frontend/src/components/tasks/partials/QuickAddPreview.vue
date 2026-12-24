@@ -13,7 +13,7 @@
 		<strong
 			v-if="title"
 			class="quick-add-preview__title"
-		>“{{ title }}”</strong>
+		>{{ $t('task.quickAddMagic.preview.title', {title}) }}</strong>
 		<span
 			v-for="chip in chips"
 			:key="chip.key"

@@ -27,6 +27,7 @@ import {
 	formatTokenValue,
 	getActiveToken,
 	getProjectFromPrefix,
+	PHRASES,
 	type ActiveToken,
 	type QuickAddTokenKind,
 	type RelationKeyword,
@@ -130,6 +131,7 @@ export function useQuickAddSuggestions(options: QuickAddSuggestionsOptions) {
 	const {t} = useI18n({useScope: 'global'})
 	const authStore = useAuthStore()
 	const prefixes = useQuickAddPrefixes()
+	const languages = computed(() => prefixes.value?.languages ?? [])
 	const projectStore = useProjects()
 	const {labels} = useLabels()
 	const {
@@ -327,7 +329,7 @@ export function useQuickAddSuggestions(options: QuickAddSuggestionsOptions) {
 	/** What leads back to `task` when the text is parsed; the title unless another task shares it. */
 	function taskValue(task: TaskResponse, tasks: readonly TaskResponse[]): string {
 		return [task.title, task.identifier].find(name => {
-			const [parsed] = findRelations(formatTokenValue(token.value!, name))
+			const [parsed] = findRelations(formatTokenValue(token.value!, name), languages.value)
 			return parsed && findNamedTask(tasks, parsed.name, targetProjectId.value)?.id === task.id
 		}) ?? String(task.id)
 	}
@@ -368,7 +370,7 @@ export function useQuickAddSuggestions(options: QuickAddSuggestionsOptions) {
 
 	/** What leads back to `place` when the text is parsed; the title unless another place shares it. */
 	function placeValue({id, title}: PlaceResponse): string {
-		const [parsed] = findPlaces(formatTokenValue(token.value!, title))
+		const [parsed] = findPlaces(formatTokenValue(token.value!, title), languages.value)
 		return parsed && findNamedPlace(places.value, parsed.name)?.id === id ? title : String(id)
 	}
 
@@ -408,7 +410,10 @@ export function useQuickAddSuggestions(options: QuickAddSuggestionsOptions) {
 		const query = token.value!.query.toLowerCase()
 		return Object.entries(PRIORITY_NAMES)
 			.map(([value, name]) => ({value, title: t(`task.priority.${name}`)}))
-			.filter(({value, title}) => query === '' || value === query || title.toLowerCase().startsWith(query))
+			.filter(({value, title}) => query === ''
+				|| value === query
+				|| [title, ...languages.value.map(language => PHRASES[language].priorities[Number(value) - 1])]
+					.some(word => word.toLowerCase().startsWith(query)))
 			.map(({value, title}) => ({
 				key: `priority-${value}`,
 				value,
@@ -421,13 +426,13 @@ export function useQuickAddSuggestions(options: QuickAddSuggestionsOptions) {
 	function phraseDetail(kind: QuickAddTokenKind, phrase: string, date: Date | null): string {
 		switch (kind) {
 			case 'date': return formatDateShort(date)
-			case 'duration': return formatDuration(getDuration(phrase).duration)
-			default: return describeRepeat(getRepeats(phrase).repeats)
+			case 'duration': return formatDuration(getDuration(phrase, languages.value).duration)
+			default: return describeRepeat(getRepeats(phrase, languages.value).repeats)
 		}
 	}
 
 	const phraseSuggestions = computed<QuickAddSuggestion[]>(() => token.value!.phrases.map(({kind, phrase}) => {
-		const date = kind === 'date' ? parseDate(phrase).date : null
+		const date = kind === 'date' ? parseDate(phrase, new Date(), languages.value).date : null
 		return {
 			key: `${kind}-${phrase}`,
 			value: phrase,

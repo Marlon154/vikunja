@@ -10,10 +10,13 @@ import {
 	getProjectFromPrefix,
 	getQuickAddTokens,
 	parseTaskText,
-	PLACE_PREFIX,
 	PrefixMode,
+	QUICK_ADD_LANGUAGES,
 	resolvePrefixes,
+	toSyntax,
+	type QuickAddLanguage,
 } from '.'
+import {findKeywordItems, KEYWORD_WORDS} from './keywordParser'
 
 const NOW = new Date(2026, 11, 7, 9, 0)
 
@@ -204,7 +207,7 @@ describe('the place at the caret', () => {
 			query: '',
 			from: 5,
 			to: 11,
-			prefix: PLACE_PREFIX,
+			prefix: 'place:',
 			quote: '',
 			phrases: [],
 		})
@@ -261,5 +264,149 @@ describe('the place at the caret', () => {
 	it.each(['Aldi', 'Post office', 'Trader Joe\'s Nord', 'The "Best" shop', 'Lidl (Nord)'])('reads back a picked "%s"', title => {
 		const token = at('Milk place:x')!
 		expect(names(`Milk ${formatTokenValue(token, title)} now`)).toEqual([title])
+	})
+})
+
+describe('the keywords of every language', () => {
+	it.each(QUICK_ADD_LANGUAGES.flatMap(language => Object.entries(KEYWORD_WORDS[language])
+		.map(([keyword, word]) => [`${word}:x`, keyword, language] as const)))('reads "%s" as "%s" in "%s"', (raw, keyword, language) => {
+		// Together with the other languages it must not mean something else.
+		for (const languages of [[language], QUICK_ADD_LANGUAGES]) {
+			expect(findKeywordItems(`Title ${raw}`, languages)).toEqual([{
+				keyword,
+				name: 'x',
+				raw,
+				from: 6,
+				to: 6 + raw.length,
+			}])
+		}
+	})
+})
+
+describe('places in German', () => {
+	const syntax = (languages: QuickAddLanguage[] = ['de', 'en']) => ({
+		...toSyntax(PrefixMode.Default)!,
+		languages,
+	})
+	const parse = (text: string, languages?: QuickAddLanguage[]) => parseTaskText(text, syntax(languages), NOW)
+
+	it.each([
+		['Milch kaufen ort:Aldi', 'Milch kaufen', ['Aldi']],
+		['ort:Aldi Milch kaufen', 'Milch kaufen', ['Aldi']],
+		['Milch ORT:"Lidl (Nord)" kaufen', 'Milch kaufen', ['Lidl (Nord)']],
+		['Milch ort:\'Joe "B"\' ort:Rewe kaufen', 'Milch kaufen', ['Joe "B"', 'Rewe']],
+		['Milch ort:Aldi place:"Post office" kaufen', 'Milch kaufen', ['Aldi', 'Post office']],
+	])('reads "%s"', (text, title, expected) => {
+		const parsed = parse(text)
+		expect(parsed.text).toBe(title)
+		expect(parsed.places.map(({name}) => name)).toEqual(expected)
+	})
+
+	it('keeps the word that was typed', () => {
+		expect(parse('Milch Ort:"Alte Post" place:Aldi').places.map(({raw}) => raw)).toEqual(['Ort:"Alte Post"', 'place:Aldi'])
+	})
+
+	it.each([
+		'Der Ort: Aldi',
+		'Sport:Aldi',
+		'Milch kaufen ort:',
+		'Milch kaufen ort:""',
+		'Am Ort bleiben',
+	])('finds none in "%s"', text => {
+		expect(parse(text)).toMatchObject({
+			text,
+			places: [],
+		})
+	})
+
+	it('reads it next to everything else', () => {
+		expect(parse('Milch ort:Aldi morgen um 9 Uhr jeden Montag *essen +Haushalt !3 für 2 Stunden nach:"Zur Post ort:Post"')).toEqual({
+			text: 'Milch',
+			date: new Date(2026, 11, 8, 9),
+			labels: ['essen'],
+			project: 'Haushalt',
+			priority: 3,
+			assignees: [],
+			repeats: expect.objectContaining({unit: 'weekday'}),
+			duration: 2 * 60 * 60,
+			relations: [{
+				kind: 'follows',
+				name: 'Zur Post ort:Post',
+				raw: 'nach:"Zur Post ort:Post"',
+			}],
+			places: [{
+				name: 'Aldi',
+				raw: 'ort:Aldi',
+			}],
+		})
+	})
+
+	it('reads nothing else out of the name', () => {
+		const text = 'Milch ort:"Bar *a +b !5 morgen jeden Tag nach:Feierabend"'
+		expect(parse(text)).toMatchObject({
+			text: 'Milch',
+			date: null,
+			labels: [],
+			project: null,
+			priority: null,
+			repeats: null,
+			relations: [],
+			places: [{name: 'Bar *a +b !5 morgen jeden Tag nach:Feierabend'}],
+		})
+		expect(getLabelsFromPrefix(text, syntax())).toEqual([])
+		expect(getProjectFromPrefix(text, syntax())).toBeNull()
+	})
+
+	it('only knows the words of the active languages', () => {
+		expect(parse('Milch ort:Aldi', ['en'])).toMatchObject({
+			text: 'Milch ort:Aldi',
+			places: [],
+		})
+		expect(parse('Milch place:Aldi', ['de'])).toMatchObject({
+			text: 'Milch place:Aldi',
+			places: [],
+		})
+		expect(parse('Milch place:Aldi ort:Aldi after:x nach:x', [])).toMatchObject({
+			text: 'Milch place:Aldi ort:Aldi after:x nach:x',
+			relations: [],
+			places: [],
+		})
+	})
+
+	it('marks it in the text', () => {
+		const tokensOf = (text: string, languages?: QuickAddLanguage[]) => getQuickAddTokens(text, syntax(languages), NOW)
+			.map(({kind, from, to}) => [kind, text.slice(from, to)])
+		expect(tokensOf('Milch ort:"Alte Post" morgen nach:Mittag place:Aldi')).toEqual([
+			['place', 'ort:"Alte Post"'],
+			['date', 'morgen'],
+			['relation', 'nach:Mittag'],
+			['place', 'place:Aldi'],
+		])
+		expect(tokensOf('Milch ort:Aldi', ['en'])).toEqual([])
+	})
+
+	it('completes the name and writes back the word that was typed', () => {
+		const at = (text: string, languages?: QuickAddLanguage[], caret = text.length) =>
+			getActiveToken(text, caret, syntax(languages))
+		expect(at('Milch ort:')).toMatchObject({
+			kind: 'place',
+			query: '',
+			prefix: 'ort:',
+			from: 6,
+			to: 10,
+		})
+		expect(at('Milch Ort:"Alte P jetzt', undefined, 17)).toMatchObject({
+			kind: 'place',
+			query: 'Alte P',
+			prefix: 'Ort:',
+			quote: '"',
+			to: 17,
+		})
+		expect(formatTokenValue(at('Milch ort:al')!, 'Alte Post')).toBe('ort:"Alte Post"')
+		expect(formatTokenValue(at('Milch place:al')!, 'Alte Post')).toBe('place:"Alte Post"')
+		expect(at('Milch ort:al', ['en'])).toBeNull()
+		expect(at('Milch place:al', ['de'])).toBeNull()
+		// The word itself is no phrase to complete.
+		expect(at('Milch ort')).toBeNull()
 	})
 })

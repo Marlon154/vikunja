@@ -380,7 +380,15 @@
         "custom": "Custom",
         "customHelp": "Pick a character for each kind of magic.",
         "duplicate": "Each kind needs its own character.",
-        "example": "Example: Call supplier {label}urgent {project}Purchasing {priority}3 {assignee}anna"
+        "example": "Example: Call supplier {label}urgent {project}Purchasing {priority}3 {assignee}anna",
+        "languages": "Quick Add Magic Languages",
+        "languagesHelp": "Words for dates, repeats, durations, relations and places are understood and suggested in these languages.",
+        "dateOrder": "Quick Add Magic reads 7/12 as",
+        "dateOrderHelp": "With dots the day always comes first: 7.12. is 7 December.",
+        "dateOrders": {
+          "dayFirst": "7 December (day first)",
+          "monthFirst": "July 12 (month first)"
+        }
       },
       "appearance": {
         "title": "Color Scheme",
@@ -1856,10 +1864,11 @@
       },
       "hints": {
         "intro": "Add details as you type:",
-        "dates": "or write a date like “tomorrow” or “every week”"
+        "dates": "or write a date like “{date}” or “{repeat}”"
       },
       "preview": {
         "creates": "Creates",
+        "title": "“{title}”",
         "createsMany": "Creates {count} tasks, this one is",
         "project": "Project",
         "projectNotFound": "“{project}” not found, uses the current project",
@@ -1881,7 +1890,7 @@
         "project": "quote names with spaces",
         "assignee": "username or display name, several allowed",
         "priority": "1 {low} … 5 {high}",
-        "due": "also Feb 17, friday at 17:00; English words only",
+        "due": "a day, a time or both",
         "repeat": "hours to years, your work week or named days",
         "duration": "how long the task takes; the planner blocks that much time",
         "relations": "the title or identifier of another task",
@@ -1891,6 +1900,7 @@
         "literal": "As typed",
         "literalNote": "Quotes around the whole title skip all magic.",
         "prefixStyle": "Prefix style: {mode}",
+        "languages": "Languages: {languages}",
         "changeInSettings": "Change in settings"
       }
     }

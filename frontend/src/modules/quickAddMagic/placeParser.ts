@@ -1,10 +1,12 @@
 import {findKeywordItems} from './keywordParser'
+import {DEFAULT_LANGUAGES, type QuickAddLanguage} from './languages'
 import type {ParsedPlace} from './types'
 
-export const PLACE_PREFIX = 'place:'
-
-export function findPlaces(text: string): ParsedPlace[] {
-	return findKeywordItems(text)
+export function findPlaces(
+	text: string,
+	languages: readonly QuickAddLanguage[] = DEFAULT_LANGUAGES,
+): ParsedPlace[] {
+	return findKeywordItems(text, languages)
 		.filter(({keyword}) => keyword === 'place')
 		.map(({name, raw}) => ({
 			name,

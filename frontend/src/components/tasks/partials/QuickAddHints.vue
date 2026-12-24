@@ -14,7 +14,9 @@
 			<kbd>{{ hint.prefix }}</kbd>
 			{{ hint.label }}
 		</BaseButton>
-		<span>{{ $t('task.quickAddMagic.hints.dates') }}</span>
+		<span v-if="examples">
+			{{ $t('task.quickAddMagic.hints.dates', {date: examples.dates[0], repeat: examples.repeats[0]}) }}
+		</span>
 	</div>
 </template>
 
@@ -26,7 +28,7 @@ import BaseButton from '@/components/base/BaseButton.vue'
 import {usePlaces} from '@/composables/usePlaces'
 import {useQuickAddPrefixes} from '@/composables/useQuickAddPrefixes'
 import {RELATION_LABELS} from '@/composables/useQuickAddSuggestions'
-import {PLACE_PREFIX, PREFIX_KINDS} from '@/modules/quickAddMagic'
+import {KEYWORD_WORDS, PHRASES, PREFIX_KINDS} from '@/modules/quickAddMagic'
 
 const emit = defineEmits<{
 	insert: [prefix: string],
@@ -45,24 +47,27 @@ const LABELS = {
 
 const RELATION_HINTS = ['under', 'after'] as const
 
+// One language is enough for a hint: the interface language, if quick add magic knows it.
+const language = computed(() => prefixes.value?.languages[0])
+const examples = computed(() => language.value && PHRASES[language.value].examples)
+
 const hints = computed(() => {
 	const current = prefixes.value
+	const words = language.value ? KEYWORD_WORDS[language.value] : null
 	return current
 		? [
 			...PREFIX_KINDS.map(kind => ({kind, prefix: current[kind], label: t(LABELS[kind])})),
-			...RELATION_HINTS.map(keyword => ({
+			...RELATION_HINTS.flatMap(keyword => words === null ? [] : [{
 				kind: keyword,
-				prefix: `${keyword}:`,
+				prefix: `${words[keyword]}:`,
 				label: t(RELATION_LABELS[keyword]),
-			})),
+			}]),
 			// Without a saved place there is nothing to pick.
-			...(places.value.length > 0
-				? [{
-					kind: 'place',
-					prefix: PLACE_PREFIX,
-					label: t('place.title'),
-				}]
-				: []),
+			...(words === null || places.value.length === 0 ? [] : [{
+				kind: 'place',
+				prefix: `${words.place}:`,
+				label: t('place.title'),
+			}]),
 		]
 		: []
 })

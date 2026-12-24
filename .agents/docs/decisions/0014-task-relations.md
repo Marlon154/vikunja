@@ -49,7 +49,7 @@ also in the planner. They picked from a list of ideas and tried the hold timings
 - Known limits: planning subtasks does not work around blocks already there and runs on into the next work day. Dropping
   a parent on a whole day (all-day row, month) plans only the parent. Moving a parent to another Kanban column leaves
   its subtasks where they are. Quick add looks at the 50 best matches for a name, open and recently changed first. The
-  quick add keywords are English in every language, like the date phrases.
+  quick add keywords were English in every language until [0016](0016-quick-add-languages.md) added German ones.
 
 ## Upstream impact
 

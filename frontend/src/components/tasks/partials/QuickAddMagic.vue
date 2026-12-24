@@ -50,6 +50,9 @@
 					</dl>
 					<div class="quick-add-cheat-sheet__footer">
 						<span>{{ $t('task.quickAddMagic.cheatSheet.prefixStyle', {mode: modeName}) }}</span>
+						<span v-if="languageNames">
+							{{ $t('task.quickAddMagic.cheatSheet.languages', {languages: languageNames}) }}
+						</span>
 						<RouterLink :to="{name: 'user.settings.general'}">
 							{{ $t('task.quickAddMagic.cheatSheet.changeInSettings') }}
 						</RouterLink>
@@ -70,7 +73,13 @@ import Popup from '@/components/misc/Popup.vue'
 import {useAuthStore} from '@/stores/auth'
 import {useQuickAddMode} from '@/composables/useQuickAddMode'
 import {useQuickAddPrefixes} from '@/composables/useQuickAddPrefixes'
-import {PLACE_PREFIX, RELATION_KEYWORDS} from '@/modules/quickAddMagic'
+import {
+	KEYWORD_WORDS,
+	PHRASES,
+	QUICK_ADD_LANGUAGE_NAMES,
+	RELATION_KEYWORDS,
+	type RelationKeyword,
+} from '@/modules/quickAddMagic'
 
 defineProps<{
 	highlightHintIcon?: boolean,
@@ -91,9 +100,24 @@ const triggerEl = computed<HTMLElement | null>(() => trigger.value?.$el ?? null)
 
 const modeName = computed(() => t(`user.settings.quickAddMagic.${authStore.settings.frontend_settings.quick_add_magic_mode}`))
 
-const rows = computed(() => {
+const languageNames = computed(() => prefixes.value?.languages
+	.map(language => QUICK_ADD_LANGUAGE_NAMES[language])
+	.join(', '))
+
+const RELATIONS = Object.keys(RELATION_KEYWORDS) as RelationKeyword[]
+
+interface CheatSheetRow {
+	key: string,
+	name: string,
+	/** Left out when the row is only about the note. */
+	examples?: string[],
+	note: string,
+}
+
+const rows = computed<CheatSheetRow[]>(() => {
 	const p = prefixes.value!
-	return [
+	const examples = p.languages.map(language => PHRASES[language].examples)
+	const allRows: CheatSheetRow[] = [
 		{
 			key: 'label',
 			name: t('task.attributes.labels'),
@@ -124,27 +148,30 @@ const rows = computed(() => {
 		{
 			key: 'due',
 			name: t('task.attributes.dueDate'),
-			// Not localized: the date parser only understands English.
-			examples: ['tomorrow', 'next monday at 9', 'in 3 days', '17.02.2027'],
+			examples: [
+				...examples.flatMap(({dates}) => dates),
+				'17.2.2027',
+				p.dateOrder === 'dayFirst' ? '17/2' : '2/17',
+			],
 			note: t('task.quickAddMagic.cheatSheet.due'),
 		},
 		{
 			key: 'repeat',
 			name: t('task.attributes.repeat'),
-			examples: ['every 2 weeks', 'every workday', 'every mon, wed and fri'],
+			examples: examples.flatMap(({repeats}) => repeats),
 			note: t('task.quickAddMagic.cheatSheet.repeat'),
 		},
 		{
 			key: 'duration',
 			name: t('task.attributes.duration'),
-			examples: ['for 2h', 'for 45 min', 'for 1h30'],
+			examples: examples.flatMap(({durations}) => durations),
 			note: t('task.quickAddMagic.cheatSheet.duration'),
 		},
 		{
 			key: 'relations',
 			name: t('task.attributes.relatedTasks'),
-			examples: Object.keys(RELATION_KEYWORDS).map((keyword, index) =>
-				`${keyword}:${index === 0 ? '"Paint walls"' : 'HOME-12'}`),
+			examples: p.languages.flatMap(language => RELATIONS.map((keyword, index) =>
+				`${KEYWORD_WORDS[language][keyword]}:${index === 0 ? `"${PHRASES[language].examples.task}"` : 'HOME-12'}`)),
 			note: t('task.quickAddMagic.cheatSheet.relations'),
 		},
 		// Link shares have no access to places.
@@ -152,14 +179,14 @@ const rows = computed(() => {
 			? [{
 				key: 'places',
 				name: t('place.title'),
-				examples: [`${PLACE_PREFIX}Supermarket`, `${PLACE_PREFIX}"Post office"`],
+				examples: p.languages.flatMap(language => PHRASES[language].examples.places.map(place =>
+					`${KEYWORD_WORDS[language].place}:${place.includes(' ') ? `"${place}"` : place}`)),
 				note: t('task.quickAddMagic.cheatSheet.places'),
 			}]
 			: []),
 		{
 			key: 'subtasks',
 			name: t('task.quickAddMagic.cheatSheet.subtasks'),
-			examples: [],
 			note: t('task.quickAddMagic.cheatSheet.subtasksNote'),
 		},
 		{
@@ -169,6 +196,8 @@ const rows = computed(() => {
 			note: t('task.quickAddMagic.cheatSheet.literalNote'),
 		},
 	]
+	// Without a language there are no words for repeats, durations, relations and places.
+	return allRows.filter(row => row.examples?.length !== 0)
 })
 
 function onOpenChange(open: boolean) {

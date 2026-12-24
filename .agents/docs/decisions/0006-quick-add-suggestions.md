@@ -46,6 +46,7 @@ lived in a separate help modal.
     keys. Tab still picks the first row. Before, Enter picked the first project, label or assignee, which turned a
     plain `+` at the end of a title into a move.
 - Relations to other tasks (`after:"Buy paint"`) came with [0014](0014-task-relations.md).
+- German phrases, and the choice of languages, came with [0016](0016-quick-add-languages.md).
 
 ## Alternatives
 
