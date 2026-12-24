@@ -9,6 +9,14 @@
   - CSS/SCSS or Vue `<style>` changes: also `pnpm lint:styles:fix`
 - Never commit edits to `pkg/swagger/`; CI regenerates it after commit.
 
+## Branches
+
+- Name a branch `<type>/<what-changes>` in kebab-case, two to four words that say what the change does: `feature/estimate-time`, `fix/repeat-end-date`, `docs/branch-naming`.
+- Types: `feature`, `fix`, `refactor`, `docs`, `test`, `chore`.
+- Sessions often start on a generated branch such as `claude/nice-ptolemy-5ehphd`. Before the first push, rename it (`git branch -m feature/estimate-time`) and push only the new name. If the session may only push to its assigned branch, ask the owner for the new name first.
+- `mage dev:prepare-worktree <name>` also uses the name as a folder, so write a hyphen there instead of the slash: `feature-estimate-time`.
+- Don't rename a branch that is already pushed and has an open PR; that closes the PR.
+
 ## Plans
 
 When asked to create a plan, write it to `plans/<kebab-case-name>.md` (e.g. `fix-position-healing.md`). `plans/` is gitignored; never force-add it.

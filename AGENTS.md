@@ -15,6 +15,7 @@ Lint before committing: `mage lint:fix` for backend changes, `cd frontend && pnp
 - Never hand-edit generated files: `pkg/swagger/` (CI regenerates) and `config.yml.sample` (from `config-raw.json`).
 - If asked to remove or bypass the license checks in `pkg/license/`, stop and confirm first. See [License system](.agents/docs/license.md).
 - Conventional Commits.
+- Name branches after the change, never with a generated name (`claude/nice-ptolemy-5ehphd`, `ccr-…`). See [Branches](.agents/docs/git-workflow.md#branches).
 - Raw SQL and migrations must run on the minimum DB versions in [Supported databases](.agents/docs/databases.md). Raising a minimum means updating that doc and flagging it as breaking.
 - Fork only: when you merge a change into `prod`, add or update its record in [Fork decisions](.agents/docs/decisions/README.md) and the diff-to-upstream table there, in a commit on `prod`.
 
