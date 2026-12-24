@@ -297,6 +297,21 @@ describe('config store', () => {
 		})
 	})
 
+	describe('map tiles', () => {
+		it.each([
+			['', '/tiles/{z}/{x}/{y}.png', 'http://localhost:3000/tiles/{z}/{x}/{y}.png'],
+			['/prefix', '/tiles/{z}/{x}/{y}.png', 'http://localhost:3000/tiles/{z}/{x}/{y}.png'],
+			['https://x/prefix', '/tiles/{z}/{x}/{y}.png', 'https://x/tiles/{z}/{x}/{y}.png'],
+			['https://x', 'https://{s}.tiles.example/{z}/{x}/{y}.png', 'https://{s}.tiles.example/{z}/{x}/{y}.png'],
+			['https://x', '', ''],
+		])('with the server at %o come for %o from %o', (apiUrl, configured, expected) => {
+			window.API_URL = apiUrl
+			const store = useConfigStore()
+			store.setConfig({places: {map_tile_url: configured}} as Parameters<typeof store.setConfig>[0])
+			expect(store.places.map_tile_url).toBe(expected)
+		})
+	})
+
 	describe('apiBase', () => {
 		it.each([
 			['', 'http://localhost:3000'],

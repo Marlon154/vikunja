@@ -98,6 +98,17 @@ describe('sentry image load errors', () => {
 
 		expect(captureMessage).not.toHaveBeenCalled()
 	})
+
+	it('skips a map tile, because the map itself says when they are missing', () => {
+		const map = document.createElement('div')
+		map.className = 'leaflet-tile-pane'
+		document.body.appendChild(map)
+
+		failImage('/tiles/17/70406/42987.png', map)
+		map.remove()
+
+		expect(captureMessage).not.toHaveBeenCalled()
+	})
 })
 
 describe('sentry css load errors', () => {
@@ -147,7 +158,7 @@ describe('sentry init', () => {
 			attributes: {'url.full': 'https://tile.example/17/70406/42987.png'},
 		})
 
-		expect(span.attributes['url.full']).toBe('https://tile.example/{z}/{x}/{y}')
+		expect(span.attributes['url.full']).toBe('https://tile.example/{z}/{x}/{y}.png')
 	})
 
 	it('does not collect user IPs', () => {

@@ -256,17 +256,20 @@ const SENSITIVE_ATTRIBUTE_KEYS = new Set([
 
 const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
-// The path of a map tile tells where the user looks, which is usually where they are.
+const TILE_PLACEHOLDER_PATTERNS: Record<string, string> = {
+	'{s}': '[a-c]',
+	'{r}': '(?:@2x)?',
+}
+
+// The numbers of a map tile tell where the user looks, which is usually where they are.
 export function redactMapTiles<T>(value: T, tileUrl: string): T {
-	if (!tileUrl.includes('}')) return value
-	// Sentry cuts our own origin off resource names, and it may filter a query with an API key.
-	const template = tileUrl
-		.slice(0, tileUrl.lastIndexOf('}') + 1)
-		.replace(`${window.location.origin}/`, '/')
+	// Only the part with the numbers: Sentry and the browser both rewrite what comes before it.
+	const template = tileUrl.match(/[/?][^/?]*\{(?:[xyz]|-y)\}.*\{(?:[xyz]|-y)\}/)?.[0]
+	if (!template) return value
 	const pattern = new RegExp(template
-		.split(/\{[^{}]*\}/)
-		.map(escapeRegExp)
-		.join('[^/?&#\\s"\']+'), 'gi')
+		.split(/(\{[^{}]*\})/)
+		.map((part, index) => index % 2 ? TILE_PLACEHOLDER_PATTERNS[part] ?? '-?\\d+' : escapeRegExp(part))
+		.join(''), 'gi')
 	return redact(value, text => text.replace(pattern, () => template))
 }
 

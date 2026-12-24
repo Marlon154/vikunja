@@ -74,6 +74,14 @@ describe('the map in PlaceForm', () => {
 		expect(wrapper.find('.map').exists()).toBe(false)
 	})
 
+	it.each([
+		['https://tiles-{s}.example.org/{z}/{x}/{y}.png', 'tiles-a.example.org'],
+		['http://maps.example.org:8080/styles/basic/{z}/{x}/{y}{r}.png', 'maps.example.org'],
+	])('names the host of %s', (tileUrl, host) => {
+		places.map_tile_url = tileUrl
+		expect(open().text()).toContain(`The map comes from ${host},`)
+	})
+
 	it('is not offered without tiles', () => {
 		places.map_tile_url = ''
 		expect(mapButton(open())).toBeUndefined()

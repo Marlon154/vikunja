@@ -478,6 +478,10 @@ describe('redactMapTiles', () => {
 		['https://tile.example/{z}/{x}/{y}.png?key=secret', 'https://tile.example/17/70406/42987.png?key=[Filtered]'],
 		[`${window.location.origin}/tiles/{z}/{x}/{y}.png`, '/tiles/17/70406/42987.png'],
 		['/tiles/{z}/{x}/{y}.png', `${window.location.origin}/tiles/17/70406/42987.png`],
+		['http://maps.example:8080/styles/basic-preview/{z}/{x}/{y}{r}.png', 'http://maps.example:8080/styles/basic-preview/17/70406/42987.png'],
+		// Browsers normalise what comes before the numbers.
+		['https://Maps.example:443/my style/{z}/{x}/{-y}.png', 'https://maps.example/my%20style/17/70406/42987.png'],
+		['https://tile.example/hd{r}/{z}/{x}/{y}.png', 'https://tile.example/hd/17/70406/42987.png'],
 	])('removes where on the map the user is for %s', (template, url) => {
 		const redacted = JSON.stringify(redactMapTiles(tile(url), template))
 

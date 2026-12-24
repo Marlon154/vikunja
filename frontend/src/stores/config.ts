@@ -147,6 +147,13 @@ function writeCachedInfo(apiBaseUrl: string, info: VikunjaInfos) {
 	}
 }
 
+// A path is one on the server, which is not where the desktop app loads its pages from.
+function absoluteTileUrl(tileUrl: string): string {
+	return tileUrl.startsWith('/')
+		? new URL(getApiRootUrl() || '/', window.location.origin).origin + tileUrl
+		: tileUrl
+}
+
 export const useConfigStore = defineStore('config', () => {
 	const state: ConfigState = reactive(defaultConfig())
 
@@ -162,7 +169,11 @@ export const useConfigStore = defineStore('config', () => {
 			available_migrators: config.available_migrators ?? [],
 			enabled_background_providers: config.enabled_background_providers ?? [],
 			enabled_pro_features: config.enabled_pro_features ?? [],
-			places: {...defaults.places, ...config.places},
+			places: {
+				...defaults.places,
+				...config.places,
+				map_tile_url: absoluteTileUrl(config.places?.map_tile_url ?? ''),
+			},
 			legal: {
 				links: legalLinks(config.legal),
 			},

@@ -7,6 +7,14 @@
 			role="region"
 			:aria-label="$t('place.map.label')"
 		/>
+		<div
+			class="place-map__status"
+			role="status"
+		>
+			<p v-if="isUnavailable">
+				{{ $t('place.map.unavailable') }}
+			</p>
+		</div>
 		<p class="place-map__attribution">
 			<a
 				v-if="attribution.includes('OpenStreetMap')"
@@ -63,6 +71,7 @@ const SPOT_ZOOM = 16
 const MIN_SPOT_ZOOM = 11
 
 const mapElement = ref<HTMLElement | null>(null)
+const isUnavailable = ref(false)
 
 type Layers = {
 	marker: L.Marker
@@ -185,6 +194,18 @@ function reveal(target: L.Map, position: L.LatLng) {
 	target.setView(position, Math.max(target.getZoom(), SPOT_ZOOM), {animate: false})
 }
 
+function addTiles(target: L.Map, element: HTMLElement) {
+	let hasFailed = false
+	L.tileLayer(props.tileUrl, {maxZoom: MAX_ZOOM})
+		// After zooming, the old tiles stay until all new ones have loaded or failed.
+		.on('tileload tileerror tileunload', ({type}) => {
+			if (type !== 'tileunload') hasFailed = type === 'tileerror'
+			// A map of one region has no tiles around it, which is fine as long as some of it is visible.
+			isUnavailable.value = hasFailed && !element.querySelector('.leaflet-tile-loaded')
+		})
+		.addTo(target)
+}
+
 onMounted(() => {
 	const element = mapElement.value
 	if (!element) return
@@ -199,7 +220,7 @@ onMounted(() => {
 		zoomInTitle: t('misc.zoomIn'),
 		zoomOutTitle: t('misc.zoomOut'),
 	}).addTo(created)
-	L.tileLayer(props.tileUrl, {maxZoom: MAX_ZOOM}).addTo(created)
+	addTiles(created, element)
 
 	// Otherwise scrolling the page gets stuck on the map.
 	created.on('focus', () => created.scrollWheelZoom.enable())
@@ -243,6 +264,27 @@ onBeforeUnmount(() => {
 .place-map__map {
 	block-size: 18rem;
 	background: var(--grey-100);
+}
+
+.place-map__status {
+	position: absolute;
+	// Next to the zoom buttons
+	inset-block-start: 10px;
+	inset-inline: 54px;
+	z-index: 1001;
+	display: flex;
+	justify-content: center;
+	pointer-events: none;
+
+	p {
+		padding: .35rem .75rem;
+		border-radius: $radius;
+		background: var(--white);
+		box-shadow: var(--shadow-sm);
+		color: var(--text);
+		font-size: .9rem;
+		text-align: center;
+	}
 }
 
 .place-map__attribution {

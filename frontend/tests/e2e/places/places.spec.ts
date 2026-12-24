@@ -326,6 +326,22 @@ test.describe('Address search and map', () => {
 		expect(elsewhere).toEqual([])
 	})
 
+	test('says when the map server does not answer, until it does', async ({authenticatedPage: page}) => {
+		await serveFakeTiles(page)
+		await configurePlaces(page, {map: true})
+		const tilesOfServer = `https://${TILE_HOST}/**`
+		await page.route(tilesOfServer, route => route.abort())
+		const dialog = await openNewPlace(page)
+		await dialog.getByLabel('Position', {exact: true}).fill('48.13743, 11.57549')
+		await dialog.getByRole('button', {name: 'Show map'}).click()
+		const message = dialog.getByRole('status').filter({hasText: 'The map could not be loaded.'})
+		await expect(message).toBeVisible()
+
+		await page.unroute(tilesOfServer)
+		await dialog.getByRole('button', {name: 'Zoom in'}).click()
+		await expect(message).toHaveCount(0)
+	})
+
 	test('selects a spot on the map with the keyboard', async ({authenticatedPage: page}) => {
 		await PlaceFactory.create(1, {
 			title: 'Supermarket',

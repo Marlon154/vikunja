@@ -207,8 +207,8 @@ const mapSpots = computed(() => spots.value.flatMap(({key, positionText, radius}
 const isMapShown = ref(false)
 const mapHost = computed(() => {
 	try {
-		const {hostname} = new URL(configStore.places.map_tile_url.replace('{s}.', ''), window.location.origin)
-		return hostname
+		// {s} is one of several servers with the same content.
+		return new URL(configStore.places.map_tile_url.replace('//{s}.', '//').replace('{s}', 'a')).hostname
 	} catch {
 		return ''
 	}

@@ -83,6 +83,8 @@ export default async function setupSentry(app: App, router: Router) {
 				if (!isReportableResourceUrl(target.src, document.URL)) return
 				// Users can put any src into their descriptions and comments, a broken one is not our bug.
 				if (target.closest('[data-user-content]')) return
+				// PlaceMap tells the user, who may only have panned off the map of a self-hosted server.
+				if (target.closest('.leaflet-tile-pane')) return
 
 				Sentry.captureMessage(
 					`Failed to load image: ${target.src}`,

@@ -1129,7 +1129,8 @@
       "show": "Show map",
       "hide": "Hide map",
       "hint": "Click on the map or drag a marker to set the position of spot {number}.",
-      "source": "The map comes from {host}, which can see the area you look at."
+      "source": "The map comes from {host}, which can see the area you look at.",
+      "unavailable": "The map could not be loaded. Its server may be unreachable or have no map of this area."
     },
     "position": {
       "denied": "Vikunja may not use your position. Allow it in the settings of your browser or device and try again.",
