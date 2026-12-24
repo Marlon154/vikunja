@@ -1,5 +1,5 @@
+import {keywordItemAtCaret, type RelationKeyword} from './keywordParser'
 import {PREFIX_KINDS, toPrefixes, type PrefixesInput} from './prefixes'
-import {keywordOf, relationAtCaret, type RelationKeyword} from './relationParser'
 import {escapeRegExp} from './textCleanup'
 import type {QuickAddTokenKind} from './types'
 
@@ -134,18 +134,17 @@ export function getActiveToken(text: string, caret: number, prefixesInput: Prefi
 	const before = text.slice(lineStart, caret)
 	const after = text.slice(caret, lineEnd === -1 ? text.length : lineEnd)
 
-	const relation = relationAtCaret(before)
-	if (relation) {
-		const {prefix, quote, query} = relation
+	const keywordItem = keywordItemAtCaret(before)
+	if (keywordItem) {
+		const {keyword, prefix, quote, query} = keywordItem
 		return {
-			kind: 'relation',
+			...(keyword === 'place' ? {kind: 'place'} : {kind: 'relation', keyword}),
 			query,
 			from: caret - query.length - quote.length - prefix.length,
 			to: caret + restOfItem(after, quote).length,
 			prefix,
 			quote,
 			phrases: [],
-			keyword: keywordOf(prefix),
 		}
 	}
 

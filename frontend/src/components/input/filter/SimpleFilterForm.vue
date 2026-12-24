@@ -14,9 +14,11 @@ import ProjectSearch from '@/components/tasks/partials/ProjectSearch.vue'
 import XButton from '@/components/input/Button.vue'
 import BaseButton from '@/components/base/BaseButton.vue'
 import Icon from '@/components/misc/Icon'
+import FilterPlaces from '@/components/input/filter/FilterPlaces.vue'
 import {useLabels} from '@/composables/useLabels'
 import {useProjects} from '@/composables/useProjects'
 import {normalizeProject} from '@/client/queries/projects'
+import {useAuthStore} from '@/stores/auth'
 import type {User} from '@/client/generated'
 
 const props = defineProps<{
@@ -25,6 +27,7 @@ const props = defineProps<{
 const model = defineModel<SimpleFilter>({required: true})
 const {t} = useI18n({useScope: 'global'})
 const id = useId()
+const authStore = useAuthStore()
 
 function update(patch: Partial<SimpleFilter>) {
 	model.value = {
@@ -206,6 +209,24 @@ const priority = computed({
 				:placeholder="t('filters.simple.labelPlaceholder')"
 				:aria-label="t('task.attributes.labels')"
 				@update:modelValue="update({labelIds: $event.map(label => label.id!)})"
+			/>
+		</div>
+		<!-- Link shares can't filter by places. -->
+		<div
+			v-if="authStore.authUser"
+			class="field"
+			role="group"
+			:aria-labelledby="`${id}-places`"
+		>
+			<div
+				:id="`${id}-places`"
+				class="label"
+			>
+				{{ t('place.title') }}
+			</div>
+			<FilterPlaces
+				:model-value="model.placeIds"
+				@update:modelValue="update({placeIds: $event})"
 			/>
 		</div>
 		<div

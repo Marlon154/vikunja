@@ -7,7 +7,10 @@ import {createRouter, createMemoryHistory} from 'vue-router'
 import {VueQueryPlugin, QueryClient} from '@tanstack/vue-query'
 
 import QuickActions from '@/components/quick-actions/QuickActions.vue'
+import {AUTH_TYPES} from '@/constants/auth'
+import {useAuthStore} from '@/stores/auth'
 import {useBaseStore} from '@/stores/base'
+import {normalizePlace, placeKeys} from '@/client/queries/places'
 import {normalizeProject, type ProjectResponse} from '@/client/queries/projects'
 import en from '@/i18n/lang/en.json'
 import type {QuickAddPrefill} from '@/helpers/quickAddPrefill'
@@ -17,6 +20,8 @@ const sdk = vi.hoisted(() => ({
 	tasksList: vi.fn(async () => ({data: {items: []}})),
 	labelsList: vi.fn(async () => ({data: {items: [], total_pages: 1}})),
 	projectsList: vi.fn(async () => ({data: {items: [], total_pages: 1}})),
+	placesList: vi.fn(async () => ({data: {items: [], total_pages: 1}})),
+	userShow: vi.fn(async () => ({data: {id: 1}})),
 	projectsRead: vi.fn(async () => ({data: {id: 1, title: 'Test'}})),
 }))
 
@@ -24,7 +29,11 @@ vi.mock('@/client/generated', () => sdk)
 
 const i18n = createI18n({legacy: false, locale: 'en', messages: {en}})
 
-async function mountQuickActions(project: ProjectResponse | null, prefill: QuickAddPrefill | null = null) {
+async function mountQuickActions(
+	project: ProjectResponse | null,
+	prefill: QuickAddPrefill | null = null,
+	queryClient = new QueryClient(),
+) {
 	const errors: unknown[] = []
 	const router = createRouter({
 		history: createMemoryHistory(),
@@ -46,7 +55,7 @@ async function mountQuickActions(project: ProjectResponse | null, prefill: Quick
 
 	const wrapper = mount(Host, {
 		global: {
-			plugins: [i18n, router, [VueQueryPlugin, {queryClient: new QueryClient()}]],
+			plugins: [i18n, router, [VueQueryPlugin, {queryClient}]],
 			stubs: {
 				Modal: {template: '<div><slot /></div>'},
 				QuickAddMagic: true,
@@ -97,6 +106,40 @@ describe('QuickActions', () => {
 		expect(errors).toEqual([])
 		expect(event.defaultPrevented).toBe(true)
 		expect(useBaseStore().quickActionsActive).toBe(false)
+	})
+
+	it.each([
+		['milk place:Aldi', 'milk', 'places in 1'],
+		// Either of them can be meant, and a search may find too much.
+		['place:Home', '', 'places in 2, 3'],
+		['milk place:Rewe', 'milk place:Rewe', ''],
+	])('searches the tasks at a place for "%s"', async (query, q, filter) => {
+		const queryClient = new QueryClient()
+		queryClient.setQueryData(placeKeys.list(), ['Aldi', 'Home', 'home'].map((title, index) => normalizePlace({
+			id: index + 1,
+			title,
+			spots: [],
+		})))
+		const authStore = useAuthStore()
+		authStore.setSession({
+			id: 1,
+			type: AUTH_TYPES.USER,
+		} as Parameters<typeof authStore.setSession>[0])
+		authStore.setAuthenticated(true)
+		const {wrapper} = await mountQuickActions(null, null, queryClient)
+		sdk.tasksList.mockClear()
+
+		await wrapper.get('input.input').setValue(query)
+		await wrapper.get('input.input').trigger('keyup')
+		await vi.waitFor(() => expect(sdk.tasksList).toHaveBeenCalled())
+
+		expect(sdk.tasksList).toHaveBeenLastCalledWith(expect.objectContaining({
+			query: expect.objectContaining({
+				q,
+				filter,
+			}),
+		}))
+		wrapper.unmount()
 	})
 
 	it('opens the new task command with a prefill', async () => {

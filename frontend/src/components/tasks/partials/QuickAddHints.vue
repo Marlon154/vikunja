@@ -23,9 +23,10 @@ import {computed} from 'vue'
 import {useI18n} from 'vue-i18n'
 
 import BaseButton from '@/components/base/BaseButton.vue'
+import {usePlaces} from '@/composables/usePlaces'
 import {useQuickAddPrefixes} from '@/composables/useQuickAddPrefixes'
 import {RELATION_LABELS} from '@/composables/useQuickAddSuggestions'
-import {PREFIX_KINDS} from '@/modules/quickAddMagic'
+import {PLACE_PREFIX, PREFIX_KINDS} from '@/modules/quickAddMagic'
 
 const emit = defineEmits<{
 	insert: [prefix: string],
@@ -33,6 +34,7 @@ const emit = defineEmits<{
 
 const {t} = useI18n({useScope: 'global'})
 const prefixes = useQuickAddPrefixes()
+const {places} = usePlaces()
 
 const LABELS = {
 	label: 'task.attributes.labels',
@@ -53,6 +55,14 @@ const hints = computed(() => {
 				prefix: `${keyword}:`,
 				label: t(RELATION_LABELS[keyword]),
 			})),
+			// Without a saved place there is nothing to pick.
+			...(places.value.length > 0
+				? [{
+					kind: 'place',
+					prefix: PLACE_PREFIX,
+					label: t('place.title'),
+				}]
+				: []),
 		]
 		: []
 })

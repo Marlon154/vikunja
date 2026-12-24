@@ -1,14 +1,47 @@
-import {h} from 'vue'
+import {h, type PropType} from 'vue'
 import {Editor} from '@tiptap/core'
 import StarterKit from '@tiptap/starter-kit'
 import {afterEach, beforeEach, describe, it, expect, vi} from 'vitest'
 import {searchProjectUsers} from '@/client/queries/userSearch'
-import FilterAutocomplete, {calculateReplacementRange} from './FilterAutocomplete'
+import FilterAutocomplete, {calculateReplacementRange, type AutocompleteItem} from './FilterAutocomplete'
 
 vi.mock('@/composables/useLabels', () => ({useLabels: () => ({})}))
 vi.mock('@/composables/useProjects', () => ({useProjects: () => ({})}))
 vi.mock('@/client/queries/userSearch', () => ({searchProjectUsers: vi.fn()}))
-vi.mock('./FilterCommandsList.vue', () => ({default: {render: () => h('div')}}))
+vi.mock('@/composables/usePlaces', async () => {
+	const {filterPlacesByQuery, getPlacesByExactTitle, normalizePlace} = await vi.importActual<
+		typeof import('@/client/queries/places')
+	>('@/client/queries/places')
+	const places = ['Aldi', 'Lidl (Nord)', 'Home', 'home', 'Post office'].map((title, index) => normalizePlace({
+		id: index + 1,
+		title,
+		spots: [],
+	}))
+	return {
+		usePlaces: () => ({
+			getPlacesByExactTitle: (title: string) => getPlacesByExactTitle(places, title),
+			filterPlacesByQuery: (hidden: {id: number}[], query: string) => filterPlacesByQuery(places, hidden, query),
+		}),
+	}
+})
+
+const list = vi.hoisted(() => ({
+	items: [] as AutocompleteItem[],
+	command: undefined as ((item: AutocompleteItem) => void) | undefined,
+}))
+vi.mock('./FilterCommandsList.vue', () => ({
+	default: {
+		props: {
+			items: Array as PropType<AutocompleteItem[]>,
+			command: Function as PropType<(item: AutocompleteItem) => void>,
+		},
+		setup: (props: typeof list) => () => {
+			list.items = props.items
+			list.command = props.command
+			return h('div')
+		},
+	},
+}))
 
 describe('filter suggestions', () => {
 	let editor: Editor
@@ -58,6 +91,63 @@ describe('filter suggestions', () => {
 		await vi.advanceTimersByTimeAsync(300)
 
 		expect(searchProjectUsers).not.toHaveBeenCalled()
+	})
+})
+
+describe('place suggestions', () => {
+	let editor: Editor
+
+	beforeEach(() => {
+		vi.useFakeTimers()
+		list.items = []
+		editor = new Editor({
+			extensions: [StarterKit, FilterAutocomplete.configure({projectId: 1})],
+		})
+		vi.spyOn(editor.view, 'coordsAtPos').mockReturnValue({
+			top: 0,
+			bottom: 0,
+			left: 0,
+			right: 0,
+		})
+	})
+
+	afterEach(() => {
+		editor.destroy()
+		vi.useRealTimers()
+	})
+
+	async function type(text: string) {
+		editor.commands.insertContent(text)
+		await vi.advanceTimersByTimeAsync(0)
+	}
+
+	async function pick(title: string) {
+		list.command!(list.items.find(item => item.title === title)!)
+		await vi.advanceTimersByTimeAsync(0)
+	}
+
+	it('lists every place before anything is typed, and shows which ones will read as an id', async () => {
+		await type('places =')
+		expect(list.items.map(({title}) => title)).toEqual([
+			'Aldi',
+			'Lidl (Nord) #2',
+			'Home #3',
+			'home #4',
+			'Post office',
+		])
+	})
+
+	it.each([
+		['places = ', 'Post office', 'places = Post office'],
+		['places = lid', 'Lidl (Nord) #2', 'places = 2'],
+		['places = ho', 'home #4', 'places = 4'],
+		['places in Aldi, p', 'Post office', 'places in Aldi, Post office'],
+		['places not in Aldi, p', 'Post office', 'places not in Aldi, Post office'],
+		['places = "po', 'Post office', 'places = Post office'],
+	])('completes "%s" with "%s"', async (typed, title, expected) => {
+		await type(typed)
+		await pick(title)
+		expect(editor.getText()).toBe(expected)
 	})
 })
 

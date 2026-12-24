@@ -186,6 +186,7 @@ describe('task domain helpers', () => {
 			repeats: null,
 			duration: null,
 			relations: [],
+			places: [],
 		}
 		expect(
 			buildQuickAddTask(parsed, {title: ' *label ', project_id: 1}, PREFIXES[PrefixMode.Default], []),

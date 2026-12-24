@@ -1,0 +1,173 @@
+import {defineComponent, h, nextTick, ref} from 'vue'
+import {flushPromises, mount} from '@vue/test-utils'
+import {createPinia} from 'pinia'
+import {createI18n} from 'vue-i18n'
+import {QueryClient, VueQueryPlugin} from '@tanstack/vue-query'
+import {beforeEach, describe, expect, it, vi} from 'vitest'
+
+const sdk = vi.hoisted(() => ({
+	labelsList: vi.fn(async () => ({data: {items: [], total_pages: 1}})),
+	projectsList: vi.fn(async () => ({data: {items: [], total_pages: 1}})),
+	placesList: vi.fn(),
+	userShow: vi.fn(async () => ({data: {id: 1}})),
+}))
+vi.mock('@/client/generated', () => sdk)
+
+import {AUTH_TYPES} from '@/constants/auth'
+import {findPlaces} from '@/modules/quickAddMagic'
+import {findNamedPlace} from '@/helpers/namedPlace'
+import {normalizePlace} from '@/client/queries/places'
+import en from '@/i18n/lang/en.json'
+import {useAuthStore} from '@/stores/auth'
+import {useQuickAddSuggestions} from './useQuickAddSuggestions'
+
+const PLACES = [
+	[1, 'Aldi'],
+	[2, 'Lidl (Nord)'],
+	[3, 'Home', 'Main street 1'],
+	[4, 'home'],
+	[5, 'My home office'],
+	[6, 'Joe\'s "Best"'],
+	[7, '3'],
+].map(([id, title, address]) => normalizePlace({
+	id: Number(id),
+	title: String(title),
+	spots: address
+		? [
+			{
+				latitude: 1,
+				longitude: 2,
+			},
+			{
+				address: String(address),
+				latitude: 1,
+				longitude: 2,
+			},
+		]
+		: [],
+}))
+
+type Suggestions = ReturnType<typeof useQuickAddSuggestions>
+
+async function typing(initial: string) {
+	let suggestions!: Suggestions
+	const text = ref(initial)
+	const wrapper = mount(defineComponent({
+		setup() {
+			const authStore = useAuthStore()
+			authStore.setSession({
+				id: 1,
+				type: AUTH_TYPES.USER,
+			} as Parameters<typeof authStore.setSession>[0])
+			authStore.setAuthenticated(true)
+			const field = ref<HTMLInputElement | null>(null)
+			suggestions = useQuickAddSuggestions({
+				field,
+				text,
+				setText: value => text.value = value,
+				projectId: 1,
+			})
+			return () => h('div', [h('input', {
+				ref: field,
+				value: text.value,
+			})])
+		},
+	}), {
+		attachTo: document.body,
+		global: {plugins: [
+			createPinia(),
+			createI18n({
+				legacy: false,
+				locale: 'en',
+				messages: {en},
+			}),
+			[VueQueryPlugin, {queryClient: new QueryClient()}],
+		]},
+	})
+	const input = wrapper.get('input').element
+	input.focus()
+	input.setSelectionRange(initial.length, initial.length)
+	suggestions.readCaret()
+	await flushPromises()
+	return {
+		wrapper,
+		text,
+		suggestions,
+	}
+}
+
+describe('places in quick add suggestions', () => {
+	beforeEach(() => {
+		sdk.placesList.mockReset()
+		sdk.placesList.mockResolvedValue({data: {
+			items: PLACES,
+			total_pages: 1,
+		}})
+	})
+
+	it('lists every place before a name is typed, each with a value that leads back to it', async () => {
+		const {suggestions, text, wrapper} = await typing('Milk place:')
+
+		expect(suggestions.kind.value).toBe('place')
+		expect(suggestions.items.value).toHaveLength(PLACES.length)
+		for (const [index, item] of suggestions.items.value.entries()) {
+			text.value = 'Milk place:'
+			suggestions.caret.value = text.value.length
+			await nextTick()
+			suggestions.select(index)
+			const [{name}] = findPlaces(text.value)
+			expect(`place-${findNamedPlace(PLACES, name)?.id}`).toBe(item.key)
+			await nextTick()
+		}
+		wrapper.unmount()
+	})
+
+	it('puts the closest name first and tells namesakes apart', async () => {
+		const {suggestions, wrapper} = await typing('Milk place:home')
+
+		expect(suggestions.items.value.map(({title, value, detail}) => [title, value, detail])).toEqual([
+			['home', '4', '#4'],
+			['Home', '3', 'Main street 1'],
+			['My home office', 'My home office', undefined],
+		])
+		wrapper.unmount()
+	})
+
+	it('quotes a name with spaces', async () => {
+		const {suggestions, text, wrapper} = await typing('Milk place:li')
+
+		suggestions.select()
+		expect(text.value).toBe('Milk place:"Lidl (Nord)" ')
+		wrapper.unmount()
+	})
+
+	it('says when no place matches', async () => {
+		const {suggestions, wrapper} = await typing('Milk place:Rewe')
+
+		expect(suggestions.items.value).toEqual([expect.objectContaining({
+			title: 'No place matches “Rewe”',
+			disabled: true,
+		})])
+		expect(suggestions.select()).toBe(false)
+		wrapper.unmount()
+	})
+
+	it('says so while the places are loading', async () => {
+		sdk.placesList.mockReturnValue(new Promise(() => {}))
+		const {suggestions, wrapper} = await typing('Milk place:Al')
+
+		expect(suggestions.items.value.map(({title}) => title)).toEqual(['Searching…'])
+		wrapper.unmount()
+	})
+
+	it('stays closed for someone without places', async () => {
+		sdk.placesList.mockResolvedValue({data: {
+			items: [],
+			total_pages: 1,
+		}})
+		const {suggestions, wrapper} = await typing('Milk place:')
+
+		expect(suggestions.isOpen.value).toBe(false)
+		wrapper.unmount()
+	})
+})

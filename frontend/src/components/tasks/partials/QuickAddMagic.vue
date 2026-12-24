@@ -70,7 +70,7 @@ import Popup from '@/components/misc/Popup.vue'
 import {useAuthStore} from '@/stores/auth'
 import {useQuickAddMode} from '@/composables/useQuickAddMode'
 import {useQuickAddPrefixes} from '@/composables/useQuickAddPrefixes'
-import {RELATION_KEYWORDS} from '@/modules/quickAddMagic'
+import {PLACE_PREFIX, RELATION_KEYWORDS} from '@/modules/quickAddMagic'
 
 defineProps<{
 	highlightHintIcon?: boolean,
@@ -147,6 +147,15 @@ const rows = computed(() => {
 				`${keyword}:${index === 0 ? '"Paint walls"' : 'HOME-12'}`),
 			note: t('task.quickAddMagic.cheatSheet.relations'),
 		},
+		// Link shares have no access to places.
+		...(authStore.authUser
+			? [{
+				key: 'places',
+				name: t('place.title'),
+				examples: [`${PLACE_PREFIX}Supermarket`, `${PLACE_PREFIX}"Post office"`],
+				note: t('task.quickAddMagic.cheatSheet.places'),
+			}]
+			: []),
 		{
 			key: 'subtasks',
 			name: t('task.quickAddMagic.cheatSheet.subtasks'),

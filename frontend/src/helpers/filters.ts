@@ -37,11 +37,16 @@ export const PROJECT_FIELDS = [
 	'project',
 ]
 
+export const PLACE_FIELDS = [
+	'places',
+]
+
 export const AUTOCOMPLETE_FIELDS = [
 	...LABEL_FIELDS,
 	...ASSIGNEE_FIELDS,
 	...CREATED_BY_FIELDS,
 	...PROJECT_FIELDS,
+	...PLACE_FIELDS,
 ]
 
 export const AVAILABLE_FILTER_FIELDS = [
@@ -50,6 +55,7 @@ export const AVAILABLE_FILTER_FIELDS = [
 	...CREATED_BY_FIELDS,
 	...LABEL_FIELDS,
 	...PROJECT_FIELDS,
+	...PLACE_FIELDS,
 	'done',
 	'priority',
 	'percentDone',
@@ -110,6 +116,28 @@ export function hasFilterQuery(filter: string): boolean {
 	return FILTER_QUERY_REGEX.test(filter)
 }
 
+interface FilterPlace {
+	id: number
+	title: string
+}
+/** usePlaces().getPlacesByExactTitle */
+type PlacesByTitle = (title: string) => readonly FilterPlace[]
+
+/** The id of the place a filter names. A number always is an id, and `null` stands for no place. */
+export function filterValueToPlaceId(value: string, findByTitle: PlacesByTitle): number | null {
+	if (/^(\d+|null)$/i.test(value)) {
+		return null
+	}
+	const found = findByTitle(value)
+	return found.length === 1 ? found[0].id : null
+}
+
+/** The title of a place, or its id if the title would not lead back to the same place. */
+export function placeToFilterValue({id, title}: FilterPlace, findByTitle: PlacesByTitle): string {
+	const isSyntax = /[,&|()<>='"]/.test(title) || hasFilterQuery(title)
+	return !isSyntax && filterValueToPlaceId(title, findByTitle) === id ? title : String(id)
+}
+
 export function getFilterFieldRegexPattern(field: string): RegExp {
 	return new RegExp('\\b(' + field + ')\\s*' + FILTER_OPERATORS_REGEX + '\\s*(?:(["\'])((?:\\\\.|(?!\\3)[^\\\\])*?)\\3|([^&|()<]+?))(?=\\s*(?:&&|\\||\\)|$))', 'g')
 }
@@ -118,6 +146,7 @@ export function transformFilterStringForApi(
 	filter: string,
 	labelResolver: (title: string) => number | null,
 	projectResolver: (title: string) => number | null,
+	placeResolver: (title: string) => number | null = () => null,
 ): string {
 
 	filter = filter.trim()
@@ -205,6 +234,9 @@ export function transformFilterStringForApi(
 	// Transform projects to ids
 	filter = transformFieldToIds(PROJECT_FIELDS, projectResolver, filter)
 
+	// Transform places to ids
+	filter = transformFieldToIds(PLACE_FIELDS, placeResolver, filter)
+
 	// Transform all field names (not values) to snake case
 	AVAILABLE_FILTER_FIELDS.forEach(f => {
 		const fieldPattern = new RegExp('\\b' + f + '\\b(?=\\s*' + FILTER_OPERATORS_REGEX + ')', 'gi')
@@ -218,6 +250,7 @@ export function transformFilterStringFromApi(
 	filter: string,
 	labelResolver: (id: number) => string | null | undefined,
 	projectResolver: (id: number) => string | null | undefined,
+	placeResolver: (id: number) => string | null | undefined = () => null,
 ): string {
 
 	if (filter.trim() === '') {
@@ -259,7 +292,8 @@ export function transformFilterStringFromApi(
 
 				const transformedKeywords: string[] = []
 				keywords.forEach(k => {
-					const title = resolver(parseInt(k))
+					// Not everything that starts with a number is an id, like a name nothing was found for.
+					const title = /^-?\d+$/.test(k) ? resolver(parseInt(k)) : null
 					if (title) {
 						transformedKeywords.push(title)
 					} else {
@@ -299,6 +333,9 @@ export function transformFilterStringFromApi(
 
 	// Transform projects to their titles
 	transformFieldsToTitles(PROJECT_FIELDS, projectResolver)
+
+	// Last, so nothing above changes the titles
+	transformFieldsToTitles(PLACE_FIELDS, placeResolver)
 
 	return filter
 }
