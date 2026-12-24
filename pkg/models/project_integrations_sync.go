@@ -69,6 +69,8 @@ type integrationItemValues struct {
 	EndDate   int64 `json:"end_date,omitempty"`
 	DueDate   int64 `json:"due_date,omitempty"`
 	Done      bool  `json:"done"`
+	// Detached items went missing because the settings changed, so their task must not be completed.
+	Detached bool `json:"detached,omitempty"`
 }
 
 func integrationTimestamp(date time.Time) int64 {
@@ -356,7 +358,7 @@ func (p *ProjectIntegration) importPage(ctx context.Context, page *IntegrationFe
 		return err
 	}
 	if page.Complete {
-		if err := p.completeMissingItems(s, owner, page.Tasks); err != nil {
+		if err := p.completeMissingItems(s, owner, page); err != nil {
 			return err
 		}
 	}
@@ -481,9 +483,9 @@ func (p *ProjectIntegration) importTasks(s *xorm.Session, owner *user.User, exte
 }
 
 // completeMissingItems completes the tasks of all items which are not in the external service anymore.
-func (p *ProjectIntegration) completeMissingItems(s *xorm.Session, owner *user.User, externalTasks []*ExternalTask) error {
-	present := make(map[string]bool, len(externalTasks))
-	for _, external := range externalTasks {
+func (p *ProjectIntegration) completeMissingItems(s *xorm.Session, owner *user.User, page *IntegrationFetchResult) error {
+	present := make(map[string]bool, len(page.Tasks))
+	for _, external := range page.Tasks {
 		present[cleanExternalTask(external).ID] = true
 	}
 
@@ -496,7 +498,14 @@ func (p *ProjectIntegration) completeMissingItems(s *xorm.Session, owner *user.U
 		return err
 	}
 	for _, item := range items {
-		if present[item.ExternalID] || item.Synced.Done {
+		if present[item.ExternalID] || item.Synced.Done || item.Synced.Detached {
+			continue
+		}
+		if page.SettingsChanged {
+			item.Synced.Detached = true
+			if _, err := s.ID(item.ID).Cols("synced").Update(item); err != nil {
+				return err
+			}
 			continue
 		}
 		values := item.Synced

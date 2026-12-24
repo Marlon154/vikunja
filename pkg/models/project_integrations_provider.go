@@ -65,6 +65,9 @@ type IntegrationFetchResult struct {
 	// Complete means Tasks are all items which currently match, not only changed ones. Tasks of items which are
 	// missing get completed. It can't be combined with HasMore.
 	Complete bool
+	// SettingsChanged means the previous sync used other settings. Items missing from a Complete result may
+	// just not match the new ones, so their tasks are left alone until the items are back.
+	SettingsChanged bool
 }
 
 // ExternalTask is an item of an external service which becomes a task.

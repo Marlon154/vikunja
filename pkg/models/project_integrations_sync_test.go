@@ -841,6 +841,42 @@ func TestSyncDueIntegrations_Complete(t *testing.T) {
 		task, _ = getImportedTask(t, "first")
 		assert.False(t, task.Done)
 	})
+	t.Run("leaves tasks alone which only miss because of new settings", func(t *testing.T) {
+		provider := setupIntegrationTest(t)
+		provider.fetch = serveAll(first, second)
+		syncTestIntegration(t, 1)
+
+		provider.fetch = func(*IntegrationFetchRequest) (*IntegrationFetchResult, error) {
+			return &IntegrationFetchResult{
+				Tasks:           []*ExternalTask{second},
+				Complete:        true,
+				SettingsChanged: true,
+			}, nil
+		}
+		syncTestIntegration(t, 1)
+		// Also in the next syncs, which use the same settings again.
+		provider.fetch = serveAll()
+		syncTestIntegration(t, 1)
+
+		detached, _ := getImportedTask(t, "first")
+		assert.False(t, detached.Done)
+		task, _ := getImportedTask(t, "second")
+		assert.True(t, task.Done)
+
+		provider.fetch = serveAll(&ExternalTask{
+			ID:    "first",
+			Title: "First again",
+		})
+		syncTestIntegration(t, 1)
+		task, _ = getImportedTask(t, "first")
+		assert.Equal(t, detached.ID, task.ID)
+		assert.Equal(t, "First again", task.Title)
+
+		provider.fetch = serveAll()
+		syncTestIntegration(t, 1)
+		task, _ = getImportedTask(t, "first")
+		assert.True(t, task.Done)
+	})
 	t.Run("changes only are not complete", func(t *testing.T) {
 		provider := setupIntegrationTest(t)
 		provider.fetch = serveExternalTasks(first)
