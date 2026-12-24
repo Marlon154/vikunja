@@ -74,8 +74,9 @@ test.describe('Projects', () => {
 		await expect(page.locator('.project-title')).not.toContainText(projects[0].title)
 		await expect(page.locator('.menu-container .menu-list').getByRole('listitem').filter({hasText: newProjectName})).toBeVisible()
 		await page.goto('/')
-		await expect(page.locator('.project-grid')).toContainText(newProjectName)
-		await expect(page.locator('.project-grid')).not.toContainText(projects[0].title)
+		const lastViewed = page.getByRole('region', {name: 'Last viewed'})
+		await expect(lastViewed).toContainText(newProjectName)
+		await expect(lastViewed).not.toContainText(projects[0].title)
 	})
 
 	test('Should remove a project when deleting it', async ({authenticatedPage: page}) => {
