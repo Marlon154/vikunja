@@ -397,6 +397,18 @@ test.describe('Planner', () => {
 			await expect(page.locator('.planner-sidebar')).toHaveCount(0)
 		})
 
+		test('names the days the way the language writes dates', async ({authenticatedPage: page, apiContext, userToken}) => {
+			const label = page.locator('.range-label')
+			await page.goto('/planner?mode=week&date=2026-12-24')
+			await expect(label).toHaveText('Dec 24 – Dec 26')
+
+			await updateUserSettings(apiContext, userToken, {language: 'de-DE'})
+			await page.goto('/planner?mode=week&date=2026-12-24')
+			await expect(label).toHaveText('24. Dez. – 26. Dez.')
+			await page.goto('/planner?mode=day&date=2026-12-24')
+			await expect(label).toHaveText('Do., 24. Dez.')
+		})
+
 		test('a task picked in the sheet lands where the grid is tapped', async ({authenticatedPage: page}) => {
 			await TaskFactory.create(1, {
 				id: 941,

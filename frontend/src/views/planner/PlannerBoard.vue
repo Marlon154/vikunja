@@ -281,7 +281,7 @@ const props = defineProps<{
 
 const router = useRouter()
 const route = useRoute()
-const {t} = useI18n({useScope: 'global'})
+const {t, locale} = useI18n({useScope: 'global'})
 const {settings} = useCalendarSettings()
 const authStore = useAuthStore()
 
@@ -442,9 +442,13 @@ const rangeLabel = computed(() => {
 	const last = days.value[days.value.length - 1]
 	// Short enough to share a phone's toolbar row with the navigation buttons.
 	if (isMobile.value) {
-		return viewMode.value === 'day'
-			? formatDate(anchor.value, 'ddd, MMM D')
-			: `${formatDate(first, 'MMM D')} – ${formatDate(last, 'MMM D')}`
+		const isDay = viewMode.value === 'day'
+		const short = new Intl.DateTimeFormat(locale.value, {
+			weekday: isDay ? 'short' : undefined,
+			day: 'numeric',
+			month: 'short',
+		})
+		return isDay ? short.format(anchor.value) : `${short.format(first)} – ${short.format(last)}`
 	}
 	if (viewMode.value === 'day') {
 		return formatDate(anchor.value, 'LL')
