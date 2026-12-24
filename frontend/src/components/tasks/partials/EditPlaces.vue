@@ -5,6 +5,7 @@
 		tabindex="-1"
 	>
 		<Multiselect
+			ref="multiselect"
 			:model-value="shownPlaces"
 			:loading="loading"
 			:placeholder="$t('task.place.placeholder')"
@@ -56,7 +57,7 @@
 </template>
 
 <script setup lang="ts">
-import {computed, ref, shallowRef, watch} from 'vue'
+import {computed, ref, shallowRef, useTemplateRef, watch} from 'vue'
 import {useI18n} from 'vue-i18n'
 
 import type {TaskPlaceReference} from '@/client/generated'
@@ -98,6 +99,7 @@ const addMutation = useAddTaskPlaceMutation()
 const removeMutation = useRemoveTaskPlaceMutation()
 
 const root = ref<HTMLElement | null>(null)
+const multiselect = useTemplateRef('multiselect')
 const query = ref('')
 
 type PlaceChange = {
@@ -198,6 +200,8 @@ async function removePlace(place: TaskPlace) {
 	if (isChanging(place.id)) return
 	const index = shownPlaces.value.findIndex(({id}) => id === place.id)
 	const restoreFocus = captureFocus()
+	// The focus moves off the input, where Escape could not close the list anymore.
+	multiselect.value?.closeSearchResults()
 	const change = applyChange({
 		kind: 'remove',
 		taskId: props.taskId,

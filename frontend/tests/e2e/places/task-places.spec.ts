@@ -64,6 +64,25 @@ test.describe('Places of a task', () => {
 		expect((await api.get('places/1')).ok()).toBe(true)
 	})
 
+	test('closes the open list when a place is removed', async ({authenticatedPage: page}) => {
+		// Not on the task, so there is always something to pick.
+		await PlaceFactory.create(1, {
+			id: 3,
+			title: 'Pharmacy',
+		}, false)
+		await TaskPlaceFactory.create(2, {place_id: '{increment}'})
+		await page.goto('/projects/1/1')
+		await page.locator('.tasks .task').getByText('Buy milk').click()
+		for (const title of ['Bakery', 'Supermarket']) {
+			await picker(page).click()
+			await expect(picker(page)).toHaveAttribute('aria-expanded', 'true')
+			await field(page).getByRole('button', {name: `Remove place ${title}`}).click()
+			await expect(chips(page).filter({hasText: title})).toHaveCount(0)
+			await expect(picker(page)).toHaveAttribute('aria-expanded', 'false')
+			await expect(field(page).getByRole('listbox')).toHaveCount(0)
+		}
+	})
+
 	test('creates a place from the task', async ({authenticatedPage: page, apiContext, userToken}) => {
 		await page.goto('/tasks/1')
 		await expect(page.locator('.task-view h1.title.input')).toContainText('Buy milk')
