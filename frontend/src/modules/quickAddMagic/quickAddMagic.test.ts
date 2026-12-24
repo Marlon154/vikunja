@@ -1208,5 +1208,109 @@ describe('Parse Task Text', () => {
 			expect(result?.repeats?.type).toBe('days')
 			expect(result?.repeats?.amount).toBe(1)
 		})
+
+		describe('on a weekday', () => {
+			// A thursday
+			const now = new Date(2026, 11, 24, 10, 0)
+
+			const weekdayCases = {
+				'every monday': 28,
+				'every mon': 28,
+				'every tuesday': 29,
+				'every wednesday': 30,
+				'every thursday': 24,
+				'every friday': 25,
+				'every saturday': 26,
+				'every sunday': 27,
+				'each monday': 28,
+				'Every Monday': 28,
+			} as Record<string, number>
+
+			for (const c of Object.keys(weekdayCases)) {
+				it(`should parse ${c} as weekly, starting on the next matching day`, () => {
+					const result = parseTaskText(`Lorem Ipsum ${c}`, PrefixMode.Default, new Date(now))
+
+					expect(result.text).toBe('Lorem Ipsum')
+					expect(result.repeats).toEqual({
+						type: 'weeks',
+						amount: 1,
+					})
+					expect(result.date?.getMonth()).toBe(11)
+					expect(result.date?.getDate()).toBe(weekdayCases[c])
+				})
+			}
+
+			const phraseCases = [
+				{
+					input: 'every monday Lorem Ipsum',
+					text: 'Lorem Ipsum',
+					amount: 1,
+				},
+				{
+					input: 'Lorem Ipsum every monday at 15:00',
+					text: 'Lorem Ipsum',
+					amount: 1,
+					hours: 15,
+				},
+				{
+					input: 'Lorem Ipsum at 15:00 every monday',
+					text: 'Lorem Ipsum',
+					amount: 1,
+					hours: 15,
+				},
+				{
+					input: 'Plan friday release every monday',
+					text: 'Plan friday release',
+					amount: 1,
+				},
+				{
+					input: 'Plan for tomorrow every monday',
+					text: 'Plan for tomorrow',
+					amount: 1,
+				},
+				{
+					input: 'Monthly numbers every monday',
+					text: 'Monthly numbers',
+					amount: 1,
+				},
+				{
+					input: 'Lorem Ipsum every monday every 2 weeks',
+					text: 'Lorem Ipsum',
+					amount: 2,
+				},
+			]
+
+			for (const c of phraseCases) {
+				it(`should repeat "${c.input}" from monday every ${c.amount} week(s)`, () => {
+					const result = parseTaskText(c.input, PrefixMode.Default, new Date(now))
+
+					expect(result.text).toBe(c.text)
+					expect(result.repeats).toEqual({
+						type: 'weeks',
+						amount: c.amount,
+					})
+					expect(result.date?.getDate()).toBe(28)
+					if (c.hours !== undefined) {
+						expect(result.date?.getHours()).toBe(c.hours)
+					}
+				})
+			}
+
+			it('should not repeat for a weekday without every', () => {
+				const result = parseTaskText('Lorem Ipsum monday', PrefixMode.Default, new Date(now))
+
+				expect(result.text).toBe('Lorem Ipsum')
+				expect(result.repeats).toBeNull()
+				expect(result.date?.getDate()).toBe(28)
+			})
+
+			it('should not match a weekday which is only the start of a word', () => {
+				const result = parseTaskText('Feed every monster', PrefixMode.Default, new Date(now))
+
+				expect(result.text).toBe('Feed every monster')
+				expect(result.repeats).toBeNull()
+				expect(result.date).toBeNull()
+			})
+		})
 	})
 })

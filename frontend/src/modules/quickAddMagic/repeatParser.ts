@@ -1,10 +1,26 @@
 import {REPEAT_TYPES, type IRepeatType} from '@/types/IRepeatAfter'
 import type {repeatParsedResult} from './types'
+import {everyWeekdayRegex} from './dateParser'
 import {numberWordsRegexGroup, parseAmount} from './numberWords'
 
 export const getRepeats = (text: string): repeatParsedResult => {
 	const regex = new RegExp(`(^| )(((every|each) (([0-9]+|${numberWordsRegexGroup}) )?(hours?|days?|weeks?|months?|years?))|(annually|biannually|semiannually|biennially|daily|hourly|monthly|weekly|yearly))($| )`, 'ig')
 	const results = regex.exec(text)
+
+	// Only an explicit interval ("every 2 weeks") overrides the weekly default. An adverb next to
+	// "every monday" belongs to the title: "Monthly numbers every monday".
+	const hasExplicitInterval = results?.[4] !== undefined
+	if (!hasExplicitInterval && everyWeekdayRegex.test(text)) {
+		return {
+			// The date parser needs the weekday for the due date and removes it from the text
+			textWithoutMatched: text,
+			repeats: {
+				amount: 1,
+				type: REPEAT_TYPES.Weeks,
+			},
+		}
+	}
+
 	if (results === null) {
 		return {
 			textWithoutMatched: text,

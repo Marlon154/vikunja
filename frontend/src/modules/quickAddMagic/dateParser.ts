@@ -14,6 +14,10 @@ interface dateFoundResult {
 }
 
 const monthsRegexGroup = '(january|february|march|april|june|july|august|september|october|november|december|jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)'
+const weekdaysRegexGroup = '(monday|mon|tuesday|tue|wednesday|wed|thursday|thu|friday|fri|saturday|sat|sunday|sun)'
+
+const weekdayRegex = new RegExp(`(^| )(next )?${weekdaysRegexGroup}($| )`, 'i')
+export const everyWeekdayRegex = new RegExp(`(^| )(every |each )${weekdaysRegexGroup}($| )`, 'i')
 
 /**
  * Matches a date regex against text, rejecting matches that appear in the middle
@@ -53,6 +57,12 @@ function matchesDateExpr(text: string, dateExpr: string): boolean {
 }
 
 export const parseDate = (text: string, now: Date = new Date()): dateParseResult => {
+	// The day a task repeats on wins over any other date: "Plan friday release every monday"
+	const everyWeekday = getDateFromWeekday(text, now, everyWeekdayRegex)
+	if (everyWeekday.date !== null) {
+		return addTimeToDate(text, everyWeekday.date, everyWeekday.foundText, true)
+	}
+
 	if (matchesDateExpr(text, 'today')) {
 		return addTimeToDate(text, getDateFromInterval(calculateDayInterval('today')), 'today')
 	}
@@ -286,9 +296,12 @@ export const getDateFromTextIn = (text: string, now: Date = new Date()) => {
 	}
 }
 
-const getDateFromWeekday = (text: string, date: Date = new Date()): dateFoundResult => {
-	const matcher = /(^| )(next )?(monday|mon|tuesday|tue|wednesday|wed|thursday|thu|friday|fri|saturday|sat|sunday|sun)($| )/g
-	const results: string[] | null = matcher.exec(text.toLowerCase()) // The i modifier does not seem to work.
+const getDateFromWeekday = (
+	text: string,
+	date: Date = new Date(),
+	matcher: RegExp = weekdayRegex,
+): dateFoundResult => {
+	const results: string[] | null = matcher.exec(text.toLowerCase())
 	if (results === null) {
 		return {
 			foundText: null,

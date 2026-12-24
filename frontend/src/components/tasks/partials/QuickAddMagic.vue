@@ -101,6 +101,7 @@
 						<li>Every week</li>
 						<li>Every 2 weeks</li>
 						<li>Every month</li>
+						<li>Every monday</li>
 					</ul>
 				</Card>
 			</Modal>
