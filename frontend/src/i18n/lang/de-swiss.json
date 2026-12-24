@@ -1266,7 +1266,7 @@
 			"scrollToBottom": "Nach unten scrollen",
 			"moreActions": "Weitere Aktionen",
 			"properties": {
-				"dueDate": "Fälligkeitsdatum",
+				"dueDate": "Fälligkeit",
 				"startDate": "Startdatum",
 				"endDate": "Enddatum"
 			},

@@ -16,6 +16,7 @@ import {PERMISSIONS} from '@/constants/permissions'
 import Message from '@/components/misc/Message.vue'
 import {draggableFor} from '@/components/base/Draggable'
 import {calculateItemPosition} from '@/helpers/calculateItemPosition'
+import {getProjectViewTitle} from '@/helpers/projectView'
 import {useProject} from '@/composables/useProject'
 import {useProjectViews} from '@/composables/useProjectViews'
 import ErrorMessage from '@/components/misc/Error.vue'
@@ -235,8 +236,8 @@ async function saveViewPosition(e: {newIndex: number}) {
 									</td>
 								</template>
 								<template v-else>
-									<td>{{ v.title }}</td>
-									<td>{{ v.view_kind }}</td>
+									<td>{{ getProjectViewTitle(v) }}</td>
+									<td>{{ $t(`project.${v.view_kind}.title`) }}</td>
 									<td class="has-text-end actions">
 										<XButton
 											v-if="isAdmin"
