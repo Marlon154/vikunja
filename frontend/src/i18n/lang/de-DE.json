@@ -41,6 +41,64 @@
 		"project": {
 			"importText": "Importiere deine Projekte und Aufgaben aus anderen Diensten in Vikunja:",
 			"import": "Importiere deine Daten in Vikunja"
+		},
+		"dashboard": {
+			"views": "Ansichten der Übersicht",
+			"focus": "Fokus",
+			"dayPlan": "Tagesplan",
+			"allTasks": "Alle Aufgaben",
+			"overdue": "{count} überfällig | {count} überfällig",
+			"dueToday": "{count} heute fällig | {count} heute fällig",
+			"work": "etwa {duration} Arbeit",
+			"doneToday": "{count} heute erledigt | {count} heute erledigt",
+			"nothingToday": "Heute ist nichts fällig.",
+			"filterScope": "Du siehst nur Aufgaben aus „{filter}“.",
+			"changeFilterScope": "Ändern"
+		},
+		"focus": {
+			"needsNow": "Jetzt dran",
+			"ranked": "Nach Priorität und Fälligkeit sortiert",
+			"nothingNow": "Im Moment ist nichts dringend.",
+			"showMore": "{count} weitere anzeigen",
+			"comingUp": "Demnächst fällig",
+			"openPlanner": "Planer öffnen",
+			"tomorrow": "Morgen",
+			"nothingComingUp": "In den nächsten 7 Tagen ist nichts fällig.",
+			"later": "{count} offene Aufgabe ist später fällig oder hat kein Datum | {count} offene Aufgaben sind später fällig oder haben kein Datum",
+			"review": "Ansehen",
+			"overdueSince": "Überfällig seit {time}",
+			"overdueDays": "Seit {count} Tag überfällig | Seit {count} Tagen überfällig",
+			"dueToday": "Heute fällig",
+			"dueAt": "Fällig um {time}",
+			"plannedAt": "Geplant für {time}",
+			"yourDay": "Dein Tag",
+			"leftToday": "noch offen",
+			"doneTime": "{duration} erledigt",
+			"workday": "{duration} Arbeitstag",
+			"fits": "Passt, mit {duration} Luft.",
+			"tooMuch": "{duration} mehr, als heute noch an Arbeitszeit übrig ist.",
+			"noEstimates": "Gib Aufgaben beim Hinzufügen eine Dauer mit, zum Beispiel „für 1h“. Dann siehst du, ob heute alles passt.",
+			"unestimated": "{count} Aufgabe hat keine Dauer. | {count} Aufgaben haben keine Dauer.",
+			"newForYou": "Neu für dich"
+		},
+		"dayPlan": {
+			"planned": "{planned} von {workday} geplant",
+			"free": "{duration} frei",
+			"over": "{duration} zu viel",
+			"legendDone": "Erledigt",
+			"legendPlanned": "Geplant",
+			"legendFree": "Frei",
+			"schedule": "Zeitplan",
+			"openInPlanner": "Im Planer öffnen",
+			"fillGap": "Frei von {from} bis {to}",
+			"fillGapText": "Das passt hinein, das Wichtigste zuerst:",
+			"planThem": "Einplanen",
+			"planIt": "Einplanen",
+			"notNow": "Nicht jetzt",
+			"queue": "Noch nicht eingeplant",
+			"queueHint": "Das Wichtigste zuerst. Zieh eine Aufgabe in den Tag oder wähle sie aus und leg dann eine Uhrzeit fest.",
+			"queueEmpty": "Alles, was in den nächsten 7 Tagen fällig ist, ist eingeplant.",
+			"moreInPlanner": "{count} weitere im Planer"
 		}
 	},
 	"demo": {
@@ -57,7 +115,12 @@
 	},
 	"offline": {
 		"title": "Du bist offline.",
-		"text": "Bitte überprüfe die Netzwerkverbindung und versuche es erneut."
+		"text": "Bitte überprüfe die Netzwerkverbindung und versuche es erneut.",
+		"banner": "Du bist offline. Du siehst gespeicherte Daten.",
+		"pending": "{count} Änderung wartet auf die Synchronisierung | {count} Änderungen warten auf die Synchronisierung",
+		"writeUnavailable": "Du bist offline. Diese Änderung kann erst gespeichert werden, wenn du wieder online bist.",
+		"extrasUnavailable": "Labels, Zugewiesene und verwandte Aufgaben können offline nicht hinzugefügt werden. Entferne sie aus dem Titel oder versuche es erneut, sobald du wieder online bist.",
+		"syncFailed": "Eine Änderung, die du offline an „{title}“ gemacht hast, konnte nicht gespeichert werden: {reason}"
 	},
 	"user": {
 		"auth": {
@@ -166,6 +229,9 @@
 				"weekStartThursday": "Donnerstag",
 				"weekStartFriday": "Freitag",
 				"weekStartSaturday": "Samstag",
+				"workWeek": "Arbeitswoche",
+				"workWeekHelp": "Aufgaben, die sich jeden Werktag wiederholen, fallen auf diese Tage.",
+				"reopenSubtasks": "Unteraufgaben wieder öffnen, wenn sich eine von mir erstellte Aufgabe wiederholt",
 				"language": "Sprache",
 				"defaultProject": "Standardprojekt",
 				"defaultView": "Standardansicht",
@@ -203,7 +269,34 @@
 				"privacy": "Privatsphäre",
 				"localization": "Sprachauswahl",
 				"appearance": "Aussehen & Verhalten",
-				"desktop": "Desktop-App"
+				"desktop": "Desktop-App",
+				"planner": "Planer",
+				"taskDrag": "Aufgaben ziehen"
+			},
+			"taskDrag": {
+				"relate": "Eine gezogene Aufgabe über einer anderen halten, um beide zu verknüpfen",
+				"relateHelp": "Funktioniert in der Liste und im Kanban. Halte die gezogene Aufgabe über einer anderen, um sie zur Unteraufgabe zu machen. Halte sie länger, um eine andere Beziehung auszuwählen. Lass sie am Rand einer Aufgabe los, um zu sortieren.",
+				"subtask_ms": "Haltezeit für eine Unteraufgabe (Millisekunden)",
+				"relations_ms": "Haltezeit für andere Beziehungen (Millisekunden)",
+				"movement_px": "Erlaubte Bewegung beim Halten (Pixel)",
+				"middle_percent": "Mittlerer Bereich einer Aufgabe, der zählt (Prozent)",
+				"invalidNumber": "Gib eine Zahl von {min} bis {max} ein.",
+				"invalidOrder": "Diese Zeit muss länger sein als die für eine Unteraufgabe.",
+				"withSubtasks": "Wenn die gezogene Aufgabe Unteraufgaben hat",
+				"withSubtasksOptions": {
+					"ask": "Immer fragen",
+					"all": "Unteraufgaben mitverschieben",
+					"single": "Nur die Aufgabe verschieben"
+				},
+				"reset": "Auf Standardwerte zurücksetzen"
+			},
+			"planner": {
+				"workingHoursHelp": "Uhrzeiten im 24-Stunden-Format. Der Planer zeigt beim Öffnen diese Stunden, den Rest des Tages erreichst du durch Scrollen.",
+				"showBusy": "Meine Aufgaben aus anderen Projekten in den Planeransichten von Projekten als belegte Zeit anzeigen",
+				"showBusyHelp": "Jede Planeransicht eines Projekts kann das für sich ändern.",
+				"invalidTime": "Gib eine Uhrzeit als HH:MM ein, zum Beispiel 08:30.",
+				"invalidMinutes": "Gib eine Anzahl an Minuten von 1 bis 1440 ein.",
+				"invalidDays": "Gib eine ganze Zahl an Tagen von 1 bis 31 ein."
 			},
 			"desktop": {
 				"quickEntryShortcut": "Quick Entry Tastenkombination",
@@ -565,6 +658,7 @@
 				"others": {
 					"assignments": "ihre Aufgabenzuweisungen",
 					"subscriptions": "ihre Abonnements für Aufgaben und Projekte",
+					"integrations": "Integrationen, die ihr Token verwenden",
 					"deleteWebhooks": "Deren Webhooks löschen",
 					"keptWebhooksHelp": "Nicht gelöschte Webhooks werden zu dir übertragen und senden weiter an dieselbe Adresse. Wenn du das Projekt nicht bearbeiten kannst, sind sie deaktiviert, bis jemand mit Bearbeitungsrechten sie aktiviert.",
 					"revokeLinkShares": "Von ihnen erstellte Linkfreigaben widerrufen"
@@ -574,6 +668,7 @@
 					"assignments": "deine zugewiesenen Aufgaben",
 					"subscriptions": "deine Abonnements für Aufgaben und Projekte",
 					"webhooks": "deine Webhooks",
+					"integrations": "Integrationen, die dein Token verwenden",
 					"revokeLinkShares": "Wiederrufe von dir erstellte Linkfreigaben"
 				}
 			},
@@ -641,6 +736,9 @@
 			"columns": "Spalten",
 			"sortBy": "Sortieren nach {column}"
 		},
+		"planner": {
+			"title": "Planer"
+		},
 		"kanban": {
 			"title": "Kanban",
 			"limit": "Limit: {limit}",
@@ -694,6 +792,48 @@
 			"secretHint": "Wenn angegeben, werden alle Anfragen an die Webhook Ziel-URL mit HMAC signiert.",
 			"secretDocs": "In der Dokumentation findest du weitere Informationen zum Umgang mit Schlüsseln."
 		},
+		"integrations": {
+			"title": "Integrationen",
+			"description": "Importiere Issues von GitHub als Aufgaben. Wird ein Issue geändert, geschlossen oder wieder geöffnet, zieht die Aufgabe nach. Vikunja ändert nie etwas auf GitHub.",
+			"create": "GitHub-Repository hinzufügen",
+			"repository": "Repository",
+			"repositoryPlaceholder": "owner/name",
+			"repositoryInvalid": "Gib ein GitHub-Repository in der Form owner/name oder seine URL ein. Andere Hosts funktionieren nur, wenn die Administration sie erlaubt hat.",
+			"visibilityHint": "Alle mit Zugriff auf dieses Projekt sehen die Issues, auch wenn das Repository privat ist.",
+			"token": "Persönliches Zugriffstoken",
+			"tokenKeep": "Leer lassen, um es zu behalten",
+			"tokenRequired": "Gib dein persönliches Zugriffstoken ein.",
+			"tokenHint": "Braucht Lesezugriff auf die Issues dieses Repositorys und auf seine Pull Requests, wenn du sie importierst.",
+			"tokenCreate": "Token auf GitHub erstellen",
+			"labelsHint": "Nur Issues importieren, die alle diese Labels haben. Trenne sie mit Kommas.",
+			"assignee": "Zugewiesene Person",
+			"assigneeHint": "Nur Issues importieren, die diesem GitHub-Account zugewiesen sind.",
+			"includePullRequests": "Auch Pull Requests importieren",
+			"pollInterval": "Minuten zwischen Synchronisierungen",
+			"pollIntervalInvalid": "Gib eine Zahl von 5 bis 10080 ein.",
+			"enabled": "Automatisch synchronisieren",
+			"ownerHint": "Diese Integration verwendet das Token von {owner}. Wenn du das Repository, die Filter oder das Token änderst, verwendet sie stattdessen dein Token. Deshalb musst du dann eins eingeben.",
+			"syncNow": "Jetzt synchronisieren",
+			"status": {
+				"syncing": "Wird synchronisiert…",
+				"synced": "Zuletzt synchronisiert {0}",
+				"nextTry": "Nächster Versuch {0}",
+				"disabled": "Ausgeschaltet"
+			},
+			"errors": {
+				"auth_failed": "GitHub hat das Token abgelehnt. Gib ein neues ein, um fortzufahren.",
+				"not_found": "Das Repository wurde nicht gefunden oder das Token darf seine Issues nicht lesen.",
+				"rate_limited": "Das Anfragelimit von GitHub ist erreicht.",
+				"invalid_config": "GitHub hat die Einstellungen abgelehnt. Prüfe, ob es den Account der zugewiesenen Person gibt.",
+				"unavailable": "GitHub konnte nicht erreicht werden.",
+				"credential_unreadable": "Das gespeicherte Token kann nicht mehr gelesen werden, weil sich das Secret des Servers geändert hat. Gib das Token erneut ein.",
+				"owner_lost_access": "Der:die Eigentümer:in dieser Integration kann nicht mehr in dieses Projekt schreiben.",
+				"internal": "Die Synchronisierung ist wegen eines Fehlers in Vikunja fehlgeschlagen. Die Administration findet Details im Log."
+			},
+			"delete": "Diese Integration löschen",
+			"deleteText": "Issues werden nicht mehr importiert und das gespeicherte Token wird gelöscht. Importierte Aufgaben bleiben in diesem Projekt. Wenn du das Repository später wieder hinzufügst, werden seine offenen Issues als neue Aufgaben importiert.",
+			"deleteSuccess": "Die Integration wurde gelöscht."
+		},
 		"views": {
 			"header": "Ansichten bearbeiten",
 			"title": "Titel",
@@ -715,7 +855,12 @@
 			"updateSuccess": "Die Ansicht wurde erfolgreich aktualisiert.",
 			"includeSubprojects": "Aufgaben aus Unterprojekten ebenfalls anzeigen",
 			"includeSubprojectsHint": "Aufgaben aus allen Unterprojekten dieses Projekts anzeigen.",
-			"includeSubprojectsFromView": "In den Einstellungen dieser Ansicht aktiviert. Ändere es dort, um es auszuschalten."
+			"includeSubprojectsFromView": "In den Einstellungen dieser Ansicht aktiviert. Ändere es dort, um es auszuschalten.",
+			"plannerBusy": "Belegte Zeit",
+			"plannerBusyHint": "Zeigt allen die eigenen eingeplanten Aufgaben aus anderen Projekten als belegte Zeit an",
+			"plannerBusyDefault": "Standard (jeweils eigene Einstellung)",
+			"plannerBusyOn": "An",
+			"plannerBusyOff": "Aus"
 		}
 	},
 	"filters": {
@@ -741,6 +886,7 @@
 		"noResults": "Keine Ergebnisse",
 		"fromView": "Die aktuelle Ansicht hat bereits einen Filter gesetzt:",
 		"fromViewBoth": "Er wird in Kombination mit dem, was du hier setzt, verwendet.",
+		"savedFilters": "Oder verwende einen gespeicherten Filter:",
 		"attributes": {
 			"title": "Titel",
 			"titlePlaceholder": "Einen gespeicherten Filternamen eingeben …",
@@ -940,6 +1086,7 @@
 	"navigation": {
 		"overview": "Übersicht",
 		"upcoming": "Anstehend",
+		"planner": "Planer",
 		"settings": "Einstellungen",
 		"imprint": "Impressum",
 		"privacy": "Datenschutzerklärung",
@@ -948,6 +1095,77 @@
 		"toggleChildProjects": "Unterprojekte ein-/ausschalten",
 		"main": "Hauptnavigation",
 		"savedFilters": "Gespeicherte Filter"
+	},
+	"planner": {
+		"order": {
+			"warning": "Eingeplant, bevor „{task}“ fertig ist. Klicke, um diese Aufgabe dahinter zu verschieben."
+		},
+		"sequence": {
+			"title": "Unteraufgaben einplanen?",
+			"text": "„{task}“ hat {count} Unteraufgabe ohne Datum. Sie kann statt der Aufgabe hier eingeplant werden. | „{task}“ hat {count} Unteraufgaben ohne Datum. Sie können statt der Aufgabe hier nacheinander eingeplant werden.",
+			"plan": "Unteraufgabe einplanen | {count} Unteraufgaben einplanen",
+			"saved": "{count} Unteraufgabe eingeplant. | {count} Unteraufgaben eingeplant."
+		},
+		"title": "Planer",
+		"today": "Heute",
+		"month": "Monat",
+		"week": "Woche",
+		"day": "Tag",
+		"previous": "Zurück",
+		"next": "Weiter",
+		"zoomIn": "Auflösung erhöhen",
+		"zoomOut": "Auflösung verringern",
+		"unscheduled": "Nicht eingeplante Aufgaben",
+		"noUnscheduled": "Alle Aufgaben sind eingeplant!",
+		"overdue": "Überfällig",
+		"allDay": "Ganzer Tag",
+		"showMore": "+{count} weitere",
+		"hideSidebar": "Seitenleiste ausblenden",
+		"showSidebar": "Seitenleiste anzeigen",
+		"saved": "Gespeichert",
+		"loadError": "Beim Laden deiner Aufgaben ist etwas schiefgelaufen",
+		"createTitle": "Neue Aufgabe",
+		"createAllDay": "Ganztägig · {date}",
+		"sortDefault": "Standard",
+		"sortRandom": "Zufällig",
+		"sortDurationDesc": "Dauer (längste zuerst)",
+		"sortDurationAsc": "Dauer (kürzeste zuerst)",
+		"someDays": "{count} Tage",
+		"workWeek": "Arbeitswoche",
+		"someWorkDays": "{count} Werktage",
+		"fold": {
+			"open": "{day} aufklappen, nichts geplant | {day} aufklappen, {count} Aufgabe | {day} aufklappen, {count} Aufgaben",
+			"fold": "{day} zuklappen",
+			"openWeekday": "Spalte {day} aufklappen",
+			"foldWeekday": "Spalte {day} zuklappen",
+			"more": "+{count}"
+		},
+		"placeTask": "„{task}“ einplanen: Aufgabe auswählen, dann eine Zeit im Kalender wählen",
+		"placeHint": "Wähle eine Zeit für „{task}“",
+		"unscheduledTotal": "Gesamtdauer der nicht eingeplanten Aufgaben",
+		"plannedTime": "Geplante Zeit an diesem Tag",
+		"readOnly": "Du kannst diese Aufgabe nur ansehen",
+		"readOnlyTask": "{task}, {time}, nur zum Ansehen",
+		"busyTask": "Belegte Zeit aus {project}: {task}, {time}",
+		"settings": {
+			"title": "Ansichtseinstellungen",
+			"dayStart": "Tag beginnt um",
+			"dayEnd": "Tag endet um",
+			"defaultDuration": "Standarddauer (Minuten)",
+			"slotDuration": "Zeitraster (Minuten)",
+			"weekShape": "Woche",
+			"weekShapes": {
+				"full": "Ganze Woche",
+				"work": "Arbeitswoche",
+				"days": "Anzahl Tage"
+			},
+			"daysToShow": "Angezeigte Tage",
+			"showDone": "Erledigte Aufgaben anzeigen",
+			"showOverdue": "Überfällige Aufgaben in der Seitenleiste anzeigen",
+			"showBusy": "Meine anderen Aufgaben als belegte Zeit anzeigen",
+			"showBusyFromView": "Diese Ansicht legt fest, ob belegte Zeit angezeigt wird.",
+			"moreInSettings": "Arbeitszeiten und mehr in den Einstellungen"
+		}
 	},
 	"misc": {
 		"loading": "Wird geladen…",
@@ -1228,6 +1446,11 @@
 		"addReminder": "Eine Erinnerung hinzufügen…",
 		"removeReminder": "Diese Erinnerung entfernen",
 		"doneSuccess": "Die Aufgabe wurde erfolgreich als erledigt markiert.",
+		"next": {
+			"upNext": "Als Nächstes: {task}",
+			"open": "Nächste öffnen",
+			"plan": "Nächste einplanen"
+		},
 		"undoneSuccess": "Die Aufgabe wurde erfolgreich als nicht-erledigt markiert.",
 		"readOnlyCheckbox": "Du hast nur Lesezugriff auf diese Aufgabe und kannst sie nicht als erledigt markieren.",
 		"movedToProject": "Die Aufgabe wurde nach {project} verschoben.",
@@ -1254,6 +1477,8 @@
 			"removeEndDate": "Enddatum entfernen",
 			"removeColor": "Farbe entfernen",
 			"removeRepeat": "Wiederholungsintervall entfernen",
+			"removeDuration": "Dauer entfernen",
+			"durationHint": "Wie lange die Aufgabe dauert, zum Beispiel 45m, 2h oder 1h 30m. So viel Zeit reserviert der Planer.",
 			"removeAssignee": "{user} als Zugewiesenen entfernen",
 			"move": "Aufgabe in ein anderes Projekt verschieben",
 			"done": "Als erledigt markieren!",
@@ -1430,9 +1655,24 @@
 			"deleteText1": "Willst du diese Aufgabenbeziehung wirklich entfernen?",
 			"select": "Beziehungsart auswählen",
 			"taskRequired": "Bitte wähle eine Aufgabe aus oder gib einen neuen Aufgabentitel ein.",
+			"subtaskOf": "Unteraufgabe von {task}",
+			"waitingFor": "Wartet auf {task}",
+			"subtasksDone": "{done} von {total} Unteraufgaben erledigt",
 			"drag": {
+				"makeSubtask": "Als Unteraufgabe",
 				"doAfter": "Erledigen nach",
-				"blockedBy": "Blockiert von"
+				"blockedBy": "Blockiert von",
+				"related": "Verwandt mit",
+				"isSubtask": "„{task}“ ist jetzt eine Unteraufgabe von „{other}“.",
+				"isAfter": "„{task}“ kommt jetzt nach „{other}“.",
+				"isBlocked": "„{task}“ wird jetzt von „{other}“ blockiert.",
+				"isRelated": "„{task}“ ist jetzt mit „{other}“ verwandt.",
+				"isOwnTask": "„{task}“ ist keine Unteraufgabe mehr.",
+				"subtreeTitle": "Unteraufgaben mitverschieben?",
+				"subtreeText": "„{task}“ hat {count} Unteraufgabe. Was soll zur Unteraufgabe von „{other}“ werden? | „{task}“ hat {count} Unteraufgaben. Was soll zur Unteraufgabe von „{other}“ werden?",
+				"subtreeHelp": "Unteraufgaben, die du nicht verschiebst, bleiben, wo sie sind. In den Einstellungen kannst du eine feste Auswahl festlegen.",
+				"onlyTask": "Nur diese Aufgabe",
+				"withSubtasks": "Mit Unteraufgabe | Mit {count} Unteraufgaben"
 			},
 			"kinds": {
 				"subtask": "Unteraufgabe | Unteraufgaben",
@@ -1464,7 +1704,28 @@
 		},
 		"repeat": {
 			"everyDay": "Jeden Tag",
+			"everyWorkday": "Jeden Werktag",
 			"everyWeek": "Jede Woche",
+			"everyMonth": "Jeden Monat",
+			"everyYear": "Jedes Jahr",
+			"presets": "Voreinstellungen für die Wiederholung",
+			"every": "Alle",
+			"unit": "Einheit der Wiederholung",
+			"units": {
+				"second": "Sekunde | Sekunden",
+				"minute": "Minute | Minuten",
+				"hour": "Stunde | Stunden",
+				"day": "Tag | Tage",
+				"week": "Woche | Wochen",
+				"weekday": "Woche am … | Wochen am …",
+				"month": "Monat | Monate",
+				"year": "Jahr | Jahre"
+			},
+			"weekdays": "Wochentage",
+			"useWorkWeek": "Meine Arbeitswoche verwenden",
+			"useCreatorWorkWeek": "Arbeitswoche von {name} verwenden",
+			"next": "Nächster Termin: {date}",
+			"needsDate": "Setze ein Fälligkeits-, Start- oder Enddatum oder eine Erinnerung, damit sich die Aufgabe wiederholen kann.",
 			"every30d": "Alle 30 Tage",
 			"summary": {
 				"seconds": "Jede Sekunde | Alle {count} Sekunden",
@@ -1481,6 +1742,7 @@
 			"mode": "Wiederholungsmodus",
 			"monthly": "Monatlich",
 			"fromCurrentDate": "Ab Fertigstellungsdatum",
+			"reopenSubtasks": "Unteraufgaben bei jeder Wiederholung wieder öffnen",
 			"each": "Alle",
 			"specifyAmount": "Gib eine Anzahl an …",
 			"hours": "Stunden",
@@ -1673,6 +1935,7 @@
 			"title": "Navigation",
 			"overview": "Die Startseite aufrufen",
 			"upcoming": "Anstehende Aufgaben aufrufen",
+			"planner": "Planer aufrufen",
 			"labels": "Labels aufrufen",
 			"teams": "Teams aufrufen",
 			"projects": "Projekte aufrufen"
@@ -1811,6 +2074,7 @@
 		"1039": "Dieser TOTP-Zugangscode wurde bereits verwendet. Bitte warte auf das nächste Passwort.",
 		"1040": "Dieser Account ist aufgrund zu vieler fehlgeschlagener Anmeldeversuche gesperrt. Du kannst dein Passwort zurücksetzen, um ihn zu entsperren.",
 		"1041": "Zu viele fehlgeschlagene Versuche. Bitte warte einen Moment und probiere es nochmal.",
+		"1042": "Du kannst höchstens 20 CalDAV-Token haben. Lösche eins, bevor du ein neues erstellst.",
 		"2001": "Die ID kann nicht leer oder 0 sein.",
 		"2002": "Ein Teil der Anfragedaten ist ungültig.",
 		"2003": "Die Zeitzone „{timezone}“ ist ungültig.",
@@ -1913,6 +2177,7 @@
 		"15002": "Dieser Account beim Identitätsanbieter ist bereits mit einem anderen Vikunja-Account verknüpft.",
 		"15003": "Du hast bereits einen Account dieses Anbieters verknüpft. Hebe zuerst dessen Verknüpfung auf.",
 		"15004": "Dieser verknüpfte Account existiert nicht.",
+		"20001": "Tokens können nicht gespeichert werden, weil diese Vikunja-Instanz kein festes Secret hat. Bitte die Administration, service.secret zu setzen.",
 		"error": "Fehler",
 		"success": "Erfolgreich",
 		"0001": "Das darfst du nicht tun."
