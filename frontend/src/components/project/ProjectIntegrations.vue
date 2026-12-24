@@ -10,7 +10,9 @@ import {
 	useDeleteProjectIntegrationMutation,
 	useProjectIntegrationSyncedMutation,
 	useSyncProjectIntegrationMutation,
+	type CaldavConfig,
 	type GithubConfig,
+	type IntegrationProvider,
 } from '@/client/queries/projectIntegrations'
 import BaseButton from '@/components/base/BaseButton.vue'
 import PaginationEmit from '@/components/misc/PaginationEmit.vue'
@@ -25,6 +27,17 @@ const props = defineProps<{projectId: number}>()
 defineOptions({name: 'ProjectIntegrations'})
 
 const {t, te} = useI18n({useScope: 'global'})
+
+const CREATE_BUTTONS: {provider: IntegrationProvider, label: string}[] = [
+	{
+		provider: 'github',
+		label: 'project.integrations.create',
+	},
+	{
+		provider: 'caldav',
+		label: 'project.integrations.caldav.create',
+	},
+]
 
 const currentPage = ref(1)
 const {data, isPending, isPlaceholderData} = useQuery(computed(() =>
@@ -48,7 +61,7 @@ watch(integrations, (current, previous) => {
 	}
 })
 
-const editing = ref<ProjectIntegration | 'new'>()
+const editing = ref<{provider: IntegrationProvider, integration?: ProjectIntegration}>()
 const integrationToDelete = ref<ProjectIntegration>()
 
 function repositoryOf(integration: ProjectIntegration): string {
@@ -60,7 +73,15 @@ function repositoryUrl(integration: ProjectIntegration): string {
 	return repository.startsWith('https://') ? repository : `https://github.com/${repository}`
 }
 
+function calendarOf(integration: ProjectIntegration): string {
+	return (integration.config as CaldavConfig).url.replace(/^https?:\/\//, '')
+}
+
 function errorText(integration: ProjectIntegration): string {
+	const providerKey = `project.integrations.${integration.provider}.errors.${integration.last_error}`
+	if (te(providerKey)) {
+		return t(providerKey)
+	}
 	const key = `project.integrations.errors.${integration.last_error}`
 	// A newer API can report an error this version does not know.
 	return te(key) ? t(key) : t('project.integrations.errors.internal')
@@ -99,21 +120,27 @@ function doDelete() {
 
 		<ProjectIntegrationForm
 			v-if="editing"
-			:key="editing === 'new' ? 'new' : editing.id"
+			:key="editing.integration?.id ?? editing.provider"
 			:project-id="projectId"
-			:integration="editing === 'new' ? undefined : editing"
+			:provider="editing.provider"
+			:integration="editing.integration"
 			class="mbe-4"
 			@saved="editing = undefined"
 			@cancel="editing = undefined"
 		/>
-		<XButton
+		<div
 			v-else-if="!isPending"
-			icon="plus"
-			class="mbe-4"
-			@click="editing = 'new'"
+			class="create-buttons mbe-4"
 		>
-			{{ $t('project.integrations.create') }}
-		</XButton>
+			<XButton
+				v-for="{provider, label} in CREATE_BUTTONS"
+				:key="provider"
+				icon="plus"
+				@click="editing = {provider}"
+			>
+				{{ $t(label) }}
+			</XButton>
+		</div>
 
 		<div
 			v-if="integrations.length > 0"
@@ -122,7 +149,7 @@ function doDelete() {
 			<table class="table has-actions is-striped is-fullwidth">
 				<thead>
 					<tr>
-						<th>{{ $t('project.integrations.repository') }}</th>
+						<th>{{ $t('project.integrations.source') }}</th>
 						<th>{{ $t('admin.users.status') }}</th>
 						<th>{{ $t('admin.projects.ownerLabel') }}</th>
 						<th />
@@ -133,8 +160,14 @@ function doDelete() {
 						v-for="integration in integrations"
 						:key="integration.id"
 					>
-						<td class="repository">
-							<BaseButton :href="repositoryUrl(integration)">
+						<td class="source">
+							<template v-if="integration.provider === 'caldav'">
+								{{ calendarOf(integration) }}
+							</template>
+							<BaseButton
+								v-else
+								:href="repositoryUrl(integration)"
+							>
 								{{ repositoryOf(integration) }}
 							</BaseButton>
 						</td>
@@ -192,7 +225,10 @@ function doDelete() {
 								variant="secondary"
 								icon="pen"
 								:aria-label="$t('menu.edit')"
-								@click="editing = integration"
+								@click="editing = {
+									provider: integration.provider as IntegrationProvider,
+									integration,
+								}"
 							/>
 							<XButton
 								v-tooltip="$t('misc.delete')"
@@ -229,7 +265,13 @@ function doDelete() {
 </template>
 
 <style lang="scss" scoped>
-.repository {
+.create-buttons {
+	display: flex;
+	flex-wrap: wrap;
+	gap: .5rem;
+}
+
+.source {
 	min-inline-size: 10rem;
 	overflow-wrap: anywhere;
 }

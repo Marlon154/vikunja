@@ -36,6 +36,17 @@ export type GithubConfig = {
 	include_pull_requests?: boolean,
 }
 
+export type CaldavConfig = {
+	url: string,
+	username: string,
+	import_events: boolean,
+	import_tasks: boolean,
+	days_ahead?: number,
+	include_private?: boolean,
+}
+
+export type IntegrationProvider = 'github' | 'caldav'
+
 export const projectIntegrationKeys = {
 	project: (projectId: number) => ['project-integrations', 'list', projectId] as const,
 	list: (projectId: number, page: number) => [...projectIntegrationKeys.project(projectId), page] as const,

@@ -72,6 +72,79 @@ test.describe('Project integrations', () => {
 		await expect(row).toHaveCount(0)
 	})
 
+	test('creates and edits a CalDAV integration', async ({authenticatedPage: page, apiContext, userToken}) => {
+		await page.goto('/projects/1/settings/integrations')
+		await page.getByRole('button', {name: 'Add CalDAV calendar'}).click()
+		await page.getByLabel('Calendar address').fill('http://dav.example.com/alice/work')
+		await page.getByLabel('Username').fill('alice')
+		await page.getByLabel('Password').fill('e2e-password')
+		await page.getByLabel('Import open tasks').uncheck()
+		await page.getByLabel('Days to import events for').fill('14')
+		// Keeps the server from contacting the calendar.
+		await page.getByLabel('Sync automatically').uncheck()
+		await page.getByRole('button', {name: 'Save'}).click()
+		await expect(page.getByText('Enter the full address, starting with https://')).toBeVisible()
+
+		await page.getByLabel('Calendar address').fill('https://dav.example.com/alice/work')
+		await page.getByRole('button', {name: 'Save'}).click()
+
+		const row = page.locator('table.table tbody tr')
+		await expect(row).toContainText('dav.example.com/alice/work/')
+		expect(await storedIntegrations(apiContext, userToken)).toEqual([
+			expect.objectContaining({
+				provider: 'caldav',
+				config: {
+					url: 'https://dav.example.com/alice/work/',
+					username: 'alice',
+					import_events: true,
+					import_tasks: false,
+					days_ahead: 14,
+				},
+				has_credential: true,
+			}),
+		])
+
+		await page.reload()
+		await row.getByRole('button', {name: 'Edit'}).click()
+		await expect(page.getByLabel('Import open tasks')).not.toBeChecked()
+		await expect(page.getByLabel('Password')).toHaveValue('')
+		await page.getByLabel('Import upcoming events').uncheck()
+		await expect(page.getByLabel('Days to import events for')).toHaveCount(0)
+		await page.getByRole('button', {name: 'Save'}).click()
+		await expect(page.getByText('Choose tasks, events or both')).toBeVisible()
+
+		await page.getByLabel('Import open tasks').check()
+		await page.getByRole('button', {name: 'Save'}).click()
+		await expect(page.getByLabel('Calendar address')).toHaveCount(0)
+		const [stored] = await storedIntegrations(apiContext, userToken)
+		expect(stored.config).toEqual(expect.objectContaining({
+			import_events: false,
+			import_tasks: true,
+		}))
+		expect(stored.has_credential).toBe(true)
+	})
+
+	test('explains errors of a CalDAV server', async ({authenticatedPage: page, currentUser}) => {
+		await ProjectIntegrationFactory.create(1, {
+			owner_id: currentUser.id,
+			provider: 'caldav',
+			config: JSON.stringify({
+				url: 'https://dav.example.com/alice/work/',
+				username: 'alice',
+				import_events: true,
+				import_tasks: true,
+				days_ahead: 30,
+			}),
+			last_error: 'auth_failed',
+			next_sync_at: null,
+		})
+
+		await page.goto('/projects/1/settings/integrations')
+
+		await expect(page.locator('table.table tbody tr'))
+			.toContainText('The server rejected the username or password')
+	})
+
 	test('shows why a sync failed and starts a new one', async ({authenticatedPage: page, currentUser, apiContext, userToken}) => {
 		await ProjectIntegrationFactory.create(1, {
 			owner_id: currentUser.id,
