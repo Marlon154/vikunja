@@ -237,9 +237,11 @@ func copyTaskPlaces(s *xorm.Session, newTaskIDs map[int64]int64, doer web.Auth) 
 			links = append(links, link)
 		}
 	}
-	if len(links) == 0 {
-		return nil
+	// A single insert would exceed the parameter limit of the database for large projects.
+	for batch := range slices.Chunk(links, 200) {
+		if _, err := s.Insert(&batch); err != nil {
+			return err
+		}
 	}
-	_, err = s.Insert(&links)
-	return err
+	return nil
 }

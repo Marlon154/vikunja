@@ -681,6 +681,47 @@ func TestTaskPlaces_DuplicateProject(t *testing.T) {
 	})
 }
 
+// More links than fit into one insert: SQLite allows 32,766 parameters, Postgres and MySQL 65,535.
+func TestCopyTaskPlaces_ManyLinks(t *testing.T) {
+	db.LoadAndAssertFixtures(t)
+	s := db.NewSession()
+	defer s.Close()
+
+	const (
+		taskCount    = 450
+		placeCount   = 50
+		firstTaskID  = 100_000
+		firstCopyID  = 200_000
+		firstPlaceID = 1000
+	)
+	for i := int64(0); i < placeCount; i++ {
+		insertTestRows(t, s, &Place{
+			ID:      firstPlaceID + i,
+			Title:   "Many",
+			OwnerID: 1,
+		})
+	}
+	newTaskIDs := make(map[int64]int64, taskCount)
+	for i := int64(0); i < taskCount; i++ {
+		newTaskIDs[firstTaskID+i] = firstCopyID + i
+		links := make([]*TaskPlace, 0, placeCount)
+		for j := int64(0); j < placeCount; j++ {
+			links = append(links, &TaskPlace{
+				TaskID:  firstTaskID + i,
+				PlaceID: firstPlaceID + j,
+			})
+		}
+		_, err := s.Insert(&links)
+		require.NoError(t, err)
+	}
+
+	require.NoError(t, copyTaskPlaces(s, newTaskIDs, &user.User{ID: 1}))
+
+	count, err := s.Where("task_id >= ?", firstCopyID).Count(&TaskPlace{})
+	require.NoError(t, err)
+	assert.EqualValues(t, taskCount*placeCount, count)
+}
+
 func TestDeleteUser_RemovesPlaces(t *testing.T) {
 	db.LoadAndAssertFixtures(t)
 	notifications.Fake()
