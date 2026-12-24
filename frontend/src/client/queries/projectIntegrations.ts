@@ -28,13 +28,15 @@ import {taskKeys} from './tasks'
 
 const SYNC_POLL_INTERVAL = 5000
 
-// The config is untyped in the API because every provider has its own.
-export type GithubConfig = {
+// The config is untyped in the API because every provider defines its own.
+export type IssuesConfig = {
 	repository: string,
 	labels?: string[],
 	assignee?: string,
 	include_pull_requests?: boolean,
 }
+
+export type IntegrationProvider = 'github' | 'gitea'
 
 export const projectIntegrationKeys = {
 	project: (projectId: number) => ['project-integrations', 'list', projectId] as const,

@@ -5,7 +5,8 @@ import {useI18n} from 'vue-i18n'
 import type {ProjectIntegration} from '@/client/generated'
 import {
 	useSaveProjectIntegrationMutation,
-	type GithubConfig,
+	type IntegrationProvider,
+	type IssuesConfig,
 } from '@/client/queries/projectIntegrations'
 import BaseButton from '@/components/base/BaseButton.vue'
 import FormCheckbox from '@/components/input/FormCheckbox.vue'
@@ -19,6 +20,7 @@ import {useAuthStore} from '@/stores/auth'
 
 const props = defineProps<{
 	projectId: number,
+	provider: IntegrationProvider,
 	integration?: ProjectIntegration,
 }>()
 const emit = defineEmits<{
@@ -33,7 +35,7 @@ const authStore = useAuthStore()
 const saveMutation = useSaveProjectIntegrationMutation()
 
 function createDraft() {
-	const config = props.integration?.config as GithubConfig | undefined
+	const config = props.integration?.config as IssuesConfig | undefined
 	return {
 		repository: config?.repository ?? '',
 		token: '',
@@ -49,11 +51,27 @@ const draft = ref(createDraft())
 const isOwnedBySomeoneElse = computed(() =>
 	props.integration !== undefined && props.integration.owner?.id !== authStore.info?.id)
 
-const FIELD_ERRORS: Record<string, string> = {
-	'config.repository': 'project.integrations.repositoryInvalid',
+const PROVIDER_TEXTS = {
+	github: {
+		repositoryPlaceholder: 'project.integrations.repositoryPlaceholder',
+		repositoryInvalid: 'project.integrations.repositoryInvalid',
+		tokenHint: 'project.integrations.tokenHint',
+		assigneeHint: 'project.integrations.assigneeHint',
+	},
+	gitea: {
+		repositoryPlaceholder: 'project.integrations.gitea.repositoryPlaceholder',
+		repositoryInvalid: 'project.integrations.gitea.repositoryInvalid',
+		tokenHint: 'project.integrations.gitea.tokenHint',
+		assigneeHint: 'project.integrations.gitea.assigneeHint',
+	},
+} satisfies Record<IntegrationProvider, Record<string, string>>
+const texts = computed(() => PROVIDER_TEXTS[props.provider])
+
+const fieldErrors = computed<Record<string, string>>(() => ({
+	'config.repository': texts.value.repositoryInvalid,
 	credential: 'project.integrations.tokenRequired',
 	poll_interval_minutes: 'project.integrations.pollIntervalInvalid',
-}
+}))
 const errors = ref<Record<string, string>>({})
 
 async function save() {
@@ -66,13 +84,13 @@ async function save() {
 			projectId: props.projectId,
 			id: props.integration?.id,
 			body: {
-				provider: 'github',
+				provider: props.provider,
 				config: {
 					repository: draft.value.repository,
 					labels: draft.value.labels.split(','),
 					assignee: draft.value.assignee,
 					include_pull_requests: draft.value.includePullRequests,
-				} satisfies GithubConfig,
+				} satisfies IssuesConfig,
 				credential: draft.value.token,
 				disabled: !draft.value.enabled,
 				poll_interval_minutes: Number(draft.value.pollInterval),
@@ -81,8 +99,8 @@ async function save() {
 	} catch (e) {
 		errors.value = Object.fromEntries(
 			Object.keys(parseValidationErrors(e as ValidationError))
-				.filter(field => field in FIELD_ERRORS)
-				.map(field => [field, t(FIELD_ERRORS[field])]),
+				.filter(field => field in fieldErrors.value)
+				.map(field => [field, t(fieldErrors.value[field])]),
 		)
 		return
 	}
@@ -103,7 +121,7 @@ async function save() {
 			id="integration-repository"
 			v-model="draft.repository"
 			:label="$t('project.integrations.repository')"
-			:placeholder="$t('project.integrations.repositoryPlaceholder')"
+			:placeholder="$t(texts.repositoryPlaceholder)"
 			:error="errors['config.repository']"
 			aria-describedby="integration-repository-help"
 			type="text"
@@ -131,8 +149,11 @@ async function save() {
 			id="integration-token-help"
 			class="help"
 		>
-			{{ $t('project.integrations.tokenHint') }}
-			<BaseButton href="https://github.com/settings/personal-access-tokens/new">
+			{{ $t(texts.tokenHint) }}
+			<BaseButton
+				v-if="provider === 'github'"
+				href="https://github.com/settings/personal-access-tokens/new"
+			>
 				{{ $t('project.integrations.tokenCreate') }}
 			</BaseButton>
 		</p>
@@ -162,7 +183,7 @@ async function save() {
 			id="integration-assignee-help"
 			class="help"
 		>
-			{{ $t('project.integrations.assigneeHint') }}
+			{{ $t(texts.assigneeHint) }}
 		</p>
 		<FormField
 			id="integration-poll-interval"
