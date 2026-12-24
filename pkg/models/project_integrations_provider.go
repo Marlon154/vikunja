@@ -17,7 +17,9 @@
 package models
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
 	"time"
 )
@@ -118,4 +120,28 @@ func RegisterIntegrationProvider(provider IntegrationProvider) error {
 	}
 	integrationProviders[name] = provider
 	return nil
+}
+
+// DecodeIntegrationConfig reads the settings of an integration into a struct. Unknown keys are an error.
+func DecodeIntegrationConfig(raw map[string]any, settings any) error {
+	encoded, err := json.Marshal(raw)
+	if err != nil {
+		return err
+	}
+	decoder := json.NewDecoder(bytes.NewReader(encoded))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(settings); err != nil {
+		return InvalidFieldErrorWithMessage([]string{"config"}, "The settings are invalid: "+err.Error())
+	}
+	return nil
+}
+
+// ReplaceIntegrationConfig writes normalized settings back for ValidateConfig.
+func ReplaceIntegrationConfig(raw map[string]any, settings any) error {
+	encoded, err := json.Marshal(settings)
+	if err != nil {
+		return err
+	}
+	clear(raw)
+	return json.Unmarshal(encoded, &raw)
 }

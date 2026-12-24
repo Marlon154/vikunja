@@ -30,6 +30,7 @@ import (
 
 	"code.vikunja.io/api/pkg/config"
 	"code.vikunja.io/api/pkg/models"
+	"code.vikunja.io/api/pkg/modules/integrations/issues"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -42,7 +43,7 @@ type fakeGitHub struct {
 	provider *Provider
 	host     string
 	now      time.Time
-	issues   []*issue
+	issues   []*issues.Issue
 	requests []*http.Request
 	// Runs after a page was answered.
 	afterRequest func()
@@ -72,14 +73,14 @@ func (f *fakeGitHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	f.requests = append(f.requests, r)
 	query := r.URL.Query()
 
-	matching := []*issue{}
+	matching := []*issues.Issue{}
 	for _, i := range f.issues {
 		since, _ := time.Parse(time.RFC3339, query.Get("since"))
 		if (query.Get("state") == "all" || query.Get("state") == i.State) && !i.UpdatedAt.Before(since) {
 			matching = append(matching, i)
 		}
 	}
-	slices.SortStableFunc(matching, func(a, b *issue) int {
+	slices.SortStableFunc(matching, func(a, b *issues.Issue) int {
 		return a.UpdatedAt.Compare(b.UpdatedAt)
 	})
 
@@ -102,7 +103,7 @@ func (f *fakeGitHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 func (f *fakeGitHub) add(count int, updated time.Time) {
 	for range count {
 		number := int64(len(f.issues) + 1)
-		f.issues = append(f.issues, &issue{
+		f.issues = append(f.issues, &issues.Issue{
 			ID:        1000 + number,
 			Number:    number,
 			Title:     "Issue " + strconv.FormatInt(number, 10),
