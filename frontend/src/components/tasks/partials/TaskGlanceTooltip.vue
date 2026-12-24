@@ -57,6 +57,11 @@
 						class="task-glance-labels"
 					/>
 
+					<TaskPlaces
+						v-if="(task.places?.length ?? 0) > 0"
+						:places="task.places ?? []"
+					/>
+
 					<div
 						v-if="parseDateOrNull(task.due_date)"
 						class="task-glance-due"
@@ -113,6 +118,7 @@ import {isEditorContentEmpty} from '@/helpers/editorContentEmpty'
 import {getTopLayerContainer} from '@/helpers/getTopLayerContainer'
 
 import Labels from '@/components/tasks/partials/Labels.vue'
+import TaskPlaces from '@/components/tasks/partials/TaskPlaces.vue'
 import ChecklistSummary from '@/components/tasks/partials/ChecklistSummary.vue'
 import CommentCount from '@/components/tasks/partials/CommentCount.vue'
 import CustomTransition from '@/components/misc/CustomTransition.vue'

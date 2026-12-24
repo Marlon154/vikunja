@@ -30,6 +30,8 @@ export interface LanguagePhrases {
 		durations: string[],
 		/** The title of another task, for the relations. */
 		task: string,
+		/** Titles of places, one of them with a space. */
+		places: string[],
 	},
 }
 
@@ -86,6 +88,7 @@ const ENGLISH_PHRASES: LanguagePhrases = {
 		repeats: ['every week', 'every 2 months', 'every workday', 'every mon, wed and fri'],
 		durations: ['for 2h', 'for 45 min', 'for 1h30'],
 		task: 'Paint walls',
+		places: ['Supermarket', 'Post office'],
 	},
 }
 

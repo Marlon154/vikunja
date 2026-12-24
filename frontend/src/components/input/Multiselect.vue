@@ -708,6 +708,7 @@ defineExpose({
 	searchInput,
 	query,
 	setQuery,
+	closeSearchResults,
 })
 </script>
 

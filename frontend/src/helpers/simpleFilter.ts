@@ -11,6 +11,7 @@ export interface SimpleFilter {
 	showDone: boolean
 	due: DueFilter
 	labelIds: number[]
+	placeIds: number[]
 	assignees: string[]
 	projectIds: number[]
 	minPriority: Priority | null
@@ -46,6 +47,9 @@ export function toQuery(filter: SimpleFilter): string {
 	if (filter.labelIds.length) {
 		clauses.push(`labels in ${filter.labelIds.join(', ')}`)
 	}
+	if (filter.placeIds.length) {
+		clauses.push(`places in ${filter.placeIds.join(', ')}`)
+	}
 	if (filter.assignees.length) {
 		clauses.push(`assignees in ${filter.assignees.join(', ')}`)
 	}
@@ -76,6 +80,7 @@ export function emptySimpleFilter(): SimpleFilter {
 		showDone: true,
 		due: {kind: 'any'},
 		labelIds: [],
+		placeIds: [],
 		assignees: [],
 		projectIds: [],
 		minPriority: null,
@@ -86,8 +91,14 @@ export function emptySimpleFilter(): SimpleFilter {
 function canonicalClause(clause: string): string {
 	return clause
 		.replace(/^project_id /, 'project ')
-		.replace(/^(labels|assignees|project) = (?!.*,)/, '$1 in ')
+		.replace(/^(labels|places|assignees|project) = (?!.*,)/, '$1 in ')
 }
+
+const ID_FIELDS = {
+	labels: 'labelIds',
+	places: 'placeIds',
+	project: 'projectIds',
+} as const
 
 export function fromQuery(query: string): SimpleFilter | null {
 	const filter = emptySimpleFilter()
@@ -112,14 +123,9 @@ export function fromQuery(query: string): SimpleFilter | null {
 			}
 			continue
 		}
-		const ids = /^(labels|project) in ([1-9]\d*(?:, [1-9]\d*)*)$/.exec(clause)
+		const ids = /^(labels|places|project) in ([1-9]\d*(?:, [1-9]\d*)*)$/.exec(clause)
 		if (ids) {
-			const values = ids[2].split(', ').map(Number)
-			if (ids[1] === 'labels') {
-				filter.labelIds = values
-			} else {
-				filter.projectIds = values
-			}
+			filter[ID_FIELDS[ids[1] as keyof typeof ID_FIELDS]] = ids[2].split(', ').map(Number)
 			continue
 		}
 		const assignees = /^assignees in (.+)$/.exec(clause)

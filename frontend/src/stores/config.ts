@@ -3,7 +3,7 @@ import {acceptHMRUpdate, defineStore} from 'pinia'
 
 import {getApiBaseUrl, getApiRootUrl, InvalidApiUrlProvidedError} from '@/helpers/apiUrl'
 import {canonicalApiBaseUrl} from '@/client/requestContext'
-import {info, type VikunjaInfos, type AuthInfo, type LegalLink} from '@/client/generated'
+import {info, type VikunjaInfos, type AuthInfo, type LegalLink, type PlacesInfo} from '@/client/generated'
 import {publicClient} from '@/client/publicClient'
 import {ApiError} from '@/client/problem'
 import {captureClientRequestContext, isClientRequestContextCurrent} from '@/client/requestContext'
@@ -13,11 +13,18 @@ import type {IProvider} from '@/types/IProvider'
 import type {ProFeature} from '@/constants/proFeatures'
 
 export type ConfigState = Required<Omit<VikunjaInfos,
-	'$schema' | 'auth' | 'legal' | 'available_migrators' | 'enabled_background_providers' | 'enabled_pro_features'
+	'$schema' |
+	'auth' |
+	'legal' |
+	'places' |
+	'available_migrators' |
+	'enabled_background_providers' |
+	'enabled_pro_features'
 >> & {
 	available_migrators: string[]
 	enabled_background_providers: string[]
 	enabled_pro_features: string[]
+	places: Required<PlacesInfo>
 	legal: {
 		links: Required<LegalLink>[],
 	}
@@ -108,6 +115,11 @@ function defaultConfig(): ConfigState {
 		allow_icon_changes: true,
 		enabled_pro_features: [],
 		concurrent_writes: false,
+		places: {
+			search_enabled: false,
+			map_tile_url: '',
+			map_attribution: '',
+		},
 	}
 }
 
@@ -135,6 +147,13 @@ function writeCachedInfo(apiBaseUrl: string, info: VikunjaInfos) {
 	}
 }
 
+// A path is one on the server, which is not where the desktop app loads its pages from.
+function absoluteTileUrl(tileUrl: string): string {
+	return tileUrl.startsWith('/')
+		? new URL(getApiRootUrl() || '/', window.location.origin).origin + tileUrl
+		: tileUrl
+}
+
 export const useConfigStore = defineStore('config', () => {
 	const state: ConfigState = reactive(defaultConfig())
 
@@ -150,6 +169,11 @@ export const useConfigStore = defineStore('config', () => {
 			available_migrators: config.available_migrators ?? [],
 			enabled_background_providers: config.enabled_background_providers ?? [],
 			enabled_pro_features: config.enabled_pro_features ?? [],
+			places: {
+				...defaults.places,
+				...config.places,
+				map_tile_url: absoluteTileUrl(config.places?.map_tile_url ?? ''),
+			},
 			legal: {
 				links: legalLinks(config.legal),
 			},

@@ -36,6 +36,7 @@ func TestNewCanonicalAPIIncludesFeatureGatedRoutes(t *testing.T) {
 		"/migration/microsoft-todo/auth",
 		"/migration/todoist/auth",
 		"/migration/trello/auth",
+		"/places/search",
 		"/projects/{project}/backgrounds/upload",
 		"/projects/{project}/shares",
 		"/projects/{project}/webhooks",

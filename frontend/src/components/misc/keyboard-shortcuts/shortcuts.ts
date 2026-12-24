@@ -192,6 +192,10 @@ export const KEYBOARD_SHORTCUTS: ShortcutGroup[] = [
 				...shortcutBindingToDisplay(SHORTCUTS.taskDetail.labels),
 			},
 			{
+				title: 'keyboardShortcuts.task.places',
+				...shortcutBindingToDisplay(SHORTCUTS.taskDetail.places),
+			},
+			{
 				title: 'keyboardShortcuts.task.dueDate',
 				...shortcutBindingToDisplay(SHORTCUTS.taskDetail.dueDate),
 			},

@@ -222,6 +222,11 @@ func deleteUserInViews(s *xorm.Session, u *user.User, views []*ProjectView) (err
 		return err
 	}
 
+	err = deleteUserPlaces(s, u.ID)
+	if err != nil {
+		return err
+	}
+
 	// Container-less entries are author-only and would become unreachable.
 	err = deleteUserPrivateTimeEntries(s, u.ID)
 	if err != nil {

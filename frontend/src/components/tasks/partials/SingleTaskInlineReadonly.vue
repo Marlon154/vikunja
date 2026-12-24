@@ -43,6 +43,12 @@
 			:labels="task.labels ?? []"
 		/>
 
+		<TaskPlaces
+			v-if="(task.places?.length ?? 0) > 0"
+			class="mis-2 mie-1"
+			:places="task.places ?? []"
+		/>
+
 		<AssigneeList
 			v-if="(task.assignees?.length ?? 0) > 0"
 			:assignees="task.assignees ?? []"
@@ -114,6 +120,7 @@ import type {Task as ITask} from '@/client/generated'
 
 import PriorityLabel from '@/components/tasks/partials/PriorityLabel.vue'
 import Labels from '@/components/tasks/partials/Labels.vue'
+import TaskPlaces from '@/components/tasks/partials/TaskPlaces.vue'
 import ChecklistSummary from '@/components/tasks/partials/ChecklistSummary.vue'
 import OverdueIndicator from '@/components/tasks/partials/OverdueIndicator.vue'
 

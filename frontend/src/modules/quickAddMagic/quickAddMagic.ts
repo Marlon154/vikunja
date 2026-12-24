@@ -1,9 +1,11 @@
 import {parseDate} from './dateParser'
 import {getDuration} from './durationParser'
+import {withoutKeywordItems} from './keywordParser'
+import {findPlaces} from './placeParser'
 import {PrefixMode, toSyntax, type PrefixesInput} from './prefixes'
 import {getItemsFromPrefix, getLabelsFromPrefix, getProjectFromPrefix} from './prefixParser'
 import {getPriority} from './priorityParser'
-import {findRelations, withoutRelations} from './relationParser'
+import {findRelations} from './relationParser'
 import {getRepeats} from './repeatParser'
 import {cleanupItemText, cleanupResult} from './textCleanup'
 import type {ParsedTaskText} from './types'
@@ -28,6 +30,7 @@ export const parseTaskText = (
 		repeats: null,
 		duration: null,
 		relations: [],
+		places: [],
 	}
 
 	// If the entire text is wrapped in quotes, strip them and skip all parsing
@@ -46,13 +49,10 @@ export const parseTaskText = (
 	}
 	const {languages, dateOrder} = prefixes
 
-	// First, because the name of the other task can hold anything the parsers below look for.
-	result.relations = findRelations(text, languages).map(({kind, name, raw}) => ({
-		kind,
-		name,
-		raw,
-	}))
-	result.text = withoutRelations(text, languages)
+	// First, because the name of another task or a place can hold anything the parsers below look for.
+	result.relations = findRelations(text, languages)
+	result.places = findPlaces(text, languages)
+	result.text = withoutKeywordItems(text, languages)
 
 	result.labels = getLabelsFromPrefix(result.text, prefixes) ?? []
 	result.text = cleanupItemText(result.text, result.labels, prefixes.label)

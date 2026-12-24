@@ -117,6 +117,7 @@ func validateTaskField(fieldName string) error {
 	case
 		taskPropertyAssignees,
 		taskPropertyLabels,
+		taskPropertyPlaces,
 		taskPropertyReminders,
 		taskPropertyCreatedBy:
 		return nil
@@ -196,6 +197,33 @@ func (tf *TaskCollection) mergeRequestFilter(request *TaskCollection) {
 	default:
 		tf.Filter = "(" + request.Filter + ") && (" + tf.Filter + ")"
 	}
+}
+
+func (tf *TaskCollection) mergeViewFilter(a web.Auth, view *TaskCollection) error {
+	if err := tf.ignoreNullsForPlacesOfMembers(a, view.Filter); err != nil {
+		return err
+	}
+
+	if view.Filter != "" {
+		if tf.Filter != "" {
+			tf.Filter = "(" + tf.Filter + ") && (" + view.Filter + ")"
+		} else {
+			tf.Filter = view.Filter
+		}
+	}
+
+	if view.FilterTimezone != "" {
+		tf.FilterTimezone = view.FilterTimezone
+	}
+
+	if view.FilterIncludeNulls {
+		tf.FilterIncludeNulls = true
+	}
+
+	if view.IncludeSubprojects {
+		tf.IncludeSubprojects = true
+	}
+	return nil
 }
 
 // SetForceFlatTasks makes ReadAll return a flat []*Task even for a kanban view.
@@ -447,6 +475,9 @@ func checkEmptyUnderOr(filters []*taskFilter, empty []bool) (allEmpty bool, err 
 func (tf *TaskCollection) ReadAll(s *xorm.Session, a web.Auth, search string, page int, perPage int) (result interface{}, resultCount int, totalItems int64, err error) {
 
 	tf.pinToLinkShareProject(a)
+	if err := rejectPlacesFilterFromLinkShare(a, tf.Filter); err != nil {
+		return nil, 0, 0, err
+	}
 
 	// If the project id is < -1 this means we're dealing with a saved filter - in that case we get and populate the filter
 	// -1 is the favorites project which works as intended
@@ -514,28 +545,12 @@ func (tf *TaskCollection) ReadAll(s *xorm.Session, a web.Auth, search string, pa
 		}
 
 		if view.Filter != nil {
-			if view.Filter.Filter != "" {
-				if tf.Filter != "" {
-					tf.Filter = "(" + tf.Filter + ") && (" + view.Filter.Filter + ")"
-				} else {
-					tf.Filter = view.Filter.Filter
-				}
-			}
-
-			if view.Filter.FilterTimezone != "" {
-				tf.FilterTimezone = view.Filter.FilterTimezone
+			if err := tf.mergeViewFilter(a, view.Filter); err != nil {
+				return nil, 0, 0, err
 			}
 
 			if view.Filter.Search != "" {
 				search = view.Filter.Search
-			}
-
-			if view.Filter.FilterIncludeNulls {
-				tf.FilterIncludeNulls = true
-			}
-
-			if view.Filter.IncludeSubprojects {
-				tf.IncludeSubprojects = true
 			}
 		}
 

@@ -7,18 +7,22 @@ import {
 	useBulkCreateTasksMutation,
 	useAddTaskAssigneeMutation,
 	useAddTaskLabelMutation,
+	useAddTaskPlaceMutation,
 	useCreateTaskRelationMutation,
 } from '@/client/queries/taskMutations'
 import {ensureLabels, refreshLabels, getLabelByExactTitle, useCreateLabelMutation} from '@/client/queries/labels'
 import {ensureProjects, findProjectByQuickAddName} from '@/client/queries/projects'
+import {ensurePlaces, refreshPlaces, type PlaceResponse} from '@/client/queries/places'
 import {namedTasksQuery} from '@/client/queries/tasks'
 import {searchProjectUsers} from '@/client/queries/userSearch'
 import {useAuthStore} from '@/stores/auth'
 import {useConfigStore} from '@/stores/config'
-import {parseTaskText, type ParsedRelation} from '@/modules/quickAddMagic'
+import {parseTaskText, type ParsedPlace, type ParsedRelation} from '@/modules/quickAddMagic'
 import {buildQuickAddTask, matchQuickAddAssignee} from '@/helpers/task'
+import {findNamedPlace, findNamedPlaces} from '@/helpers/namedPlace'
 import {findNamedTask} from '@/helpers/namedTask'
 import {getRandomColorHex} from '@/helpers/color/randomColor'
+import {sortTaskPlaces} from '@/helpers/places'
 import {runWrites} from '@/helpers/runWrites'
 import {error} from '@/message'
 import {i18n} from '@/i18n'
@@ -43,7 +47,7 @@ export function reportSkippedLabels(skipped: string[]) {
 	error({message: i18n.global.t('task.label.createFailed', {labels: skipped.join(', ')})})
 }
 
-// Searching users or tasks and creating labels need the server; only the task itself can wait for it.
+// Searching users or tasks, creating labels and adding places need the server; only the task itself can wait for it.
 function assertNoExtrasOffline(...extras: (readonly unknown[])[]) {
 	if (isBrowserOffline() && extras.some(extra => extra.length > 0)) {
 		throw new Error(i18n.global.t('offline.extrasUnavailable'))
@@ -55,6 +59,7 @@ export function useQuickAddTask() {
 	const bulk = useBulkCreateTasksMutation()
 	const addAssignee = useAddTaskAssigneeMutation()
 	const addLabel = useAddTaskLabelMutation()
+	const addPlace = useAddTaskPlaceMutation()
 	const createLabel = useCreateLabelMutation()
 	const createRelation = useCreateTaskRelationMutation()
 	const queryClient = useQueryClient()
@@ -132,6 +137,36 @@ export function useQuickAddTask() {
 		return {targets, unknown}
 	}
 
+	async function findPlaceTargets(parsed: ParsedPlace[]) {
+		let places: PlaceResponse[] = []
+		// Link shares have no access to places.
+		if (parsed.length > 0 && auth.authUser) {
+			try {
+				places = await ensurePlaces()
+				if (parsed.some(({name}) => findNamedPlaces(places, name).length === 0)) places = await refreshPlaces()
+			} catch {
+				// A task must not fail over a place; what isn't found stays in the title.
+			}
+		}
+		const targets = new Map<number, {id: number, title: string}>()
+		const unknown: string[] = []
+		for (const {name, raw} of parsed) {
+			const place = findNamedPlace(places, name)
+			if (place) {
+				targets.set(place.id, {
+					id: place.id,
+					title: place.title,
+				})
+			} else {
+				unknown.push(raw)
+			}
+		}
+		return {
+			targets: [...targets.values()],
+			unknown,
+		}
+	}
+
 	async function build(
 		input: Partial<Task>,
 		context: ClientRequestContext,
@@ -142,7 +177,14 @@ export function useQuickAddTask() {
 		const parsed = parseTaskText(input.title ?? '', prefixes)
 		// A title that is only magic stays a literal title: nothing parsed out of it may move or decorate the task.
 		const magicOnly = !parsed.text
-		if (!magicOnly) assertNoExtrasOffline(parsed.labels, parsed.assignees, parsed.relations)
+		if (!magicOnly) {
+			assertNoExtrasOffline(
+				parsed.labels,
+				parsed.assignees,
+				parsed.relations,
+				parsed.places,
+			)
+		}
 		const project_id = await findProjectId({
 			project: magicOnly ? null : parsed.project,
 			projectId: input.project_id ?? 0,
@@ -160,10 +202,12 @@ export function useQuickAddTask() {
 			own,
 		)
 		assertClientRequestContext(context)
+		const places = await findPlaceTargets(magicOnly ? [] : parsed.places)
+		assertClientRequestContext(context)
 		const defaults = taskRemindersFromSettings(auth.settings.frontend_settings.quick_add_default_reminders)
 		return {
 			task: buildQuickAddTask(
-				{...parsed, text: [parsed.text, ...unknown].join(' ')},
+				{...parsed, text: [parsed.text, ...unknown, ...places.unknown].join(' ')},
 				{...input, project_id},
 				prefixes,
 				matches.filter(user => user !== undefined),
@@ -172,6 +216,7 @@ export function useQuickAddTask() {
 			),
 			parsedLabels: magicOnly ? [] : parsed.labels,
 			relations: targets,
+			places: places.targets,
 		}
 	}
 
@@ -187,14 +232,40 @@ export function useQuickAddTask() {
 		return {task: {...task, labels: [...(task.labels ?? []), ...labels]}, skipped}
 	}
 
+	async function addPlacesToTask(
+		task: Task,
+		places: {id: number, title: string}[],
+		context: ClientRequestContext,
+	): Promise<Task> {
+		const added: typeof places = []
+		await runWrites(places, async place => {
+			assertClientRequestContext(context)
+			try {
+				await addPlace.mutateAsync({
+					taskId: task.id!,
+					place,
+				})
+				added.push(place)
+			} catch {
+				// The mutation told the user. The task exists by now, failing would have it added again.
+				assertClientRequestContext(context)
+			}
+		}, config.concurrent_writes)
+		return {
+			...task,
+			places: sortTaskPlaces([...(task.places ?? []), ...added]),
+		}
+	}
+
 	async function finishTask(task: Task, built: Awaited<ReturnType<typeof build>>, context: ClientRequestContext) {
+		const withPlaces = await addPlacesToTask(task, built.places, context)
 		assertClientRequestContext(context)
 		await runWrites(built.task.assignees ?? [], user => {
 			assertClientRequestContext(context)
 			return addAssignee.mutateAsync({taskId: task.id!, user: {...user, id: user.id!}})
 		}, config.concurrent_writes)
 		return addLabelsToTask(
-			{task: {...task, assignees: built.task.assignees}, parsedLabels: built.parsedLabels},
+			{task: {...withPlaces, assignees: built.task.assignees}, parsedLabels: built.parsedLabels},
 			context,
 		)
 	}
@@ -259,7 +330,14 @@ export function useQuickAddTask() {
 	}
 
 	return {
-		isLoading: computed(() => [create, bulk, addAssignee, addLabel, createRelation].some(mutation => mutation.isPending.value)),
+		isLoading: computed(() => [
+			create,
+			bulk,
+			addAssignee,
+			addLabel,
+			addPlace,
+			createRelation,
+		].some(mutation => mutation.isPending.value)),
 		createNewTask,
 		createNewTasksBulk,
 		findProjectId,

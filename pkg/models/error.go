@@ -3604,3 +3604,90 @@ func (err ErrIntegrationCredentialNotStorable) HTTPError() web.HTTPError {
 		Message:  "Credentials can't be saved because this server has no service.secret configured. Please ask the administrator to set one.",
 	}
 }
+
+// ============
+// Place errors
+// ============
+
+// ErrPlaceDoesNotExist represents an error where a place does not exist
+type ErrPlaceDoesNotExist struct {
+	ID int64
+}
+
+// IsErrPlaceDoesNotExist checks if an error is ErrPlaceDoesNotExist.
+func IsErrPlaceDoesNotExist(err error) bool {
+	_, ok := err.(ErrPlaceDoesNotExist)
+	return ok
+}
+
+func (err ErrPlaceDoesNotExist) Error() string {
+	return fmt.Sprintf("Place does not exist [ID: %d]", err.ID)
+}
+
+// ErrCodePlaceDoesNotExist holds the unique world-error code of this error
+const ErrCodePlaceDoesNotExist = 21001
+
+// HTTPError holds the http error description
+func (err ErrPlaceDoesNotExist) HTTPError() web.HTTPError {
+	return web.HTTPError{
+		HTTPCode: http.StatusNotFound,
+		Code:     ErrCodePlaceDoesNotExist,
+		Message:  "This place does not exist.",
+	}
+}
+
+// ErrInvalidPlace represents an error where the data of a place is invalid.
+type ErrInvalidPlace struct {
+	// Shown to the user, so it must not repeat an address or coordinates.
+	Message string
+}
+
+// IsErrInvalidPlace checks if an error is ErrInvalidPlace.
+func IsErrInvalidPlace(err error) bool {
+	_, ok := err.(ErrInvalidPlace)
+	return ok
+}
+
+func (err ErrInvalidPlace) Error() string {
+	return "Place is invalid: " + err.Message
+}
+
+// ErrCodeInvalidPlace holds the unique world-error code of this error
+const ErrCodeInvalidPlace = 21002
+
+// HTTPError holds the http error description
+func (err ErrInvalidPlace) HTTPError() web.HTTPError {
+	return web.HTTPError{
+		HTTPCode: http.StatusBadRequest,
+		Code:     ErrCodeInvalidPlace,
+		Message:  err.Message,
+	}
+}
+
+// ErrPlaceIsAlreadyOnTask represents an error where a place is already attached to a task
+type ErrPlaceIsAlreadyOnTask struct {
+	PlaceID int64
+	TaskID  int64
+}
+
+// IsErrPlaceIsAlreadyOnTask checks if an error is ErrPlaceIsAlreadyOnTask.
+func IsErrPlaceIsAlreadyOnTask(err error) bool {
+	_, ok := err.(ErrPlaceIsAlreadyOnTask)
+	return ok
+}
+
+func (err ErrPlaceIsAlreadyOnTask) Error() string {
+	return fmt.Sprintf("Place is already on the task [PlaceID: %d, TaskID: %d]", err.PlaceID, err.TaskID)
+}
+
+// ErrCodePlaceIsAlreadyOnTask holds the unique world-error code of this error
+const ErrCodePlaceIsAlreadyOnTask = 21003
+
+// HTTPError holds the http error description
+func (err ErrPlaceIsAlreadyOnTask) HTTPError() web.HTTPError {
+	return web.HTTPError{
+		HTTPCode: http.StatusBadRequest,
+		Code:     ErrCodePlaceIsAlreadyOnTask,
+		Message:  "This place is already on the task.",
+	}
+}

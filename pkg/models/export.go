@@ -68,6 +68,11 @@ func ExportUserData(s *xorm.Session, u *user.User) (previousExportFileID int64, 
 	if err != nil {
 		return 0, err
 	}
+	// Places
+	err = exportPlaces(s, u, dumpWriter)
+	if err != nil {
+		return 0, err
+	}
 	// Background files
 	err = exportProjectBackgrounds(s, u, dumpWriter)
 	if err != nil {
@@ -490,6 +495,20 @@ func exportSavedFilters(s *xorm.Session, u *user.User, wr *zip.Writer) (err erro
 	}
 
 	return utils.WriteBytesToZip("filters.json", data, wr)
+}
+
+func exportPlaces(s *xorm.Session, u *user.User, wr *zip.Writer) error {
+	places := []*Place{}
+	if err := s.Where("owner_id = ?", u.ID).OrderBy("id ASC").Find(&places); err != nil {
+		return err
+	}
+
+	data, err := json.Marshal(places)
+	if err != nil {
+		return err
+	}
+
+	return utils.WriteBytesToZip("places.json", data, wr)
 }
 
 func exportProjectBackgrounds(s *xorm.Session, u *user.User, wr *zip.Writer) (err error) {

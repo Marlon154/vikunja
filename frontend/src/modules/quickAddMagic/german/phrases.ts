@@ -64,5 +64,6 @@ export const GERMAN_PHRASES: LanguagePhrases = {
 		repeats: ['jede Woche', 'alle 2 Monate', 'jeden Werktag', 'jeden Mo, Mi und Fr'],
 		durations: ['für 2 Stunden', 'für 45 min', 'für 1h30'],
 		task: 'Wände streichen',
+		places: ['Supermarkt', 'Alte Post'],
 	},
 }

@@ -1,0 +1,35 @@
+# Two spots
+- id: 1
+  title: 'Supermarket'
+  owner_id: 1
+  spots: '[{"address": "Main Street 1", "latitude": 52.52, "longitude": 13.405, "radius": 200}, {"address": "", "latitude": 52.53, "longitude": 13.41, "radius": 500}]'
+  created: 2018-12-01 15:13:12
+  updated: 2018-12-02 15:13:12
+# No spots
+- id: 2
+  title: 'Office'
+  owner_id: 1
+  spots: '[]'
+  created: 2018-12-01 15:13:12
+  updated: 2018-12-02 15:13:12
+# Only on the soft-deleted task 51 in project 1
+- id: 3
+  title: 'Pharmacy'
+  owner_id: 1
+  spots: '[{"address": "Side Street 3", "latitude": 48.137, "longitude": 11.575, "radius": 25}]'
+  created: 2018-12-01 15:13:12
+  updated: 2018-12-02 15:13:12
+# On task 49 in project 41, which user 14 can read through team 16
+- id: 4
+  title: 'Home'
+  owner_id: 6
+  spots: '[{"address": "Secret Street 4", "latitude": -33.8568, "longitude": 151.2153, "radius": 100}]'
+  created: 2018-12-01 15:13:12
+  updated: 2018-12-02 15:13:12
+# On no task
+- id: 5
+  title: 'Library'
+  owner_id: 2
+  spots: '[{"address": "Book Street 5", "latitude": 0, "longitude": 0, "radius": 200}]'
+  created: 2018-12-01 15:13:12
+  updated: 2018-12-02 15:13:12

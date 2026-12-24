@@ -14,7 +14,9 @@ vi.mock('@sentry/vue', () => ({
 	browserTracingIntegration: vi.fn(() => ({name: 'BrowserTracing'})),
 }))
 
+import {createPinia, setActivePinia} from 'pinia'
 import setupSentry from './sentry'
+import {useConfigStore} from '@/stores/config'
 
 let initOptions: {
 	beforeSendSpan: (span: object) => {attributes: Record<string, unknown>}
@@ -33,6 +35,7 @@ function failImage(src: string | null, parent: HTMLElement = document.body) {
 }
 
 beforeAll(async () => {
+	setActivePinia(createPinia())
 	await setupSentry({} as App, {} as Router)
 	initOptions = sentryInit.mock.calls[0][0]
 })
@@ -95,6 +98,17 @@ describe('sentry image load errors', () => {
 
 		expect(captureMessage).not.toHaveBeenCalled()
 	})
+
+	it('skips a map tile, because the map itself says when they are missing', () => {
+		const map = document.createElement('div')
+		map.className = 'leaflet-tile-pane'
+		document.body.appendChild(map)
+
+		failImage('/tiles/17/70406/42987.png', map)
+		map.remove()
+
+		expect(captureMessage).not.toHaveBeenCalled()
+	})
 })
 
 describe('sentry css load errors', () => {
@@ -135,6 +149,16 @@ describe('sentry init', () => {
 		})
 
 		expect(span.attributes['url.full']).toBe('https://example.com/register')
+	})
+
+	it('strips the position from the spans of map tiles', () => {
+		useConfigStore().setConfig({places: {map_tile_url: 'https://tile.example/{z}/{x}/{y}.png'}})
+		const span = initOptions.beforeSendSpan({
+			name: 'tile.example',
+			attributes: {'url.full': 'https://tile.example/17/70406/42987.png'},
+		})
+
+		expect(span.attributes['url.full']).toBe('https://tile.example/{z}/{x}/{y}.png')
 	})
 
 	it('does not collect user IPs', () => {

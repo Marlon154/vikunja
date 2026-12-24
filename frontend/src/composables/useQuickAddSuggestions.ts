@@ -4,14 +4,17 @@ import {useQuery} from '@tanstack/vue-query'
 import {refDebounced, useActiveElement, useEventListener} from '@vueuse/core'
 
 import type {User} from '@/client/generated'
+import type {PlaceResponse} from '@/client/queries/places'
 import {findProjectByQuickAddName, projectQuickAddPath} from '@/client/queries/projects'
 import {useLabels} from '@/composables/useLabels'
+import {usePlaces} from '@/composables/usePlaces'
 import {useProjects} from '@/composables/useProjects'
 import {useTasks} from '@/composables/useTasks'
 import {useProjectUserSearch, useUserSearch} from '@/composables/useUserSearch'
 import {useQuickAddPrefixes} from '@/composables/useQuickAddPrefixes'
 import {namedTasksQuery, type TaskResponse} from '@/client/queries/tasks'
 import {PRIORITIES} from '@/constants/priorities'
+import {findNamedPlace} from '@/helpers/namedPlace'
 import {findNamedTask} from '@/helpers/namedTask'
 import {formatDateShort} from '@/helpers/time/formatDate'
 import {formatDuration} from '@/helpers/time/taskDuration'
@@ -19,6 +22,7 @@ import type {TextField} from '@/helpers/textFieldMirror'
 import {repeatSummary} from '@/helpers/repeatSummary'
 import {getDisplayName} from '@/helpers/user'
 import {
+	findPlaces,
 	findRelations,
 	formatTokenValue,
 	getActiveToken,
@@ -130,6 +134,12 @@ export function useQuickAddSuggestions(options: QuickAddSuggestionsOptions) {
 	const languages = computed(() => prefixes.value?.languages ?? [])
 	const projectStore = useProjects()
 	const {labels} = useLabels()
+	const {
+		places,
+		isPending: placesPending,
+		filterPlacesByQuery,
+		getPlacesByExactTitle,
+	} = usePlaces()
 	const describeRepeat = useRepeatDescription()
 	const listId = `quick-add-suggestions-${useId()}`
 
@@ -358,6 +368,44 @@ export function useQuickAddSuggestions(options: QuickAddSuggestionsOptions) {
 		}]
 	})
 
+	/** What leads back to `place` when the text is parsed; the title unless another place shares it. */
+	function placeValue({id, title}: PlaceResponse): string {
+		const [parsed] = findPlaces(formatTokenValue(token.value!, title), languages.value)
+		return parsed && findNamedPlace(places.value, parsed.name)?.id === id ? title : String(id)
+	}
+
+	const placeSuggestions = computed<QuickAddSuggestion[]>(() => {
+		const query = token.value!.query.trim()
+		const found = filterPlacesByQuery([], query)
+			.map((place, index) => ({
+				place,
+				index,
+				score: rank(place.title, query.toLowerCase()),
+			}))
+			.sort((a, b) => a.score - b.score || a.index - b.index)
+			.slice(0, MAX_SUGGESTIONS)
+			.map(({place}) => ({
+				key: `place-${place.id}`,
+				value: placeValue(place),
+				title: place.title,
+				// Tells places with the same title apart.
+				detail: getPlacesByExactTitle(place.title).length > 1
+					? place.spots.find(({address}) => address !== '')?.address ?? `#${place.id}`
+					: undefined,
+			}))
+		if (found.length > 0 || query === '') {
+			return found
+		}
+		return [{
+			key: 'place-none',
+			value: '',
+			title: placesPending.value
+				? t('task.quickAddMagic.suggestions.searching')
+				: t('task.quickAddMagic.suggestions.noPlace', {query}),
+			disabled: true,
+		}]
+	})
+
 	const prioritySuggestions = computed<QuickAddSuggestion[]>(() => {
 		const query = token.value!.query.toLowerCase()
 		return Object.entries(PRIORITY_NAMES)
@@ -401,6 +449,7 @@ export function useQuickAddSuggestions(options: QuickAddSuggestionsOptions) {
 			case 'assignee': return assigneeSuggestions.value
 			case 'priority': return prioritySuggestions.value
 			case 'relation': return taskSuggestions.value
+			case 'place': return placeSuggestions.value
 			default: return phraseSuggestions.value
 		}
 	})

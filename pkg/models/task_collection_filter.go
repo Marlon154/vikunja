@@ -57,7 +57,9 @@ type taskFilter struct {
 	value      interface{} // Needs to be an interface to be able to hold the field's native value
 	comparator taskFilterComparator
 	isNumeric  bool
-	join       taskFilterConcatinator
+	// Set for "= null" and "!= null" on a relation: any row at all counts, value is unused.
+	isNull bool
+	join   taskFilterConcatinator
 	// Only set on nested groups: overrides the include-nulls setting inherited from the enclosing filter.
 	includeNulls *bool
 }
@@ -162,6 +164,10 @@ func parseFilterFromExpression(f fexpr.ExprGroup, loc *time.Location, budget *bu
 		return nil, err
 	}
 
+	if filter.field == taskPropertyPlaces {
+		return filter, filter.setPlacesValue(value)
+	}
+
 	reflectValue, filter.value, err = getNativeValueForTaskField(filter.field, filter.comparator, value, loc, budget)
 	if err != nil {
 		return nil, ErrInvalidTaskFilterValue{
@@ -174,6 +180,30 @@ func parseFilterFromExpression(f fexpr.ExprGroup, loc *time.Location, budget *bu
 	}
 
 	return filter, nil
+}
+
+// Only ids and null, since a filter reveals what it matches and places are private.
+// Who may use the field at all: see rejectPlacesFilterFromLinkShare.
+func (f *taskFilter) setPlacesValue(raw string) (err error) {
+	invalidValue := ErrInvalidTaskFilterValue{
+		Field: f.field,
+		Value: raw,
+	}
+	if !strictComparators[f.comparator] {
+		return invalidValue
+	}
+
+	isList := f.comparator == taskFilterComparatorIn || f.comparator == taskFilterComparatorNotIn
+	if !isList && strings.TrimSpace(raw) == "null" {
+		f.isNull = true
+		return nil
+	}
+
+	f.value, err = intFilterValue(raw, f.comparator)
+	if err != nil {
+		return invalidValue
+	}
+	return nil
 }
 
 // filterOperatorSigils maps the human filter operators to their fexpr sigil.

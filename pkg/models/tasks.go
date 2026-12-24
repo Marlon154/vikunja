@@ -173,6 +173,8 @@ type Task struct {
 	Assignees []*user.User `xorm:"-" json:"assignees" doc:"The users assigned to this task. On write, users are matched by id and replace the current assignees."`
 	// An array of labels which are associated with this task. This property is read-only, you must use the separate endpoint to add labels to a task.
 	Labels []*Label `xorm:"-" json:"labels" readOnly:"true" doc:"The labels on this task. Read-only here; use the label-task endpoints to add or remove labels."`
+	// The places this task can be done at, reduced to what every reader of the task may see.
+	Places []*TaskPlaceReference `xorm:"-" json:"places,omitempty" readOnly:"true" swaggerignore:"true" doc:"The places this task can be done at. Read-only here; use the task-place endpoints to add or remove places. Not present for link shares."`
 	// The task color in hex
 	HexColor string `xorm:"varchar(6) null" json:"hex_color" valid:"hexcolor" maxLength:"7" doc:"The task color as a hex string without the leading '#'."`
 	// Determines how far a task is left from being done
@@ -900,6 +902,11 @@ func addMoreInfoToTasks(s *xorm.Session, taskMap map[int64]*Task, a web.Auth, vi
 		return
 	}
 
+	err = addPlacesToTasks(s, taskIDs, taskMap, a)
+	if err != nil {
+		return
+	}
+
 	err = addAttachmentsToTasks(s, taskIDs, taskMap)
 	if err != nil {
 		return
@@ -1157,6 +1164,7 @@ func (t *Task) Create(s *xorm.Session, a web.Auth) (err error) {
 // Create never stores these; clear them so the response doesn't echo them.
 func (t *Task) clearUnstoredRelations() {
 	t.Labels = nil
+	t.Places = nil
 	t.RelatedTasks = nil
 	t.Attachments = nil
 	t.Comments = nil
@@ -1290,6 +1298,8 @@ func createTasksInViews(s *xorm.Session, projectID int64, tasks []*Task, a web.A
 
 		t.ProjectID = projectID
 		t.ID = 0
+		// Imports and duplicates get here without clearUnstoredRelations.
+		t.Places = nil
 		if !preserveIndexes {
 			t.Index = 0
 		}
@@ -2120,6 +2130,10 @@ func resolveLandingBucket(s *xorm.Session, a web.Auth, values *Task, fields []st
 // updateTasks updates multiple tasks with the same payload.
 // If fields is nil, it updates the default set of columns.
 func updateTasks(s *xorm.Session, a web.Auth, t *Task, ids []int64, fields []string, labelChanges *BulkTaskLabelChanges, chooseBucket bool) (tasks []*Task, err error) {
+	// Read-only. The update merges the request into the stored task, which would carry
+	// whatever the client sent into the response, webhooks and stored notifications.
+	t.Places = nil
+
 	seen := make(map[int64]struct{}, len(ids))
 	uniqueIDs := make([]int64, 0, len(ids))
 	for _, id := range ids {
@@ -2584,6 +2598,11 @@ func hardDeleteTask(s *xorm.Session, t *Task) (err error) {
 
 	// Delete label associations
 	_, err = s.Where("task_id = ?", t.ID).Delete(&LabelTask{})
+	if err != nil {
+		return
+	}
+
+	_, err = s.Where("task_id = ?", t.ID).Delete(&TaskPlace{})
 	if err != nil {
 		return
 	}

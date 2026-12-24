@@ -1565,6 +1565,18 @@ export type PaginatedLinkedIdentity = {
     total_pages?: number;
 };
 
+export type PaginatedPlace = {
+    /**
+     * A URL to the JSON Schema for this object.
+     */
+    readonly $schema?: string;
+    items?: Array<Place> | null;
+    page?: number;
+    per_page?: number;
+    total?: number;
+    total_pages?: number;
+};
+
 export type PaginatedProject = {
     /**
      * A URL to the JSON Schema for this object.
@@ -1643,6 +1655,18 @@ export type PaginatedTaskComment = {
      */
     readonly $schema?: string;
     items?: Array<TaskComment> | null;
+    page?: number;
+    per_page?: number;
+    total?: number;
+    total_pages?: number;
+};
+
+export type PaginatedTaskPlaceReference = {
+    /**
+     * A URL to the JSON Schema for this object.
+     */
+    readonly $schema?: string;
+    items?: Array<TaskPlaceReference> | null;
     page?: number;
     per_page?: number;
     total?: number;
@@ -1796,6 +1820,135 @@ export type PasswordTokenRequest = {
      */
     readonly $schema?: string;
     email?: string;
+};
+
+export type Place = {
+    /**
+     * A URL to the JSON Schema for this object.
+     */
+    readonly $schema?: string;
+    /**
+     * A timestamp when this place was created. You cannot change this value.
+     */
+    readonly created?: string;
+    /**
+     * The unique, numeric id of this place.
+     */
+    readonly id?: number;
+    /**
+     * Where the place is. One place can have several spots, for example all branches of a supermarket, or none. Replaced as a whole on update.
+     */
+    spots?: Array<PlaceSpot> | null;
+    /**
+     * The title of the place. Everyone who can read a task with this place sees it.
+     */
+    title?: string;
+    /**
+     * A timestamp when this place was last updated. You cannot change this value.
+     */
+    readonly updated?: string;
+};
+
+export type PlaceReadBody = {
+    /**
+     * A URL to the JSON Schema for this object.
+     */
+    readonly $schema?: string;
+    /**
+     * A timestamp when this place was created. You cannot change this value.
+     */
+    readonly created?: string;
+    /**
+     * The unique, numeric id of this place.
+     */
+    readonly id?: number;
+    /**
+     * The maximum permission the requesting user has on this place. Always 2 (admin), because only the owner can read it.
+     */
+    readonly max_permission?: number;
+    /**
+     * Where the place is. One place can have several spots, for example all branches of a supermarket, or none. Replaced as a whole on update.
+     */
+    spots?: Array<PlaceSpot> | null;
+    /**
+     * The title of the place. Everyone who can read a task with this place sees it.
+     */
+    title?: string;
+    /**
+     * A timestamp when this place was last updated. You cannot change this value.
+     */
+    readonly updated?: string;
+};
+
+export type PlaceSearchQuery = {
+    /**
+     * A URL to the JSON Schema for this object.
+     */
+    readonly $schema?: string;
+    /**
+     * The address or the name of the location to search for.
+     */
+    query: string;
+};
+
+export type PlaceSearchResult = {
+    /**
+     * The full address as the geocoder writes it.
+     */
+    address?: string;
+    /**
+     * The latitude in degrees.
+     */
+    latitude?: number;
+    /**
+     * The longitude in degrees.
+     */
+    longitude?: number;
+};
+
+export type PlaceSearchResults = {
+    /**
+     * A URL to the JSON Schema for this object.
+     */
+    readonly $schema?: string;
+    /**
+     * The best matches first, at most five. Empty if nothing was found.
+     */
+    results?: Array<PlaceSearchResult> | null;
+};
+
+export type PlaceSpot = {
+    /**
+     * An optional free text address. The server does not check that it matches the coordinates.
+     */
+    address?: string;
+    /**
+     * The latitude in decimal degrees (WGS 84).
+     */
+    latitude: number;
+    /**
+     * The longitude in decimal degrees (WGS 84).
+     */
+    longitude: number;
+    /**
+     * How close one has to be to count as being at this spot, in metres. Omit it to use the default of 200.
+     */
+    radius?: number;
+};
+
+export type PlacesInfo = {
+    /**
+     * The attribution to show on the map.
+     */
+    map_attribution?: string;
+    /**
+     * The URL template of the map tiles with the placeholders {z}, {x} and {y} (or {-y}), and optionally {s} and {r}. Starts with / if they are on the same host as this server. Empty if the map is disabled.
+     */
+    map_tile_url?: string;
+    /**
+     * Whether searching for an address is enabled.
+     */
+    search_enabled?: boolean;
 };
 
 export type PreviewResult = {
@@ -2652,6 +2805,10 @@ export type Task = {
      */
     percent_done?: number;
     /**
+     * The places this task can be done at. Read-only here; use the task-place endpoints to add or remove places. Not present for link shares.
+     */
+    readonly places?: Array<TaskPlaceReference> | null;
+    /**
      * The task's position, saved per view. Only non-zero when the task is fetched through a view endpoint; use the task-position endpoint to change it.
      */
     readonly position?: number;
@@ -2910,6 +3067,32 @@ export type TaskDuplicate = {
     readonly duplicated_task?: Task;
 };
 
+export type TaskPlace = {
+    /**
+     * A URL to the JSON Schema for this object.
+     */
+    readonly $schema?: string;
+    /**
+     * A timestamp when this place was attached to the task. You cannot change this value.
+     */
+    readonly created?: string;
+    /**
+     * The id of the place to attach to the task. It must be one of your own places.
+     */
+    place_id: number;
+};
+
+export type TaskPlaceReference = {
+    /**
+     * The unique, numeric id of the place.
+     */
+    readonly id?: number;
+    /**
+     * The title of the place.
+     */
+    readonly title?: string;
+};
+
 export type TaskPosition = {
     /**
      * A URL to the JSON Schema for this object.
@@ -3037,6 +3220,10 @@ export type TaskReadOneBody = {
      * How far the task is from done, between 0 and 1.
      */
     percent_done?: number;
+    /**
+     * The places this task can be done at. Read-only here; use the task-place endpoints to add or remove places. Not present for link shares.
+     */
+    readonly places?: Array<TaskPlaceReference> | null;
     /**
      * The task's position, saved per view. Only non-zero when the task is fetched through a view endpoint; use the task-position endpoint to change it.
      */
@@ -3929,6 +4116,10 @@ export type TrashedTask = {
      */
     percent_done?: number;
     /**
+     * The places this task can be done at. Read-only here; use the task-place endpoints to add or remove places. Not present for link shares.
+     */
+    readonly places?: Array<TaskPlaceReference> | null;
+    /**
      * The task's position, saved per view. Only non-zero when the task is fetched through a view endpoint; use the task-position endpoint to change it.
      */
     readonly position?: number;
@@ -4530,6 +4721,10 @@ export type VikunjaInfos = {
      * The message of the day, shown to all users.
      */
     motd?: string;
+    /**
+     * The optional services which help to enter a place.
+     */
+    places?: PlacesInfo;
     /**
      * Whether public teams are enabled.
      */
@@ -5303,6 +5498,14 @@ export type PaginatedLinkedIdentityWritable = {
     total_pages?: number;
 };
 
+export type PaginatedPlaceWritable = {
+    items?: Array<PlaceWritable> | null;
+    page?: number;
+    per_page?: number;
+    total?: number;
+    total_pages?: number;
+};
+
 export type PaginatedProjectWritable = {
     items?: Array<ProjectWritable> | null;
     page?: number;
@@ -5353,6 +5556,14 @@ export type PaginatedTaskAttachmentWritable = {
 
 export type PaginatedTaskCommentWritable = {
     items?: Array<TaskCommentWritable> | null;
+    page?: number;
+    per_page?: number;
+    total?: number;
+    total_pages?: number;
+};
+
+export type PaginatedTaskPlaceReferenceWritable = {
+    items?: Array<unknown> | null;
     page?: number;
     per_page?: number;
     total?: number;
@@ -5454,6 +5665,42 @@ export type PasswordResetWritable = {
 
 export type PasswordTokenRequestWritable = {
     email?: string;
+};
+
+export type PlaceWritable = {
+    /**
+     * Where the place is. One place can have several spots, for example all branches of a supermarket, or none. Replaced as a whole on update.
+     */
+    spots?: Array<PlaceSpot> | null;
+    /**
+     * The title of the place. Everyone who can read a task with this place sees it.
+     */
+    title?: string;
+};
+
+export type PlaceReadBodyWritable = {
+    /**
+     * Where the place is. One place can have several spots, for example all branches of a supermarket, or none. Replaced as a whole on update.
+     */
+    spots?: Array<PlaceSpot> | null;
+    /**
+     * The title of the place. Everyone who can read a task with this place sees it.
+     */
+    title?: string;
+};
+
+export type PlaceSearchQueryWritable = {
+    /**
+     * The address or the name of the location to search for.
+     */
+    query: string;
+};
+
+export type PlaceSearchResultsWritable = {
+    /**
+     * The best matches first, at most five. Empty if nothing was found.
+     */
+    results?: Array<PlaceSearchResult> | null;
 };
 
 export type PreviewResultWritable = {
@@ -5883,6 +6130,13 @@ export type TaskCommentReadBodyWritable = {
 
 export type TaskDuplicateWritable = {
     [key: string]: never;
+};
+
+export type TaskPlaceWritable = {
+    /**
+     * The id of the place to attach to the task. It must be one of your own places.
+     */
+    place_id: number;
 };
 
 export type TaskPositionWritable = {
@@ -6620,6 +6874,10 @@ export type VikunjaInfosWritable = {
      * The message of the day, shown to all users.
      */
     motd?: string;
+    /**
+     * The optional services which help to enter a place.
+     */
+    places?: PlacesInfo;
     /**
      * Whether public teams are enabled.
      */
@@ -8719,6 +8977,220 @@ export type OauthTokenResponses = {
 };
 
 export type OauthTokenResponse = OauthTokenResponses[keyof OauthTokenResponses];
+
+export type PlacesListData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * 1-based page number.
+         */
+        page?: number;
+        /**
+         * Items per page. Defaults to the instance's configured maximum (service.maxitemsperpage, reported as max_items_per_page by /info) and is silently capped at it; asking for more is not an error.
+         */
+        per_page?: number;
+        /**
+         * Search query; filters the list to items matching this string.
+         */
+        q?: string;
+    };
+    url: '/places';
+};
+
+export type PlacesListErrors = {
+    /**
+     * Error
+     */
+    default: VikunjaErrorModel;
+};
+
+export type PlacesListError = PlacesListErrors[keyof PlacesListErrors];
+
+export type PlacesListResponses = {
+    /**
+     * OK
+     */
+    200: PaginatedPlace;
+};
+
+export type PlacesListResponse = PlacesListResponses[keyof PlacesListResponses];
+
+export type PlacesCreateData = {
+    body: PlaceWritable;
+    path?: never;
+    query?: never;
+    url: '/places';
+};
+
+export type PlacesCreateErrors = {
+    /**
+     * Error
+     */
+    default: VikunjaErrorModel;
+};
+
+export type PlacesCreateError = PlacesCreateErrors[keyof PlacesCreateErrors];
+
+export type PlacesCreateResponses = {
+    /**
+     * Created
+     */
+    201: Place;
+};
+
+export type PlacesCreateResponse = PlacesCreateResponses[keyof PlacesCreateResponses];
+
+export type PlacesSearchData = {
+    body: PlaceSearchQueryWritable;
+    path?: never;
+    query?: never;
+    url: '/places/search';
+};
+
+export type PlacesSearchErrors = {
+    /**
+     * Error
+     */
+    default: VikunjaErrorModel;
+};
+
+export type PlacesSearchError = PlacesSearchErrors[keyof PlacesSearchErrors];
+
+export type PlacesSearchResponses = {
+    /**
+     * OK
+     */
+    200: PlaceSearchResults;
+};
+
+export type PlacesSearchResponse = PlacesSearchResponses[keyof PlacesSearchResponses];
+
+export type PlacesDeleteData = {
+    body?: never;
+    path: {
+        id: number;
+    };
+    query?: never;
+    url: '/places/{id}';
+};
+
+export type PlacesDeleteErrors = {
+    /**
+     * Error
+     */
+    default: VikunjaErrorModel;
+};
+
+export type PlacesDeleteError = PlacesDeleteErrors[keyof PlacesDeleteErrors];
+
+export type PlacesDeleteResponses = {
+    /**
+     * No Content
+     */
+    204: void;
+};
+
+export type PlacesDeleteResponse = PlacesDeleteResponses[keyof PlacesDeleteResponses];
+
+export type PlacesReadData = {
+    body?: never;
+    headers?: {
+        /**
+         * Succeeds if the server's resource matches one of the passed values.
+         */
+        'If-Match'?: Array<string> | null;
+        /**
+         * Succeeds if the server's resource matches none of the passed values. On writes, the special value * may be used to match any existing value.
+         */
+        'If-None-Match'?: Array<string> | null;
+        /**
+         * Succeeds if the server's resource date is more recent than the passed date.
+         */
+        'If-Modified-Since'?: string;
+        /**
+         * Succeeds if the server's resource date is older or the same as the passed date.
+         */
+        'If-Unmodified-Since'?: string;
+    };
+    path: {
+        id: number;
+    };
+    query?: never;
+    url: '/places/{id}';
+};
+
+export type PlacesReadErrors = {
+    /**
+     * Error
+     */
+    default: VikunjaErrorModel;
+};
+
+export type PlacesReadError = PlacesReadErrors[keyof PlacesReadErrors];
+
+export type PlacesReadResponses = {
+    /**
+     * OK
+     */
+    200: PlaceReadBody;
+};
+
+export type PlacesReadResponse = PlacesReadResponses[keyof PlacesReadResponses];
+
+export type PatchPlacesReadData = {
+    body: Array<JsonPatchOp> | null;
+    path: {
+        id: number;
+    };
+    query?: never;
+    url: '/places/{id}';
+};
+
+export type PatchPlacesReadErrors = {
+    /**
+     * Error
+     */
+    default: VikunjaErrorModel;
+};
+
+export type PatchPlacesReadError = PatchPlacesReadErrors[keyof PatchPlacesReadErrors];
+
+export type PatchPlacesReadResponses = {
+    /**
+     * OK
+     */
+    200: Place;
+};
+
+export type PatchPlacesReadResponse = PatchPlacesReadResponses[keyof PatchPlacesReadResponses];
+
+export type PlacesUpdateData = {
+    body: PlaceReadBodyWritable;
+    path: {
+        id: number;
+    };
+    query?: never;
+    url: '/places/{id}';
+};
+
+export type PlacesUpdateErrors = {
+    /**
+     * Error
+     */
+    default: VikunjaErrorModel;
+};
+
+export type PlacesUpdateError = PlacesUpdateErrors[keyof PlacesUpdateErrors];
+
+export type PlacesUpdateResponses = {
+    /**
+     * OK
+     */
+    200: Place;
+};
+
+export type PlacesUpdateResponse = PlacesUpdateResponses[keyof PlacesUpdateResponses];
 
 export type ProjectsListData = {
     body?: never;
@@ -12006,6 +12478,101 @@ export type TasksDeletePermanentlyResponses = {
 };
 
 export type TasksDeletePermanentlyResponse = TasksDeletePermanentlyResponses[keyof TasksDeletePermanentlyResponses];
+
+export type TaskPlacesListData = {
+    body?: never;
+    path: {
+        task: number;
+    };
+    query?: {
+        /**
+         * 1-based page number.
+         */
+        page?: number;
+        /**
+         * Items per page. Defaults to the instance's configured maximum (service.maxitemsperpage, reported as max_items_per_page by /info) and is silently capped at it; asking for more is not an error.
+         */
+        per_page?: number;
+        /**
+         * Search query; filters the list to items matching this string.
+         */
+        q?: string;
+    };
+    url: '/tasks/{task}/places';
+};
+
+export type TaskPlacesListErrors = {
+    /**
+     * Error
+     */
+    default: VikunjaErrorModel;
+};
+
+export type TaskPlacesListError = TaskPlacesListErrors[keyof TaskPlacesListErrors];
+
+export type TaskPlacesListResponses = {
+    /**
+     * OK
+     */
+    200: PaginatedTaskPlaceReference;
+};
+
+export type TaskPlacesListResponse = TaskPlacesListResponses[keyof TaskPlacesListResponses];
+
+export type TaskPlacesCreateData = {
+    body: TaskPlaceWritable;
+    path: {
+        task: number;
+    };
+    query?: never;
+    url: '/tasks/{task}/places';
+};
+
+export type TaskPlacesCreateErrors = {
+    /**
+     * Error
+     */
+    default: VikunjaErrorModel;
+};
+
+export type TaskPlacesCreateError = TaskPlacesCreateErrors[keyof TaskPlacesCreateErrors];
+
+export type TaskPlacesCreateResponses = {
+    /**
+     * Created
+     */
+    201: TaskPlace;
+};
+
+export type TaskPlacesCreateResponse = TaskPlacesCreateResponses[keyof TaskPlacesCreateResponses];
+
+export type TaskPlacesDeleteData = {
+    body?: never;
+    path: {
+        task: number;
+        place: number;
+    };
+    query?: never;
+    url: '/tasks/{task}/places/{place}';
+};
+
+export type TaskPlacesDeleteErrors = {
+    /**
+     * Error
+     */
+    default: VikunjaErrorModel;
+};
+
+export type TaskPlacesDeleteError = TaskPlacesDeleteErrors[keyof TaskPlacesDeleteErrors];
+
+export type TaskPlacesDeleteResponses = {
+    /**
+     * No Content
+     */
+    204: void;
+};
+
+export type TaskPlacesDeleteResponse = TaskPlacesDeleteResponses[keyof TaskPlacesDeleteResponses];
 
 export type TasksPositionUpdateData = {
     body: TaskPositionWritable;

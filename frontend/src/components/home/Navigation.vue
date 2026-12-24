@@ -75,6 +75,22 @@
 					</RouterLink>
 				</li>
 				<li>
+					<RouterLink :to="{ name: 'places.index'}">
+						<span class="menu-item-icon icon">
+							<Icon icon="location-dot" />
+						</span>
+						{{ $t('place.title') }}
+					</RouterLink>
+				</li>
+				<li v-if="isPositionEnabled">
+					<RouterLink :to="{ name: 'nearby.index'}">
+						<span class="menu-item-icon icon">
+							<Icon icon="location-crosshairs" />
+						</span>
+						{{ $t('place.nearby.title') }}
+					</RouterLink>
+				</li>
+				<li>
 					<RouterLink
 						v-shortcut="SHORTCUTS.navigation.teams"
 						:to="{ name: 'teams.index'}"
@@ -175,6 +191,7 @@ import {useProjects} from '@/composables/useProjects'
 import {useConfigStore} from '@/stores/config'
 import {PRO_FEATURE} from '@/constants/proFeatures'
 import ProjectsNavigation from '@/components/home/ProjectsNavigation.vue'
+import {usePosition} from '@/composables/usePosition'
 import {useSidebarResize} from '@/composables/useSidebarResize'
 
 const baseStore = useBaseStore()
@@ -182,6 +199,9 @@ const projectList = useProjects()
 const configStore = useConfigStore()
 
 const timeTrackingEnabled = computed(() => configStore.isProFeatureEnabled(PRO_FEATURE.TIME_TRACKING))
+
+// Of no use before it is turned on, which the places page leads to.
+const {isEnabled: isPositionEnabled} = usePosition()
 
 const {sidebarWidthStyle, isResizing, startResize, isMobile} = useSidebarResize()
 

@@ -6,6 +6,7 @@ describe('simple filters', () => {
 		[{}, ''],
 		[{showDone: false}, 'done = false'],
 		[{labelIds: [2, 1]}, 'labels in 2, 1'],
+		[{placeIds: [2, 1]}, 'places in 2, 1'],
 		[{assignees: ['alice', 'bob']}, 'assignees in alice, bob'],
 		[{projectIds: [3, 4]}, 'project in 3, 4'],
 		[{minPriority: 3}, 'priority >= 3'],
@@ -28,10 +29,11 @@ describe('simple filters', () => {
 		[{
 			showDone: false,
 			labelIds: [2, 1],
+			placeIds: [7],
 			assignees: ['alice'],
 			projectIds: [4],
 			minPriority: 5,
-		}, 'done = false && labels in 2, 1 && assignees in alice && project in 4 && priority >= 5'],
+		}, 'done = false && labels in 2, 1 && places in 7 && assignees in alice && project in 4 && priority >= 5'],
 	])('generates and round trips %j', (fields, query) => {
 		const form = {
 			...emptySimpleFilter(),
@@ -48,6 +50,7 @@ describe('simple filters', () => {
 		}],
 		['labels = 1', {labelIds: [1]}],
 		['project = 2', {projectIds: [2]}],
+		['places = 3', {placeIds: [3]}],
 		['project_id in 2, 3', {projectIds: [2, 3]}],
 	])('accepts equivalent query %s', (query, fields) => {
 		expect(fromQuery(query)).toEqual({
@@ -59,6 +62,8 @@ describe('simple filters', () => {
 	it.each([
 		'done = false || priority >= 3', 'due_date < "2026-99-01T00:00:00.000Z"', 'priority >= 3 && done = false',
 		'due_date > now', 'assignees in "a||b"', 'assignees in alice\\', 'labels = 1, 2',
+		'places = null', 'places != null', 'places != 1', 'places not in 1, 2', 'places in Supermarket',
+		'assignees in alice && places in 1',
 	])('rejects noncanonical query %s', query => {
 		expect(fromQuery(query)).toBeNull()
 	})

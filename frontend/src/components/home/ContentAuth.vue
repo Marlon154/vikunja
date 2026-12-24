@@ -127,6 +127,8 @@ watch(() => route.name as string, (routeName) => {
 				'teams.edit',
 				'tasks.range',
 				'labels.index',
+				'places.index',
+				'nearby.index',
 				'migrate.start',
 				'projects.index',
 				'planner.index',

@@ -119,7 +119,7 @@
     "banner": "You're offline. Showing saved data.",
     "pending": "{count} change waiting to sync | {count} changes waiting to sync",
     "writeUnavailable": "You're offline. This change can only be saved once you're back online.",
-    "extrasUnavailable": "Labels, assignees and related tasks can't be added offline. Remove them from the title or try again once you're back online.",
+    "extrasUnavailable": "Labels, assignees, places and related tasks can't be added offline. Remove them from the title or try again once you're back online.",
     "syncFailed": "A change you made offline to \"{title}\" couldn't be saved: {reason}"
   },
   "user": {
@@ -382,7 +382,7 @@
         "duplicate": "Each kind needs its own character.",
         "example": "Example: Call supplier {label}urgent {project}Purchasing {priority}3 {assignee}anna",
         "languages": "Quick Add Magic Languages",
-        "languagesHelp": "Words for dates, repeats, durations and relations are understood and suggested in these languages.",
+        "languagesHelp": "Words for dates, repeats, durations, relations and places are understood and suggested in these languages.",
         "dateOrder": "Quick Add Magic reads 7/12 as",
         "dateOrderHelp": "With dots the day always comes first: 7.12. is 7 December.",
         "dateOrders": {
@@ -876,8 +876,12 @@
       "search": "Search tasks",
       "labelPlaceholder": "Filter by label…",
       "assigneePlaceholder": "Filter by assignee…",
+      "placePlaceholder": "Filter by place…",
+      "nearMe": "Near me",
+      "noPlaceNear": "None of your places is near you right now.",
       "unknownLabel": "Unknown label #{id}",
       "unknownProject": "Unknown project #{id}",
+      "unknownPlace": "Unknown place #{id}",
       "until": "until {date}"
     },
     "title": "Filters",
@@ -928,6 +932,7 @@
           "createdBy": "The user who created the task (matched by username)",
           "labels": "The labels associated with the task",
           "project": "The project the task belongs to (only available for saved filters, not on a project level)",
+          "places": "The places of the task. Only works with =, !=, in and not in. Use = null for tasks without a place and != null for tasks with one. If several places share a title, or a title contains special characters like brackets or commas, the filter shows the number of the place instead",
           "reminders": "The reminders of the task as a date field, will return all tasks with at least one reminder matching the query",
           "created": "The time and date when the task was created",
           "updated": "The time and date when the task was last changed"
@@ -957,6 +962,8 @@
           "undoneHighPriority": "Matches undone tasks with priority level 3 or higher",
           "assigneesIn": "Matches tasks assigned to either \"user1\" or \"user2\"",
           "createdByEqual": "Matches tasks created by \"user1\"",
+          "placesIn": "Matches tasks at either \"Supermarket\" or \"Bakery\"",
+          "placesNull": "Matches tasks without a place",
           "priorityOneOrTwoPastDue": "Matches tasks with priority level 1 or 2 and a due date in the past"
         }
       }
@@ -1071,6 +1078,82 @@
       "titlePlaceholder": "The label title goes here…",
       "description": "Description",
       "color": "Color"
+    }
+  },
+  "place": {
+    "title": "Places",
+    "description": "Save the places you go to, like your supermarket, and add them to the tasks you want to do there.",
+    "visibility": "Everyone who can see a task also sees the titles of its places. Only you can see where they are. Visitors of a link share see neither.",
+    "hintsWhileOpen": "Hints that you are near a place only appear while Vikunja is open.",
+    "none": "You have not saved any places yet.",
+    "spotCount": "No position yet | {count} spot | {count} spots",
+    "titlePlaceholder": "For example Supermarket",
+    "create": {
+      "title": "New place",
+      "success": "The place has been saved."
+    },
+    "edit": {
+      "title": "Edit place",
+      "success": "The place has been updated."
+    },
+    "delete": {
+      "title": "Delete place",
+      "text": "This deletes \"{place}\" and removes it from all tasks. This cannot be undone.",
+      "success": "The place has been deleted."
+    },
+    "spots": {
+      "title": "Spots",
+      "description": "A place can have several spots, for example every branch of a supermarket. Near any of them you are near the place.",
+      "spot": "Spot {number}",
+      "add": "Add spot",
+      "remove": "Remove spot {number}",
+      "address": "Address (optional)",
+      "search": "Search address",
+      "searchHint": "When you search, this server sends the text to its address search service.",
+      "searchResults": "No address found | {count} address found | {count} addresses found",
+      "position": "Position",
+      "positionPlaceholder": "For example 52.5163, 13.3777",
+      "positionHint": "Coordinates or a link from Google Maps, Apple Maps or OpenStreetMap.",
+      "useMyPosition": "Use my position",
+      "accuracy": "This position is only accurate to about {meters} m. Check it before you save.",
+      "radius": "Radius in metres",
+      "radiusHint": "Within this distance you are near the spot.",
+      "radiusInvalid": "Enter a whole number from {min} to {max}.",
+      "positionMissing": "Add a position or remove this spot.",
+      "positionInvalid": "This is neither a pair of coordinates nor a map link with a position.",
+      "positionOutOfRange": "These coordinates do not exist. The latitude goes from -90 to 90, the longitude from -180 to 180.",
+      "positionShortLink": "Short links do not contain the position. Open the link in your browser and copy the long address from there."
+    },
+    "map": {
+      "label": "Map",
+      "show": "Show map",
+      "hide": "Hide map",
+      "hint": "Click on the map or drag a marker to set the position of spot {number}.",
+      "source": "The map comes from {host}, which can see the area you look at.",
+      "unavailable": "The map could not be loaded. Its server may be unreachable or have no map of this area."
+    },
+    "position": {
+      "denied": "Vikunja may not use your position. Allow it in the settings of your browser or device and try again.",
+      "insecure": "Your browser only shares your position with pages served over HTTPS.",
+      "unavailable": "Your position could not be determined.",
+      "timeout": "Finding your position took too long. Try again in a moment."
+    },
+    "nearby": {
+      "title": "Nearby",
+      "description": "See your open tasks at the places you are near right now.",
+      "privacy": "Your position stays in this browser. To show the tasks, Vikunja asks the server for those at the places you are near.",
+      "hint": "While Vikunja is open, it also tells you when you are near a place with open tasks. This only applies to this device.",
+      "turnOff": "Stop using my position",
+      "locating": "Finding your position…",
+      "noPosition": "None of your places has a position yet. Add one so Vikunja can tell when you are near.",
+      "nothingNear": "You are not near any of your places.",
+      "closest": "Closest places",
+      "away": "{distance} away",
+      "noTasks": "No open tasks here.",
+      "tasksUnavailable": "The tasks could not be loaded.",
+      "placesUnavailable": "Your places could not be loaded.",
+      "banner": "You're near {places}",
+      "openTasks": "{count} open task | {count} open tasks"
     }
   },
   "sharing": {
@@ -1636,6 +1719,13 @@
         "text2": "This will remove it from all tasks and cannot be restored."
       }
     },
+    "place": {
+      "placeholder": "Type to add a place…",
+      "create": "Create place",
+      "remove": "Remove place {place}",
+      "addSuccess": "The place has been added.",
+      "removeSuccess": "The place has been removed."
+    },
     "priority": {
       "unset": "Unset",
       "low": "Low",
@@ -1761,6 +1851,7 @@
         "newLabel": "new label",
         "noTask": "No open task matches “{query}”",
         "noUser": "Nobody with access matches “{query}”",
+        "noPlace": "No place matches “{query}”",
         "searching": "Searching…",
         "move": "move",
         "pick": "pick",
@@ -1789,6 +1880,9 @@
         "priority": "Priority",
         "assignee": "Assignee",
         "taskNotFound": "no task “{task}”, stays in the title",
+        "place": "Place",
+        "placeNotFound": "no place “{place}”, stays in the title",
+        "placeAmbiguous": "several places are called “{place}”, stays in the title",
         "userNotFound": "no user “{user}”, stays in the title",
         "magicOnly": "Only magic: the text becomes the title as typed"
       },
@@ -1801,6 +1895,7 @@
         "repeat": "hours to years, your work week or named days",
         "duration": "how long the task takes; the planner blocks that much time",
         "relations": "the title or identifier of another task",
+        "places": "one of your saved places, several allowed",
         "subtasks": "Subtasks",
         "subtasksNote": "Indent a line under another one; Shift ↵ starts a new line.",
         "literal": "As typed",
@@ -1878,6 +1973,7 @@
       "doneAndBack": "Mark task done and go back",
       "assign": "Assign this task to a user",
       "labels": "Add labels to this task",
+      "places": "Add places to this task",
       "dueDate": "Change the due date of this task",
       "attachment": "Add an attachment to this task",
       "related": "Modify related tasks of this task",
@@ -2151,7 +2247,12 @@
     "15002": "This account at the identity provider is already linked to another Vikunja account.",
     "15003": "You already linked an account of this provider. Unlink it first.",
     "15004": "This linked account does not exist.",
-    "20001": "Tokens can't be saved because this Vikunja instance has no fixed secret. Ask your administrator to set service.secret."
+    "20001": "Tokens can't be saved because this Vikunja instance has no fixed secret. Ask your administrator to set service.secret.",
+    "21001": "The place does not exist.",
+    "21002": "This place is not valid. Check its title, positions and radii.",
+    "21003": "This place is already on that task.",
+    "21004": "The address search is not available right now. Try again later or enter the position yourself.",
+    "21005": "There are too many address searches at the moment. Wait a few seconds and try again."
   },
   "about": {
     "title": "About",
