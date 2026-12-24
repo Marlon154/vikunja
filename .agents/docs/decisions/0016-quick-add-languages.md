@@ -7,11 +7,12 @@
   weekday repeats ([0005](0005-calendar-repeat-units.md)), durations ([0011](0011-task-duration.md)) and relations
   ([0014](0014-task-relations.md)).
 - **Commits:** merge `8e4f63f`; `f7b2546` (parsers, suggestions, settings), `91846b2` (German strings), `e458190`
-  (e2e)
+  (e2e). Merge `de82f67` on 2026-12-24: `b37b6f3` (the fork's other German strings), `ab7e299` (planner dates on
+  phones, all-day label), `2f332ed` (quotes in the suggestions)
 - **Touches:** Frontend only, no API or DB change. New keys `quick_add_magic_languages` and
   `quick_add_magic_date_order` in `frontend_settings`. New `languages.ts`, `dateOrder.ts`, `timeParser.ts`, `phrases.ts`
   and `german/` in `quickAddMagic/`, whose other parsers now take the languages. `de-DE.json`. E2E:
-  `quick-add-languages`.
+  `quick-add-languages`, `planner`.
 
 ## Context
 
@@ -33,20 +34,24 @@ means December 7.
 - **Changed for everyone**: interface languages that write the day first now read "7/12" as December 7 by default.
   "august 2027" is no longer August 20, "17. - 19.12." is a range instead of a due date, and the comma before a repeat
   or duration goes with it.
-- The German strings of quick add were written straight into `de-DE.json`, against the rule to translate in Crowdin
-  only: the owner asked for them, and upstream's Crowdin project has no strings that only exist in this fork.
+- **German strings** are written straight into `de-DE.json`, against the rule to translate in Crowdin only: the owner
+  asked for them, and upstream's Crowdin project has no strings that only exist in this fork. First those of quick add,
+  then on 2026-12-24 the 229 others that were still English (planner, dashboard, GitHub integrations, offline messages,
+  relations, repeats, settings).
 
 ## Alternatives
 
 - `blockiert:` for "blocked by" would read as this task blocking the other one, hence `blockiert-von:`.
 - Known limits: "halb 9", "jeden Morgen" and "nächstes Wochenende" are not read and stay in the title. A number like
   "3.12" at the end of a title is still taken for a date, also in "Python 3.12".
-- Not done: the other German strings the fork added and never translated (229 on 2026-12-23), offered to the owner.
+- Seen while translating and left alone, as both are in upstream's files: the list of a project's views names their
+  kinds in English ("list", "kanban"), and "Fälligkeitsdatum" touches its value in the task detail.
 
 ## Upstream impact
 
 `dateParser.ts` is upstream's file. `parseDate` now tries German first and hands the rest to `parseEnglishDate` and
 `parseNumericDate`, so upstream changes to `parseDate` belong in those two. A phrase upstream adds is only suggested
-once it is in `phrases.ts`. Crowdin updates of `de-DE.json` can conflict with, or drop, the fork's keys: keep them. For
-another language, add it to `QUICK_ADD_LANGUAGES`: the type checker then names what is missing, except the dates, which
-`parseDate` calls by hand.
+once it is in `phrases.ts`. Crowdin updates of `de-DE.json` can conflict with, or drop, the fork's keys: keep them. The
+exception is `error.1042`, an upstream string translated here early: take upstream's text. For another language, add it
+to `QUICK_ADD_LANGUAGES`: the type checker then names what is missing, except the dates, which `parseDate` calls by
+hand.
