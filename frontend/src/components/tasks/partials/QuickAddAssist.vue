@@ -26,10 +26,10 @@
 	>
 		<div class="quick-add-suggestions__header">
 			<span>{{ heading }}</span>
-			<span
+			<q
 				v-if="token && token.query && !isPassive"
 				class="quick-add-suggestions__query"
-			>“{{ token.query }}”</span>
+			>{{ token.query }}</q>
 		</div>
 		<ul
 			:id="listId"
