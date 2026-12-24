@@ -242,6 +242,9 @@ const (
 
 	IntegrationsEnabled               Key = `integrations.enabled`
 	IntegrationsGithubEnterpriseHosts Key = `integrations.github.enterprisehosts`
+	IntegrationsOutlookTenantID       Key = `integrations.outlook.tenantid`
+	IntegrationsOutlookClientID       Key = `integrations.outlook.clientid`
+	IntegrationsOutlookClientSecret   Key = `integrations.outlook.clientsecret` // #nosec G101 -- The name of the option
 
 	AuditEnabled           Key = `audit.enabled`
 	AuditLogfile           Key = `audit.logfile`
@@ -542,6 +545,9 @@ func initDefaultConfig() {
 	// Integrations
 	IntegrationsEnabled.setDefault(true)
 	IntegrationsGithubEnterpriseHosts.setDefault([]string{})
+	IntegrationsOutlookTenantID.setDefault("")
+	IntegrationsOutlookClientID.setDefault("")
+	IntegrationsOutlookClientSecret.setDefault("")
 	// Audit
 	AuditEnabled.setDefault(false)
 	AuditLogfile.setDefault("") // empty means <log.path>/audit.log, resolved at init

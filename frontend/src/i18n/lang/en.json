@@ -672,7 +672,8 @@
     },
     "integrations": {
       "title": "Integrations",
-      "description": "Import issues from GitHub as tasks. When an issue is changed, closed or reopened, its task follows. Vikunja never changes anything on GitHub.",
+      "description": "Import issues or calendar events from other services as tasks. When they change there, their task follows. Vikunja never changes anything in the other service.",
+      "source": "Source",
       "create": "Add GitHub repository",
       "repository": "Repository",
       "repositoryPlaceholder": "owner/name",
@@ -691,6 +692,30 @@
       "pollIntervalInvalid": "Enter a number from 5 to 10080.",
       "enabled": "Sync automatically",
       "ownerHint": "This integration uses the token of {owner}. If you change the repository, the filters or the token, it will use your token instead, so you have to enter one.",
+      "outlook": {
+        "name": "Outlook calendar",
+        "create": "Add Outlook calendar",
+        "description": "Imports the upcoming events of your main calendar. A task is completed when its event is over, cancelled or deleted.",
+        "daysAhead": "Days to import",
+        "daysAheadHint": "Events further in the future are imported once they are close enough.",
+        "daysAheadInvalid": "Enter a number from 1 to 90.",
+        "includePrivate": "Also import events marked as private or confidential",
+        "visibilityHint": "Everyone with access to this project will see the title, time and place of the imported events.",
+        "ownerHint": "This integration imports the calendar of {owner}. If you sign in, or change the days or the private events, it will import your calendar instead.",
+        "connect": "Save and sign in to Microsoft",
+        "connecting": "Connecting your calendar…",
+        "connectFailed": "Your calendar was not connected",
+        "accessDenied": "Microsoft did not grant access. If it asked for approval, your organization's administrator has to allow this app first.",
+        "retry": "To try again, open the integrations of your project, edit the calendar and sign in again.",
+        "errors": {
+          "auth_failed": "Not connected. Edit this integration to sign in to Microsoft.",
+          "not_found": "This account has no calendar which Microsoft lets Vikunja read.",
+          "rate_limited": "Microsoft's request limit is reached.",
+          "invalid_config": "Microsoft rejected the settings. Import fewer days, or ask your administrator to check the Outlook app of this server.",
+          "unavailable": "Microsoft could not be reached.",
+          "credential_unreadable": "The saved access can't be read anymore because the server's secret changed. Edit this integration to sign in again."
+        }
+      },
       "syncNow": "Sync now",
       "status": {
         "syncing": "Syncing…",
@@ -709,7 +734,7 @@
         "internal": "The sync failed because of an error in Vikunja. Your administrator can find details in the log."
       },
       "delete": "Delete this integration",
-      "deleteText": "Issues will not be imported anymore and the saved token is deleted. Imported tasks stay in this project. If you add the repository again later, its open issues are imported as new tasks.",
+      "deleteText": "Nothing will be imported anymore and the saved access is deleted. Imported tasks stay in this project. If you add the same source again later, everything is imported as new tasks.",
       "deleteSuccess": "The integration was deleted."
     },
     "views": {
@@ -1851,7 +1876,10 @@
     "15002": "This account at the identity provider is already linked to another Vikunja account.",
     "15003": "You already linked an account of this provider. Unlink it first.",
     "15004": "This linked account does not exist.",
-    "20001": "Tokens can't be saved because this Vikunja instance has no fixed secret. Ask your administrator to set service.secret."
+    "20001": "Tokens can't be saved because this Vikunja instance has no fixed secret. Ask your administrator to set service.secret.",
+    "20002": "This sign-in expired or was started by someone else.",
+    "20003": "Microsoft did not accept the sign-in. If it keeps failing, your administrator can find details in the log.",
+    "20004": "This integration has no sign-in."
   },
   "about": {
     "title": "About",

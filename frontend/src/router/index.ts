@@ -341,6 +341,16 @@ const router = createRouter({
 			},
 		},
 		{
+			// Registered as the redirect URI at Microsoft, so it can't change.
+			path: '/integrations/outlook/callback',
+			name: 'integrations.outlook.callback',
+			component: () => import('@/views/integrations/OutlookCallback.vue'),
+			props: route => ({
+				code: route.query.code as string,
+				state: route.query.state as string,
+			}),
+		},
+		{
 			path: '/projects/:projectId(\\d+)/settings/delete',
 			name: 'project.settings.delete',
 			component: () => import('@/views/project/settings/ProjectSettingsDelete.vue'),

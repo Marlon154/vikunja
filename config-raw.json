@@ -1119,6 +1119,27 @@
                             "comment": "The hosts of your GitHub Enterprise Servers which users may import issues from, separated by spaces, for example `github.example.com`. Issues from github.com can always be imported. Vikunja connects to these hosts even if they are not publicly routable."
                         }
                     ]
+                },
+                {
+                    "key": "outlook",
+                    "comment": "Imports calendar events from Outlook through the Microsoft Graph API. Users can add their calendar once all options are set.\nRegister an app in Microsoft Entra ID as described in https://learn.microsoft.com/en-us/entra/identity-platform/quickstart-register-app:\nthe platform is Web, the redirect URI is `<service.publicurl>/integrations/outlook/callback`, and the delegated permissions are `Calendars.ReadBasic` and `offline_access`.\nMost organizations also need an administrator to grant consent. Only mailboxes hosted by Microsoft are supported, not Exchange servers of your own.",
+                    "children": [
+                        {
+                            "key": "tenantid",
+                            "default_value": "",
+                            "comment": "The directory (tenant) id of the app."
+                        },
+                        {
+                            "key": "clientid",
+                            "default_value": "",
+                            "comment": "The application (client) id of the app."
+                        },
+                        {
+                            "key": "clientsecret",
+                            "default_value": "",
+                            "comment": "A client secret of the app. It expires, so remember to replace it in time."
+                        }
+                    ]
                 }
             ]
         },

@@ -90,6 +90,42 @@ test.describe('Project integrations', () => {
 		expect(new Date(stored.next_sync_at).getTime()).toBeLessThanOrEqual(Date.now())
 	})
 
+	test('adds an Outlook calendar by signing in to Microsoft', async ({authenticatedPage: page, apiContext, userToken}) => {
+		// The sign-in page itself. Going there is all this test can check without a Microsoft account.
+		await page.route('https://login.microsoftonline.com/**', route => route.fulfill({
+			contentType: 'text/html',
+			body: '<h1>Microsoft</h1>',
+		}))
+		await page.goto('/projects/1/settings/integrations')
+		await page.getByRole('button', {name: 'Add Outlook calendar'}).click()
+		await page.getByLabel('Days to import').fill('14')
+		await page.getByRole('button', {name: 'Save and sign in to Microsoft'}).click()
+
+		await expect(page.getByRole('heading', {name: 'Microsoft'})).toBeVisible()
+		const signIn = new URL(page.url())
+		expect(signIn.searchParams.get('scope')).toBe('offline_access Calendars.ReadBasic')
+		expect(signIn.searchParams.get('redirect_uri')).toMatch(/\/integrations\/outlook\/callback$/)
+		expect(signIn.searchParams.get('state')).toBeTruthy()
+		expect(await storedIntegrations(apiContext, userToken)).toEqual([
+			expect.objectContaining({
+				provider: 'outlook',
+				config: {days_ahead: 14},
+				has_credential: false,
+			}),
+		])
+
+		await page.goto('/projects/1/settings/integrations')
+		await expect(page.locator('table.table tbody tr')).toContainText('Outlook calendar')
+	})
+
+	test('explains why an Outlook calendar was not connected', async ({authenticatedPage: page}) => {
+		await page.goto('/integrations/outlook/callback?error=access_denied&state=unknown')
+		await expect(page.getByText('Microsoft did not grant access')).toBeVisible()
+
+		await page.goto('/integrations/outlook/callback?code=stolen&state=unknown')
+		await expect(page.getByText('This sign-in expired or was started by someone else')).toBeVisible()
+	})
+
 	test('is linked in the project menu', async ({authenticatedPage: page}) => {
 		await page.goto('/projects/1')
 		await page.locator('.project-title-dropdown .project-title-button').click()
