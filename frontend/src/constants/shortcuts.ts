@@ -19,6 +19,8 @@ export const SHORTCUTS = {
 		doneAndBack: 'Shift+KeyT',
 		favorite: 'KeyS',
 		labels: 'KeyL',
+		// W for where, P is taken.
+		places: 'KeyW',
 		priority: 'KeyP',
 		color: 'KeyC',
 		assignees: 'KeyA',

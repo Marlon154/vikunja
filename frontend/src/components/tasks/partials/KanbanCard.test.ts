@@ -34,6 +34,7 @@ vi.mock('@/stores/auth', () => ({
 }))
 
 import KanbanCard from './KanbanCard.vue'
+import TaskPlaces from './TaskPlaces.vue'
 
 class FakeIntersectionObserver {
 	static instances: FakeIntersectionObserver[] = []
@@ -171,6 +172,21 @@ describe('KanbanCard', () => {
 		const wrapper = mountCard(normalizeTask({id: 9, project_id: 1, title: 'Buy milk'}))
 
 		expect(wrapper.find('[icon="history"]').exists()).toBe(false)
+	})
+
+	it('shows the places of the task', () => {
+		const places = [{
+			id: 1,
+			title: 'Supermarket',
+		}]
+		const wrapper = mountCard(normalizeTask({
+			id: 9,
+			project_id: 1,
+			title: 'Buy milk',
+			places,
+		}))
+
+		expect(wrapper.getComponent(TaskPlaces).props('places')).toEqual(places)
 	})
 
 	it('does not load the cover while the card is off screen', async () => {
