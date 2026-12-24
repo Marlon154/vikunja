@@ -8,6 +8,7 @@ import {
 	placesUpdate,
 } from '@/client/generated'
 import type {Place, PlaceSearchResult, PlaceSpot, PlaceWritable} from '@/client/generated'
+import {ApiError} from '@/client/problem'
 import {queryClient} from '@/client/queryClient'
 import {isValidCoordinates} from '@/helpers/geo'
 import {DEFAULT_SPOT_RADIUS, sortTaskPlaces} from '@/helpers/places'
@@ -61,12 +62,19 @@ export function normalizePlace(place: Place): PlaceResponse {
 export function placesQuery() {
 	return queryOptions({
 		queryKey: placeKeys.list(),
-		queryFn: async ({signal}): Promise<PlaceResponse[]> => {
-			const places = await fetchAllPages(async page => (await placesList({
-				query: {page},
-				signal,
-			})).data)
-			return sortTaskPlaces(places.map(normalizePlace))
+		queryFn: async ({client, signal}): Promise<PlaceResponse[]> => {
+			try {
+				const places = await fetchAllPages(async page => (await placesList({
+					query: {page},
+					signal,
+				})).data)
+				return sortTaskPlaces(places.map(normalizePlace))
+			} catch (e) {
+				// A server without the places routes. With saved places at hand it is some other failure.
+				const isUnsupported = e instanceof ApiError && e.status === 404
+				if (isUnsupported && !client.getQueryData<PlaceResponse[]>(placeKeys.list())?.length) return []
+				throw e
+			}
 		},
 		staleTime: 5 * 60 * 1000,
 	})

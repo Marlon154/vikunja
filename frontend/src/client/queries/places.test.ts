@@ -1,6 +1,7 @@
 import {QueryClient, type MutationOptions} from '@tanstack/vue-query'
 import {beforeEach, describe, expect, it, vi} from 'vitest'
 
+import {ApiError} from '@/client/problem'
 import {error, success} from '@/message'
 import {kanbanKeys, normalizeBucket, type BoardData} from './kanban'
 import {
@@ -80,6 +81,44 @@ describe('places query', () => {
 
 		expect(places.map(({title}) => title)).toEqual(['Bakery', 'Supermarket'])
 		expect(sdk.placesList.mock.calls.map(([{query}]) => query)).toEqual([{page: 1}, {page: 2}])
+	})
+
+	describe('on a server without the places routes', () => {
+		const notFound = new ApiError({
+			status: 404,
+			detail: 'Not Found',
+		})
+
+		it('has no places instead of an error', async () => {
+			sdk.placesList.mockRejectedValue(notFound)
+
+			await expect(client.fetchQuery(placesQuery())).resolves.toEqual([])
+			// Loaded, so the next component to need the places does not ask again.
+			await client.ensureQueryData(placesQuery())
+			expect(sdk.placesList).toHaveBeenCalledOnce()
+		})
+
+		it('keeps the places loaded before and reports the error', async () => {
+			const saved = [place(1, 'Bakery')]
+			client.setQueryData(placeKeys.list(), saved)
+			sdk.placesList.mockRejectedValue(notFound)
+
+			await expect(client.fetchQuery({
+				...placesQuery(),
+				staleTime: 0,
+			})).rejects.toBe(notFound)
+			expect(client.getQueryData(placeKeys.list())).toEqual(saved)
+		})
+
+		it('still reports other errors', async () => {
+			const cause = new ApiError({
+				status: 500,
+				detail: 'boom',
+			})
+			sdk.placesList.mockRejectedValue(cause)
+
+			await expect(client.fetchQuery(placesQuery())).rejects.toBe(cause)
+		})
 	})
 
 	it('fills what a place may leave out', () => {
