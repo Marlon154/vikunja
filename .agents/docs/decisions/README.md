@@ -49,9 +49,9 @@ What to watch for when syncing upstream into prod.
 As of 2026-12-24: `prod` is based on upstream `main` at `69a5f97` (v2.9.1, 2026-12-18); on 2026-12-22 upstream had
 8 non-merge commits beyond it.
 `prod` carries the 275 non-merge commits counted on 2026-12-18 plus the post-sync fix-up `5785a06`, the five
-commits of [0014](0014-task-relations.md), the eight commits of [0015](0015-github-issue-import.md), the six commits
-of [0016](0016-quick-add-languages.md) and this log's commits (not re-counted: the clone used for the 2026-12-21 sync
-was shallow).
+commits of [0014](0014-task-relations.md), the eight commits of [0015](0015-github-issue-import.md), the eight commits
+of [0016](0016-quick-add-languages.md), `91ba488` ([0013](0013-dashboard-focus-day-plan.md)) and this log's commits (not
+re-counted: the clone used for the 2026-12-21 sync was shallow).
 All fork features are listed in the records below.
 
 | Record | What | Upstream | Schema / config / API |
@@ -71,7 +71,7 @@ All fork features are listed in the records below.
 | [0013](0013-dashboard-focus-day-plan.md) | Overview dashboard: Focus, Day plan and All tasks tabs | Candidate | Frontend only |
 | [0014](0014-task-relations.md) | Relate tasks by dragging; relations in Kanban, planner, dashboard and quick add | Candidate | Frontend only, `frontend_settings.task_drag` |
 | [0015](0015-github-issue-import.md) | Import GitHub issues into projects and keep them up to date | Candidate | **Migration** `20261221223821` (two new tables), config `integrations.*`, routes `/projects/{project}/integrations`, error code 20001 |
-| [0016](0016-quick-add-languages.md) | Quick add in German and English at once; day or month first for "7/12"; German texts for the fork's features | Candidate | Frontend only, `frontend_settings.quick_add_magic_languages` and `.quick_add_magic_date_order` |
+| [0016](0016-quick-add-languages.md) | Quick add in German and English at once; day or month first for "7/12"; German texts for the fork's features and the default views | Candidate | Frontend only, `frontend_settings.quick_add_magic_languages` and `.quick_add_magic_date_order` |
 
 Branches with fork work that is **not** in `prod`:
 

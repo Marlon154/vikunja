@@ -8,13 +8,13 @@
   [0011](0011-task-duration.md).
 - **Commits:** `5fe63b4` and `238c91b` (planner refactors, mechanical), `d9b725e` (dashboard), `5f2c073` (merge with
   [0012](0012-planner-project-view.md): access checks, account settings), `6835e4c` (the planner board uses the
-  composable, mechanical)
+  composable, mechanical), `91ba488` (e2e: the rename test looks at the last viewed list)
 - **Touches:** Frontend only. `src/views/Home.vue` rewritten, new `src/views/home/`, `usePlannerGridActions.ts` and
   `useQuickDoneToggle.ts` split out of the planner page (now `PlannerBoard.vue`) and `usePlannerTasks.ts`, new CSS
   variable `--warning-text`
   in `colors.scss`, new `home.dashboard`, `home.focus` and `home.dayPlan` strings. E2E: new
   `tests/e2e/home/dashboard.spec.ts`; `overview.spec.ts`, `read-only-checkbox-overview.spec.ts`,
-  `sidebar-resize.spec.ts`, `project-history.spec.ts` and `openid-login.spec.ts` follow the new page.
+  `sidebar-resize.spec.ts`, `project-history.spec.ts`, `project.spec.ts` and `openid-login.spec.ts` follow the new page.
 
 ## Context
 

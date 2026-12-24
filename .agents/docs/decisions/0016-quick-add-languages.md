@@ -8,11 +8,13 @@
   ([0014](0014-task-relations.md)).
 - **Commits:** merge `8e4f63f`; `f7b2546` (parsers, suggestions, settings), `91846b2` (German strings), `e458190`
   (e2e). Merge `de82f67` on 2026-12-24: `b37b6f3` (the fork's other German strings), `ab7e299` (planner dates on
-  phones, all-day label), `2f332ed` (quotes in the suggestions)
+  phones, all-day label), `2f332ed` (quotes in the suggestions). Merge `59fe036` on 2026-12-24: `b61d9a9` (view
+  names), `8498548` (due date label)
 - **Touches:** Frontend only, no API or DB change. New keys `quick_add_magic_languages` and
   `quick_add_magic_date_order` in `frontend_settings`. New `languages.ts`, `dateOrder.ts`, `timeParser.ts`, `phrases.ts`
-  and `german/` in `quickAddMagic/`, whose other parsers now take the languages. `de-DE.json`. E2E:
-  `quick-add-languages`, `planner`.
+  and `german/` in `quickAddMagic/`, whose other parsers now take the languages. `de-DE.json`. `getProjectViewTitle` in
+  `helpers/projectView.ts`, moved there from `ProjectWrapper.vue`. E2E: `quick-add-languages`, `planner`,
+  `project-view-names`, `task`.
 
 ## Context
 
@@ -38,20 +40,25 @@ means December 7.
   asked for them, and upstream's Crowdin project has no strings that only exist in this fork. First those of quick add,
   then on 2026-12-24 the 229 others that were still English (planner, dashboard, GitHub integrations, offline messages,
   relations, repeats, settings).
+- **Names of the default views**: the API stores them in English and only the tabs of a project translated them. The
+  list of views in the project settings and the link shares do so now, too.
+- The task page labels the due date "Fälligkeit": "Fälligkeitsdatum" ran into its value.
 
 ## Alternatives
 
 - `blockiert:` for "blocked by" would read as this task blocking the other one, hence `blockiert-von:`.
 - Known limits: "halb 9", "jeden Morgen" and "nächstes Wochenende" are not read and stay in the title. A number like
   "3.12" at the end of a title is still taken for a date, also in "Python 3.12".
-- Seen while translating and left alone, as both are in upstream's files: the list of a project's views names their
-  kinds in English ("list", "kanban"), and "Fälligkeitsdatum" touches its value in the task detail.
+- A label column wide enough for "Fälligkeitsdatum" breaks dates like "24-12-2026 18:30" into two lines in a 1345 px
+  wide window, in English too. Hence the shorter label.
 
 ## Upstream impact
 
 `dateParser.ts` is upstream's file. `parseDate` now tries German first and hands the rest to `parseEnglishDate` and
 `parseNumericDate`, so upstream changes to `parseDate` belong in those two. A phrase upstream adds is only suggested
 once it is in `phrases.ts`. Crowdin updates of `de-DE.json` can conflict with, or drop, the fork's keys: keep them. The
-exception is `error.1042`, an upstream string translated here early: take upstream's text. For another language, add it
-to `QUICK_ADD_LANGUAGES`: the type checker then names what is missing, except the dates, which `parseDate` calls by
-hand.
+exception is `error.1042`, an upstream string translated here early: take upstream's text. Also keep "Fälligkeit"
+(`task.detail.properties.dueDate`, in `de-DE.json` and `de-swiss.json`), which replaces an upstream translation. A
+default view upstream adds to `getViewTitle` in `ProjectWrapper.vue` belongs in `getProjectViewTitle`. For another
+language, add it to `QUICK_ADD_LANGUAGES`: the type checker then names what is missing, except the dates, which
+`parseDate` calls by hand.
