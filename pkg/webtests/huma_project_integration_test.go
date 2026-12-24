@@ -26,6 +26,7 @@ import (
 	"code.vikunja.io/api/pkg/config"
 	"code.vikunja.io/api/pkg/db"
 	"code.vikunja.io/api/pkg/models"
+	"code.vikunja.io/api/pkg/modules/integrations/caldav"
 	"code.vikunja.io/api/pkg/modules/integrations/github"
 
 	"github.com/stretchr/testify/assert"
@@ -34,8 +35,13 @@ import (
 
 // Providers are registered once per process, by FullInit in production.
 func init() {
-	if err := models.RegisterIntegrationProvider(github.NewProvider()); err != nil {
-		panic(err)
+	for _, provider := range []models.IntegrationProvider{
+		github.NewProvider(),
+		caldav.NewProvider(),
+	} {
+		if err := models.RegisterIntegrationProvider(provider); err != nil {
+			panic(err)
+		}
 	}
 }
 
@@ -104,6 +110,16 @@ func TestHumaProjectIntegration(t *testing.T) {
 			assert.Contains(t, rec.Body.String(), `"config":{"repository":"owner/repo"}`)
 			assert.Contains(t, rec.Body.String(), `"has_credential":true`)
 			assert.NotContains(t, rec.Body.String(), "secret-token")
+		})
+		t.Run("CalDAV", func(t *testing.T) {
+			const config = `{"url":"https://dav.example.com/alice/work","username":"alice","import_tasks":true}`
+			rec, err := owned.testCreateWithUser(nil, nil, `{"provider":"caldav","config":`+config+`,"credential":"secret-password"}`)
+			require.NoError(t, err)
+			assert.Contains(t, rec.Body.String(), `"url":"https://dav.example.com/alice/work/"`)
+			assert.NotContains(t, rec.Body.String(), "secret-password")
+
+			_, err = owned.testCreateWithUser(nil, nil, `{"provider":"caldav","config":`+config+`}`)
+			assert.Equal(t, http.StatusUnprocessableEntity, getHTTPErrorCode(err))
 		})
 		t.Run("Write share", func(t *testing.T) {
 			_, err := on("10").testCreateWithUser(nil, nil, validBody)
