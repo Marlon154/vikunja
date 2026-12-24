@@ -4,8 +4,13 @@ export function isApiRequest(url: URL) {
 	return /\/api\//i.test(url.pathname)
 }
 
+// Map tiles from the same server: the cache would keep which areas someone looked at.
+function isMapTile(url: URL) {
+	return /\/\d+\/\d+\/\d+(@\d+x)?\.[a-z]+$/i.test(url.pathname)
+}
+
 export function isCacheableAsset(url: URL, sameOrigin: boolean) {
-	return sameOrigin && !isApiRequest(url) && /\.(css|json|js|svg|woff2|png|html|txt|wav)$/i.test(url.pathname)
+	return sameOrigin && !isApiRequest(url) && !isMapTile(url) && /\.(css|json|js|svg|woff2|png|html|txt|wav)$/i.test(url.pathname)
 }
 
 interface RuntimeRoute {

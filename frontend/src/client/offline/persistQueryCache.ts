@@ -18,13 +18,14 @@ export const PERSISTED_QUERY_ROOTS: readonly string[] = [
 	'kanban',
 	'buckets',
 	'labels',
+	'places',
 	'saved-filters',
 	'comments',
 ]
 
 export const PERSISTED_QUERY_MAX_AGE = 7 * 24 * 60 * 60 * 1000
 // Bump when cached data changes shape in a way older entries would break.
-const CACHE_FORMAT = 1
+const CACHE_FORMAT = 2
 const CACHE_KEY = 'query-cache'
 const SAVE_DELAY = 1000
 
@@ -48,8 +49,9 @@ function isAvailable() {
 	return typeof indexedDB !== 'undefined'
 }
 
-export function shouldPersistQuery(query: Pick<Query, 'queryKey' | 'state'>): boolean {
+export function shouldPersistQuery(query: Pick<Query, 'queryKey' | 'state' | 'meta'>): boolean {
 	return query.state.status === 'success'
+		&& query.meta?.persist !== false
 		&& typeof query.queryKey[0] === 'string'
 		&& PERSISTED_QUERY_ROOTS.includes(query.queryKey[0])
 }

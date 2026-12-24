@@ -254,15 +254,34 @@ const SENSITIVE_ATTRIBUTE_KEYS = new Set([
 	...REDACTED_QUERY_PARAMS.map(param => `query.${param}`),
 ])
 
+const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+
+// The path of a map tile tells where the user looks, which is usually where they are.
+export function redactMapTiles<T>(value: T, tileUrl: string): T {
+	if (!tileUrl.includes('}')) return value
+	// Sentry cuts our own origin off resource names, and it may filter a query with an API key.
+	const template = tileUrl
+		.slice(0, tileUrl.lastIndexOf('}') + 1)
+		.replace(`${window.location.origin}/`, '/')
+	const pattern = new RegExp(template
+		.split(/\{[^{}]*\}/)
+		.map(escapeRegExp)
+		.join('[^/?&#\\s"\']+'), 'gi')
+	return redact(value, text => text.replace(pattern, () => template))
+}
+
 export function redactSensitiveParams<T>(value: T): T {
-	return redact(value, new WeakMap())
+	return redact(
+		value,
+		text => text.replace(SHARE_AUTH_PATH, '$1[Filtered]$2').replace(SENSITIVE_PARAM_PATTERN, '$1[Filtered]'),
+	)
 }
 
 // Events can hold cycles: console breadcrumbs keep the raw logged arguments
 // until Sentry normalizes the event, which happens after our event processor.
-function redact<T>(value: T, copies: WeakMap<object, unknown>): T {
+function redact<T>(value: T, redactText: (text: string) => string, copies = new WeakMap<object, unknown>()): T {
 	if (typeof value === 'string') {
-		return value.replace(SHARE_AUTH_PATH, '$1[Filtered]$2').replace(SENSITIVE_PARAM_PATTERN, '$1[Filtered]') as T
+		return redactText(value) as T
 	}
 
 	if (!value || typeof value !== 'object') {
@@ -277,7 +296,7 @@ function redact<T>(value: T, copies: WeakMap<object, unknown>): T {
 		const copy: unknown[] = []
 		copies.set(value, copy)
 		for (const item of value) {
-			copy.push(redact(item, copies))
+			copy.push(redact(item, redactText, copies))
 		}
 		return copy as T
 	}
@@ -286,7 +305,7 @@ function redact<T>(value: T, copies: WeakMap<object, unknown>): T {
 		const copy: Record<string, unknown> = {}
 		copies.set(value, copy)
 		for (const [key, v] of Object.entries(value)) {
-			copy[key] = SENSITIVE_ATTRIBUTE_KEYS.has(key) ? '[Filtered]' : redact(v, copies)
+			copy[key] = SENSITIVE_ATTRIBUTE_KEYS.has(key) ? '[Filtered]' : redact(v, redactText, copies)
 		}
 		return copy as T
 	}

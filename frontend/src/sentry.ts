@@ -1,10 +1,19 @@
 import type {App} from 'vue'
 import type {Router} from 'vue-router'
-import {isReportableResourceUrl, redactSensitiveParams, shouldDropEvent, stripSpanNavigationFragment} from './helpers/sentryFilters'
+import {
+	isReportableResourceUrl,
+	redactMapTiles,
+	redactSensitiveParams,
+	shouldDropEvent,
+	stripSpanNavigationFragment,
+} from './helpers/sentryFilters'
+import {useConfigStore} from './stores/config'
 import {VERSION} from './version.json'
 
 export default async function setupSentry(app: App, router: Router) {
 	const Sentry = await import('@sentry/vue')
+	const configStore = useConfigStore()
+	const redact = <T>(value: T) => redactMapTiles(redactSensitiveParams(value), configStore.places.map_tile_url)
 
 	Sentry.init({
 		app,
@@ -50,7 +59,7 @@ export default async function setupSentry(app: App, router: Router) {
 		],
 
 
-		beforeSendSpan: span => redactSensitiveParams(stripSpanNavigationFragment(span)),
+		beforeSendSpan: span => redact(stripSpanNavigationFragment(span)),
 		beforeSend(event, hint) {
 			if (shouldDropEvent(hint.originalException, event)) {
 				return null
@@ -61,7 +70,7 @@ export default async function setupSentry(app: App, router: Router) {
 	})
 
 	// Unlike beforeSend, this also runs for transactions.
-	Sentry.addEventProcessor(event => redactSensitiveParams(event))
+	Sentry.addEventProcessor(event => redact(event))
 
 	// from https://docs.sentry.io/platforms/javascript/guides/vue/troubleshooting/
 	// under "Capturing resource 404s"

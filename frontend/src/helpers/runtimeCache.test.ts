@@ -14,6 +14,10 @@ describe('service worker routes', () => {
 		expect(isCacheableAsset(asset, false)).toBe(false)
 		expect(isCacheableAsset(new URL('https://example.com/user?x=.json'), true)).toBe(false)
 	})
+
+	it.each(['/tiles/16/35210/21493.png', '/tiles/16/35210/21493@2x.png'])('does not keep the map tile %s', path => {
+		expect(isCacheableAsset(new URL(path, 'https://example.com'), true)).toBe(false)
+	})
 })
 
 describe('service worker route order', () => {

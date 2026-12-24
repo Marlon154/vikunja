@@ -34,6 +34,7 @@ describe('task domain helpers', () => {
 			repeat_after: 0,
 		})
 		expect(createTaskDraft({labels: undefined}).labels).toEqual([])
+		expect(createTaskDraft().places).toEqual([])
 	})
 	it('fills wire defaults for reminders', () => {
 		expect(createReminderDraft()).toEqual({relative_period: 0, relative_to: '', reminder: ''})
@@ -105,6 +106,17 @@ describe('task domain helpers', () => {
 			reactions: {},
 			created_by: {id: 8},
 		})
+	})
+	it('keeps the cached places, which write responses leave out', () => {
+		const cached: Task = {
+			id: 1,
+			places: [{
+				id: 3,
+				title: 'Supermarket',
+			}],
+		}
+		expect(mergeTask(cached, {id: 1, title: 'new'}).places).toEqual(cached.places)
+		expect(mergeTask(cached, {id: 1, places: []}).places).toEqual([])
 	})
 	it('moves only between loaded buckets and preserves counts', () => {
 		const buckets: Bucket[] = [{id: 1, count: 10, tasks: [{id: 4, bucket_id: 1}]}, {id: 2, count: 5, tasks: []}]
