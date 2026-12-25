@@ -69,3 +69,5 @@ renders All tasks and `/tasks/by/upcoming`. Upstream e2e specs that open `/` and
 `.single-task` will fail here; set `home-dashboard-view` to `all` in localStorage, as `overview.spec.ts` does.
 
 2026-12-18 sync: `Home.vue` switched to `useNow({scheduler: cb => useIntervalFn(cb, 60_000)})` for vueuse 15.
+2026-12-25 sync: `migrate/csv.spec.ts` had been failing on `/` for the reason above; it now sets `home-dashboard-view`
+(`f0b1675`).
