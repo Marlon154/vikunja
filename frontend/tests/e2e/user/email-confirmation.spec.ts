@@ -45,6 +45,8 @@ test.describe('Email Confirmation', () => {
 		// Manually set the token in localStorage before visiting the page
 		// This simulates what happens when the user clicks the email link
 		await page.goto('/login')
+		// The form confirms a stored token when it mounts; the reload would abort that request.
+		await expect(page.locator('input[id=username]')).toBeVisible()
 		await page.evaluate((token) => {
 			localStorage.setItem('emailConfirmToken', token)
 		}, confirmationToken)
@@ -79,6 +81,8 @@ test.describe('Email Confirmation', () => {
 		// Try to confirm with an invalid token
 		const invalidToken = 'invalid-token-that-does-not-exist-in-database'
 		await page.goto('/login')
+		// The form confirms a stored token when it mounts; the reload would abort that request.
+		await expect(page.locator('input[id=username]')).toBeVisible()
 		await page.evaluate((token) => {
 			localStorage.setItem('emailConfirmToken', token)
 		}, invalidToken)
@@ -105,6 +109,8 @@ test.describe('Email Confirmation', () => {
 		)
 
 		await page.goto('/login')
+		// The form confirms a stored token when it mounts; the reload would abort that request.
+		await expect(page.locator('input[id=username]')).toBeVisible()
 		await page.evaluate((token) => {
 			localStorage.setItem('emailConfirmToken', token)
 		}, confirmationToken)
@@ -121,6 +127,8 @@ test.describe('Email Confirmation', () => {
 		)
 
 		await page.goto('/login')
+		// The form confirms a stored token when it mounts; the reload would abort that request.
+		await expect(page.locator('input[id=username]')).toBeVisible()
 		await page.evaluate((token) => {
 			localStorage.setItem('emailConfirmToken', token)
 		}, confirmationToken)

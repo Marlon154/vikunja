@@ -7,6 +7,8 @@ test('CSV detection, preview and import persist after reload', async ({authentic
 	await page.getByRole('button', {name: 'Import Tasks', exact: true}).click()
 	await expect(page.locator('.success-step [role=status]')).toContainText('The import from CSV has finished', {timeout: 20000})
 	await expect(page.locator('.success-step .message.danger')).toHaveCount(0)
+	// The full task list is the dashboard's "All tasks" tab.
+	await page.evaluate(() => localStorage.setItem('home-dashboard-view', 'all'))
 	await page.goto('/')
 	await page.reload()
 	await expect(page.locator('.tasks')).toContainText('Imported CSV task')
