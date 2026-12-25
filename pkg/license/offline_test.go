@@ -30,6 +30,12 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func currentInfo(t *testing.T) Info {
+	s := db.NewSession()
+	t.Cleanup(func() { _ = s.Close() })
+	return CurrentInfo(s)
+}
+
 const testInstanceID = "00000000-0000-0000-0000-000000000000"
 
 type testSigner struct {
@@ -183,7 +189,7 @@ func TestInitOffline(t *testing.T) {
 		assert.True(t, IsFeatureEnabled(FeatureAdminPanel))
 		assert.True(t, IsFeatureEnabled(FeatureAuditLogs))
 		assert.False(t, IsFeatureEnabled(FeatureTimeTracking))
-		assert.Equal(t, int64(42), CurrentInfo().MaxUsers)
+		assert.Equal(t, int64(42), currentInfo(t).MaxUsers)
 	})
 
 	t.Run("token for another instance stays free", func(t *testing.T) {
@@ -192,7 +198,7 @@ func TestInitOffline(t *testing.T) {
 		SetForTests([]Feature{FeatureAdminPanel})
 		initOfflineForTest(t, signer.sign(t, o))
 
-		assert.False(t, CurrentInfo().Licensed)
+		assert.False(t, currentInfo(t).Licensed)
 		assert.False(t, IsFeatureEnabled(FeatureAdminPanel))
 	})
 }
@@ -234,7 +240,7 @@ func TestInitWithoutKeyEnablesAllFeatures(t *testing.T) {
 
 	Init()
 
-	assert.True(t, CurrentInfo().Licensed)
+	assert.True(t, currentInfo(t).Licensed)
 	for f := range featureToString {
 		assert.True(t, IsFeatureEnabled(f), f.String())
 	}

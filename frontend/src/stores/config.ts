@@ -6,7 +6,6 @@ import {canonicalApiBaseUrl} from '@/client/requestContext'
 import {info, type VikunjaInfos, type AuthInfo, type LegalLink} from '@/client/generated'
 import {publicClient} from '@/client/publicClient'
 import {ApiError} from '@/client/problem'
-import {captureClientRequestContext, isClientRequestContextCurrent} from '@/client/requestContext'
 import {checkServerReachable, isBrowserOffline} from '@/client/offline/network'
 
 import type {IProvider} from '@/types/IProvider'
@@ -177,8 +176,8 @@ export const useConfigStore = defineStore('config', () => {
 	}
 
 	async function update(): Promise<boolean> {
-		const request = captureClientRequestContext()
-		const baseUrl = canonicalApiBaseUrl(getApiBaseUrl())
+		const apiBaseUrl = getApiBaseUrl()
+		const baseUrl = canonicalApiBaseUrl(apiBaseUrl)
 		let config: VikunjaInfos | null = null
 		let failure: unknown
 		try {
@@ -211,7 +210,8 @@ export const useConfigStore = defineStore('config', () => {
 		}
 
 		// A newer probe already owns window.API_URL; writing this answer would stomp it.
-		if (!isClientRequestContextCurrent(request)) {
+		// Only the URL counts: /info is public, and an expired session may be dropped while it loads.
+		if (getApiBaseUrl() !== apiBaseUrl) {
 			return false
 		}
 
