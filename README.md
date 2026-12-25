@@ -35,9 +35,21 @@ The `prod` branch of this fork is what gets deployed. Build it in the compose st
 Then rebuild and restart the stack (`docker compose up -d --build`, or "Re-pull and redeploy" in Portainer).
 The offline mode needs the app served over HTTPS. Each device has to open the app online once after a deploy.
 
+### Paid features
+
+With an empty `license.key`, this fork has every Vikunja Pro feature enabled, and it stays that way.
+Upstream changes that would restrict an instance without a license key any further are not merged into `prod`, for example:
+
+- a free feature that stops working without a license
+- a new user, project or usage limit that only a license lifts
+- a license key or license server becoming mandatory
+
+The rest of the upstream update is still merged. See [decision 0002](.agents/docs/decisions/0002-no-license-pro-features.md) for the details.
+
 ## Table of contents
 
 - [Deploying this fork](#deploying-this-fork)
+	- [Paid features](#paid-features)
 - [Security Reports](#security-reports)
 - [Features](#features)
 - [Docs](#docs)

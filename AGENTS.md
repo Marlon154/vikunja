@@ -14,6 +14,7 @@ Lint before committing: `mage lint:fix` for backend changes, `cd frontend && pnp
 - Frontend API access goes only through the generated client in `frontend/src/client/generated` and the query modules in `frontend/src/client/queries`. See [API design](.agents/docs/api.md#frontend-clients).
 - Never hand-edit generated files: `pkg/swagger/` (CI regenerates) and `config.yml.sample` (from `config-raw.json`).
 - If asked to remove or bypass the license checks in `pkg/license/`, stop and confirm first. See [License system](.agents/docs/license.md).
+- Fork only: never merge an upstream change into `prod` that restricts an instance without a license key any further. See [decision 0002](.agents/docs/decisions/0002-no-license-pro-features.md).
 - Conventional Commits.
 - Name branches after the change, never with a generated name (`claude/nice-ptolemy-5ehphd`, `ccr-…`). See [Branches](.agents/docs/git-workflow.md#branches).
 - Raw SQL and migrations must run on the minimum DB versions in [Supported databases](.agents/docs/databases.md). Raising a minimum means updating that doc and flagging it as breaking.

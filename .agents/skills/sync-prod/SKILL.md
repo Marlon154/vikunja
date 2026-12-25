@@ -39,6 +39,8 @@ Sort the new commits into: security fixes, features, fixes, deps, i18n/chore. Ca
 - **Breaking changes** (`!` in the commit type, `BREAKING` in the body, minimum DB version changes in `.agents/docs/databases.md`).
 - **Error codes**: new upstream codes in `pkg/models/error.go` that collide with fork codes (fork: 4046 and 4047, see `.agents/docs/decisions/0004-repeat-fixes.md`).
 - **`pkg/license/`** changes: they may conflict with or bypass `no-license` (new features, new gates, a changed `Init`). Check whether new `Feature*` constants exist and still get enabled by `enableAllFeatures`.
+- **New restrictions to paid features**, anywhere in the code, not only in `pkg/license/`. These are not merged into `prod`, see `.agents/docs/decisions/0002-no-license-pro-features.md` for what counts. Find candidates with
+  `git diff prod...upstream/main -- pkg frontend/src | grep -E '^[+-].*(license\.|RequireFeature|MaxUsers|isProFeatureEnabled|PRO_FEATURE)'`, and skim the commit titles for "license", "pro" and "limit".
 - Anything touching the planner or the shared files it edits. Get the current list with
   `git log --no-merges --author=Marlon --name-only --format= upstream/main..origin/main | sort -u`
   (today: `frontend/src/views/planner/`, `router/index.ts`, `Navigation.vue`, `ContentAuth.vue`, `stores/tasks.ts`, `stores/projects.ts`, `TaskDetailView.vue`, `FilterPopup.vue`, `Filters.vue`, `quickAddMagic/textCleanup.ts`, `i18n/lang/en.json`, `tests/e2e/planner/`).
@@ -63,6 +65,8 @@ git merge --no-edit origin/no-license  # only if it moved
 
 Resolve conflicts on `prod-candidate` only. A conflict in `pkg/license/` or the planner is a finding for the report: describe it and how you resolved it.
 
+Leave out every new restriction to paid features from step 1. Merge upstream completely first, then `git revert` the restricting commit, or edit out only the restriction when the commit does more than that, in its own commit (`fix(license): leave out <what> from upstream <short SHA>`). Don't skip the upstream commit in the merge: the next sync would bring it back. Test with `license.key` empty that the feature still works.
+
 Run, saving each log to the scratchpad and reading the file (never re-run just to grep):
 - Backend build: `mage build:build`
 - Backend tests: `mage test:feature`, `mage test:web`
@@ -81,7 +85,7 @@ Run, saving each log to the scratchpad and reading the file (never re-run just t
 
 Short, in this order:
 1. **Verdict**: safe to merge into prod / merge with care (why) / do not merge (why).
-2. **What's new upstream**: 3–8 bullets that matter for a self-hosted user; migrations, config and breaking changes first.
+2. **What's new upstream**: 3–8 bullets that matter for a self-hosted user; migrations, config and breaking changes first. List every restriction to paid features that was left out, with its upstream commit, or say there was none.
 3. **Checks**: table of each step → pass / fail / skipped (reason).
 4. **Upstream interaction: worth it?** For each candidate give a recommendation and why:
    - An upstream bug we reproduced on plain upstream → open an issue or a fix PR (offer to draft it).
@@ -101,4 +105,4 @@ git push origin prod
 
 Report the new `prod` SHA. If `prod` moved meanwhile, merge the candidate instead of fast-forwarding, then re-run the build. Then follow the `deploy-stack` skill to update the README and give the owner the build block.
 
-Then update `.agents/docs/decisions/README.md` in a commit on `prod`: the "As of" line (upstream base and how far upstream is ahead) and the diff-to-upstream table. When upstream took over a fork change (for example #2957 merged), set that record's **Status** to Upstreamed. When a sync conflicted with a fork change, add what happened to that record's "Upstream impact".
+Then update `.agents/docs/decisions/README.md` in a commit on `prod`: the "As of" line (upstream base and how far upstream is ahead) and the diff-to-upstream table. When upstream took over a fork change (for example #2957 merged), set that record's **Status** to Upstreamed. When a sync conflicted with a fork change, add what happened to that record's "Upstream impact". List every restriction that was left out in 0002's "Upstream impact".
