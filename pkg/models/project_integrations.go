@@ -75,7 +75,7 @@ type ProjectIntegration struct {
 	// When the last successful sync finished.
 	LastSuccessAt time.Time `xorm:"DATETIME null" json:"last_success_at,omitzero" readOnly:"true" doc:"When the last successful sync finished."`
 	// Why the last sync failed.
-	LastError           IntegrationSyncError `xorm:"varchar(50) null" json:"last_error" readOnly:"true" doc:"Why the last sync failed, empty if it succeeded. One of auth_failed, not_found, rate_limited, invalid_config, unavailable, credential_unreadable, owner_lost_access or internal."`
+	LastError           IntegrationSyncError `xorm:"varchar(50) null" json:"last_error" readOnly:"true" doc:"Why the last sync failed, empty if it succeeded. One of auth_failed, not_found, rate_limited, invalid_config, host_not_allowed, unavailable, credential_unreadable, owner_lost_access or internal."`
 	ConsecutiveFailures int64                `xorm:"bigint not null default 0" json:"-"`
 
 	// A timestamp when this integration was created. You cannot change this value.

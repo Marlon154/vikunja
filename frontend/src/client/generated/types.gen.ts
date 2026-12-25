@@ -1982,7 +1982,7 @@ export type ProjectIntegration = {
      */
     readonly id?: number;
     /**
-     * Why the last sync failed, empty if it succeeded. One of auth_failed, not_found, rate_limited, invalid_config, unavailable, credential_unreadable, owner_lost_access or internal.
+     * Why the last sync failed, empty if it succeeded. One of auth_failed, not_found, rate_limited, invalid_config, host_not_allowed, unavailable, credential_unreadable, owner_lost_access or internal.
      */
     readonly last_error?: string;
     /**

@@ -17,7 +17,6 @@
 package github
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"net/url"
@@ -27,6 +26,7 @@ import (
 
 	"code.vikunja.io/api/pkg/config"
 	"code.vikunja.io/api/pkg/models"
+	"code.vikunja.io/api/pkg/modules/integrations/issues"
 )
 
 const publicHost = "github.com"
@@ -35,14 +35,6 @@ var (
 	ownerPattern = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
 	namePattern  = regexp.MustCompile(`^[A-Za-z0-9._-]+$`)
 )
-
-type settings struct {
-	// owner/name on github.com, the full url on GitHub Enterprise.
-	Repository          string   `json:"repository"`
-	Labels              []string `json:"labels,omitempty"`
-	Assignee            string   `json:"assignee,omitempty"`
-	IncludePullRequests bool     `json:"include_pull_requests,omitempty"`
-}
 
 type repository struct {
 	host  string
@@ -65,38 +57,17 @@ func (r *repository) apiURL() string {
 	return base + "/repos/" + r.owner + "/" + r.name
 }
 
-func parseSettings(raw map[string]any) (*settings, *repository, error) {
-	encoded, err := json.Marshal(raw)
+// The repository is saved as owner/name on github.com, and as the full url on GitHub Enterprise.
+func parseSettings(raw map[string]any) (*issues.Settings, *repository, error) {
+	parsed, err := issues.ParseSettings(raw)
 	if err != nil {
 		return nil, nil, err
 	}
-	decoder := json.NewDecoder(strings.NewReader(string(encoded)))
-	decoder.DisallowUnknownFields()
-	parsed := &settings{}
-	if err := decoder.Decode(parsed); err != nil {
-		return nil, nil, models.InvalidFieldErrorWithMessage([]string{"config"}, "The GitHub settings are invalid: "+err.Error())
-	}
-
 	repo, err := parseRepository(parsed.Repository)
 	if err != nil {
 		return nil, nil, models.InvalidFieldErrorWithMessage([]string{"config.repository"}, err.Error())
 	}
 	parsed.Repository = repo.String()
-
-	// Stays nil without labels, like after reading the settings from the cursor.
-	var labels []string
-	for _, label := range parsed.Labels {
-		label = strings.TrimSpace(label)
-		// GitHub takes the labels as one comma-separated value.
-		if strings.Contains(label, ",") {
-			return nil, nil, models.InvalidFieldErrorWithMessage([]string{"config.labels"}, "Labels can't contain a comma.")
-		}
-		if label != "" && !slices.Contains(labels, label) {
-			labels = append(labels, label)
-		}
-	}
-	parsed.Labels = labels
-	parsed.Assignee = strings.TrimPrefix(strings.TrimSpace(parsed.Assignee), "@")
 	return parsed, repo, nil
 }
 

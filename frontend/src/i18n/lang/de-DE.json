@@ -794,7 +794,7 @@
 		},
 		"integrations": {
 			"title": "Integrationen",
-			"description": "Importiere Issues von GitHub als Aufgaben. Wird ein Issue geändert, geschlossen oder wieder geöffnet, zieht die Aufgabe nach. Vikunja ändert nie etwas auf GitHub.",
+			"description": "Importiere Issues von GitHub oder Gitea als Aufgaben. Wird ein Issue geändert, geschlossen oder wieder geöffnet, zieht die Aufgabe nach. Vikunja ändert dort nie etwas.",
 			"create": "GitHub-Repository hinzufügen",
 			"repository": "Repository",
 			"repositoryPlaceholder": "owner/name",
@@ -829,6 +829,21 @@
 				"credential_unreadable": "Das gespeicherte Token kann nicht mehr gelesen werden, weil sich das Secret des Servers geändert hat. Gib das Token erneut ein.",
 				"owner_lost_access": "Der:die Eigentümer:in dieser Integration kann nicht mehr in dieses Projekt schreiben.",
 				"internal": "Die Synchronisierung ist wegen eines Fehlers in Vikunja fehlgeschlagen. Die Administration findet Details im Log."
+			},
+			"gitea": {
+				"create": "Gitea-Repository hinzufügen",
+				"repositoryPlaceholder": "https://gitea.example.com/owner/name",
+				"repositoryInvalid": "Gib die vollständige URL des Repositorys ein, zum Beispiel https://gitea.example.com/owner/name.",
+				"tokenHint": "Erstelle es in Gitea unter Einstellungen > Anwendungen. Es braucht Leserechte für Issues und Zugriff auf private Repositorys, wenn dieses privat ist.",
+				"assigneeHint": "Nur Issues importieren, die diesem Gitea-Account zugewiesen sind.",
+				"errors": {
+					"auth_failed": "Gitea hat das Token abgelehnt. Gib ein neues ein, um fortzufahren.",
+					"not_found": "Das Repository oder die zugewiesene Person wurde nicht gefunden oder das Token darf die Issues nicht lesen.",
+					"rate_limited": "Das Anfragelimit von Gitea ist erreicht.",
+					"invalid_config": "Gitea hat die Einstellungen abgelehnt. Prüfe das Repository und die Filter.",
+					"host_not_allowed": "Der Server hat eine private oder lokale Adresse, die Vikunja standardmäßig blockiert. Die Administration kann solche Adressen mit outgoingrequests.allownonroutableips erlauben.",
+					"unavailable": "Gitea konnte nicht erreicht werden."
+				}
 			},
 			"delete": "Diese Integration löschen",
 			"deleteText": "Issues werden nicht mehr importiert und das gespeicherte Token wird gelöscht. Importierte Aufgaben bleiben in diesem Projekt. Wenn du das Repository später wieder hinzufügst, werden seine offenen Issues als neue Aufgaben importiert.",

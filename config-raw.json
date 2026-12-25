@@ -1169,7 +1169,7 @@
                 {
                     "key": "allownonroutableips",
                     "default_value": "false",
-                    "comment": "If set to true, outgoing HTTP requests (webhooks, avatar downloads, migration imports, and the license check) may resolve to non-globally-routable IP addresses. When false (the default), Vikunja blocks these to prevent SSRF attacks. Requests sent through a proxy are not checked, since the proxy resolves the target: filtering them is the proxy's job, and a generic forward proxy does not filter. Set to true only if you need these to reach services on your internal network."
+                    "comment": "If set to true, outgoing HTTP requests (webhooks, avatar downloads, migration imports, Gitea integrations, and the license check) may resolve to non-globally-routable IP addresses. When false (the default), Vikunja blocks these to prevent SSRF attacks. Requests sent through a proxy are not checked, since the proxy resolves the target: filtering them is the proxy's job, and a generic forward proxy does not filter. Set to true only if you need these to reach services on your internal network."
                 },
                 {
                     "key": "proxyurl",

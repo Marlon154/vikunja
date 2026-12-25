@@ -794,7 +794,7 @@
     },
     "integrations": {
       "title": "Integrations",
-      "description": "Import issues from GitHub as tasks. When an issue is changed, closed or reopened, its task follows. Vikunja never changes anything on GitHub.",
+      "description": "Import issues from GitHub or Gitea as tasks. When an issue is changed, closed or reopened, its task follows. Vikunja never changes anything there.",
       "create": "Add GitHub repository",
       "repository": "Repository",
       "repositoryPlaceholder": "owner/name",
@@ -829,6 +829,21 @@
         "credential_unreadable": "The saved token can't be read anymore because the server's secret changed. Enter the token again.",
         "owner_lost_access": "The owner of this integration can't write to this project anymore.",
         "internal": "The sync failed because of an error in Vikunja. Your administrator can find details in the log."
+      },
+      "gitea": {
+        "create": "Add Gitea repository",
+        "repositoryPlaceholder": "https://gitea.example.com/owner/name",
+        "repositoryInvalid": "Enter the full URL of the repository, like https://gitea.example.com/owner/name.",
+        "tokenHint": "Create one in Gitea under Settings > Applications. It needs read permission for issues, and access to private repositories if this one is private.",
+        "assigneeHint": "Only import issues assigned to this Gitea user.",
+        "errors": {
+          "auth_failed": "Gitea rejected the token. Enter a new one to continue.",
+          "not_found": "The repository or the assignee was not found, or the token can't read the issues.",
+          "rate_limited": "Gitea's request limit is reached.",
+          "invalid_config": "Gitea rejected the settings. Check the repository and the filters.",
+          "host_not_allowed": "The server has a private or local address, which Vikunja blocks by default. Your administrator can allow such addresses with outgoingrequests.allownonroutableips.",
+          "unavailable": "Gitea could not be reached."
+        }
       },
       "delete": "Delete this integration",
       "deleteText": "Issues will not be imported anymore and the saved token is deleted. Imported tasks stay in this project. If you add the repository again later, its open issues are imported as new tasks.",
