@@ -49,7 +49,7 @@ What to watch for when syncing upstream into prod.
 As of 2026-12-25: `prod` is based on upstream `main` at `12ff9fa` (2026-12-25, 20 non-merge commits after the previous
 base `69a5f97`, v2.9.1); upstream had nothing beyond it at the sync.
 `prod` carries the 275 non-merge commits counted on 2026-12-18 plus the post-sync fix-up `5785a06`, the five
-commits of [0014](0014-task-relations.md), the eight commits of [0015](0015-github-issue-import.md), the eight commits
+commits of [0014](0014-task-relations.md), the ten commits of [0015](0015-github-issue-import.md), the eight commits
 of [0016](0016-quick-add-languages.md), `91ba488` ([0013](0013-dashboard-focus-day-plan.md)), the 2026-12-25 sync's fix-ups `ce7387b` and `f0b1675`, and this log's commits (not
 re-counted: the clone used for the 2026-12-21 sync was shallow).
 All fork features are listed in the records below.
