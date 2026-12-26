@@ -50,7 +50,10 @@ it('refreshes the list until a running sync is done', async () => {
 	sdk.projectIntegrationsList
 		.mockResolvedValueOnce({data: page([{id: 1, next_sync_at: PAST}])})
 		.mockResolvedValue({data: page([{id: 1, next_sync_at: FUTURE}])})
-	const unsubscribe = new QueryObserver(client, projectIntegrationsQuery(7, 1)).subscribe(() => {})
+	const unsubscribe = new QueryObserver(client, {
+		...projectIntegrationsQuery(7, 1),
+		enabled: true,
+	}).subscribe(() => {})
 	try {
 		await vi.advanceTimersByTimeAsync(0)
 		expect(sdk.projectIntegrationsList).toHaveBeenCalledTimes(1)
