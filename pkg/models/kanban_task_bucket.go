@@ -40,7 +40,7 @@ type TaskBucket struct {
 	// unique index.
 	ProjectViewID int64 `xorm:"bigint not null index unique(task_view)" json:"project_view_id" param:"view" doc:"The view the bucket belongs to. On /api/v2 this is taken from the URL; a value in the body is ignored."`
 	ProjectID     int64 `xorm:"-" json:"-" param:"project"`
-	// ignoreLimit skips the bucket limit; see Task.reopenedByRepeat.
+	// ignoreLimit skips the bucket limit; see Task.reopenedByRepeat and Task.ignoreBucketLimit.
 	ignoreLimit bool
 	Task        *Task `xorm:"-" json:"task" readOnly:"true" doc:"The task as it stands after the move, reflecting any done-state change."`
 

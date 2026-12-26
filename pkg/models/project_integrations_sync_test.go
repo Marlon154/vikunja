@@ -334,6 +334,37 @@ func TestSyncDueIntegrations_Update(t *testing.T) {
 		assert.False(t, task.Done)
 		assert.True(t, task.DoneAt.IsZero())
 	})
+	limitBucket := func(t *testing.T, bucketID int64) {
+		t.Helper()
+		inTestSession(t, func(s *xorm.Session) {
+			_, err := s.ID(bucketID).Cols("limit").Update(&Bucket{Limit: 1})
+			require.NoError(t, err)
+		})
+	}
+	t.Run("done while the done bucket is full", func(t *testing.T) {
+		done := original
+		done.Done = true
+
+		_, task := resync(t, func(*Task) { limitBucket(t, 3) }, done)
+
+		assert.True(t, task.Done)
+		db.AssertExists(t, "task_buckets", map[string]any{
+			"task_id":   task.ID,
+			"bucket_id": 3,
+		}, false)
+	})
+	t.Run("reopened while the default bucket is full", func(t *testing.T) {
+		done := original
+		done.Done = true
+
+		_, task := resync(t, func(*Task) { limitBucket(t, 1) }, done, original)
+
+		assert.False(t, task.Done)
+		db.AssertExists(t, "task_buckets", map[string]any{
+			"task_id":   task.ID,
+			"bucket_id": 1,
+		}, false)
+	})
 	t.Run("done by the user while still open", func(t *testing.T) {
 		renamed := original
 		renamed.Title = "New title"
