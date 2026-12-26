@@ -433,7 +433,10 @@ func (i *ProjectIntegrationItem) updateTask(s *xorm.Session, owner *user.User, e
 	}
 	task := tasks[i.TaskID]
 
-	update := &Task{ID: task.ID}
+	update := &Task{
+		ID:                task.ID,
+		ignoreBucketLimit: true,
+	}
 	fields := []string{}
 	if values.Title != i.Synced.Title && task.Title == i.Synced.Title {
 		update.Title = external.Title

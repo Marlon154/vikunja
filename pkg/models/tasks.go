@@ -199,6 +199,10 @@ type Task struct {
 	DeletedBy   *user.User `xorm:"-" json:"deleted_by,omitempty" readOnly:"true" doc:"The user who moved this task to the trash. Only present on soft-deleted tasks, and absent there for tasks deleted before this was recorded."`
 	DeletedByID int64      `xorm:"bigint null 'deleted_by_id'" json:"-"`
 
+	// ignoreBucketLimit marks an update by an integration. Nobody dragged the task into its
+	// bucket, so a full bucket must not stop the sync.
+	ignoreBucketLimit bool
+
 	web.CRUDable    `xorm:"-" json:"-"`
 	web.Permissions `xorm:"-" json:"-"`
 }
@@ -1878,6 +1882,7 @@ func (t *Task) moveTaskToDoneBuckets(s *xorm.Session, a web.Auth, views []*Proje
 			TaskID:        t.ID,
 			ProjectViewID: view.ID,
 			ProjectID:     t.ProjectID,
+			ignoreLimit:   t.ignoreBucketLimit,
 		}
 		err = updateTaskBucket(s, a, tb)
 		if err != nil {
