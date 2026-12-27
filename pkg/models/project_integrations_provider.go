@@ -57,6 +57,9 @@ type IntegrationFetchResult struct {
 	Cursor string
 	// HasMore makes the sync ask for the next page right away.
 	HasMore bool
+	// Complete means Tasks are all items which currently match, not only changed ones. Tasks of items which are
+	// missing get completed. It can't be combined with HasMore.
+	Complete bool
 }
 
 // ExternalTask is an item of an external service which becomes a task.

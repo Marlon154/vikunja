@@ -693,3 +693,87 @@ func TestSyncDueIntegrations_Claims(t *testing.T) {
 		assert.Len(t, provider.requests, 1)
 	})
 }
+
+func TestSyncDueIntegrations_Complete(t *testing.T) {
+	first := &ExternalTask{
+		ID:    "first",
+		Title: "First",
+	}
+	second := &ExternalTask{
+		ID:    "second",
+		Title: "Second",
+	}
+	serveAll := func(tasks ...*ExternalTask) func(*IntegrationFetchRequest) (*IntegrationFetchResult, error) {
+		return func(*IntegrationFetchRequest) (*IntegrationFetchResult, error) {
+			return &IntegrationFetchResult{
+				Tasks:    tasks,
+				Complete: true,
+			}, nil
+		}
+	}
+
+	t.Run("completes missing items and reopens them", func(t *testing.T) {
+		provider := setupIntegrationTest(t)
+		provider.fetch = serveAll(first, second)
+		syncTestIntegration(t, 1)
+
+		provider.fetch = serveAll(second)
+		integration := syncTestIntegration(t, 1)
+		require.Empty(t, integration.LastError)
+
+		task, _ := getImportedTask(t, "first")
+		assert.True(t, task.Done)
+		assert.Equal(t, "First", task.Title)
+		task, _ = getImportedTask(t, "second")
+		assert.False(t, task.Done)
+		// The item of integration 3 has the same external id as the one of integration 1.
+		db.AssertExists(t, "tasks", map[string]any{
+			"id":   19,
+			"done": false,
+		}, false)
+
+		provider.fetch = serveAll(first, second)
+		syncTestIntegration(t, 1)
+		task, _ = getImportedTask(t, "first")
+		assert.False(t, task.Done)
+	})
+	t.Run("reopened by the user", func(t *testing.T) {
+		provider := setupIntegrationTest(t)
+		provider.fetch = serveAll(first)
+		syncTestIntegration(t, 1)
+		provider.fetch = serveAll()
+		syncTestIntegration(t, 1)
+		task, _ := getImportedTask(t, "first")
+		require.True(t, task.Done)
+		updateImportedTask(t, &Task{ID: task.ID}, "done")
+
+		syncTestIntegration(t, 1)
+
+		task, _ = getImportedTask(t, "first")
+		assert.False(t, task.Done)
+	})
+	t.Run("changes only are not complete", func(t *testing.T) {
+		provider := setupIntegrationTest(t)
+		provider.fetch = serveExternalTasks(first)
+		syncTestIntegration(t, 1)
+		provider.fetch = serveExternalTasks()
+		syncTestIntegration(t, 1)
+
+		task, _ := getImportedTask(t, "first")
+		assert.False(t, task.Done)
+	})
+	t.Run("with more pages", func(t *testing.T) {
+		provider := setupIntegrationTest(t)
+		provider.fetch = func(*IntegrationFetchRequest) (*IntegrationFetchResult, error) {
+			return &IntegrationFetchResult{
+				Cursor:   "next",
+				HasMore:  true,
+				Complete: true,
+			}, nil
+		}
+
+		integration := syncTestIntegration(t, 1)
+
+		assert.Equal(t, IntegrationErrorInternal, integration.LastError)
+	})
+}

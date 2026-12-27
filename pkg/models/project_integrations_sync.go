@@ -243,6 +243,9 @@ func (p *ProjectIntegration) fetchPage(ctx context.Context, credential string) (
 	if err != nil {
 		return nil, err
 	}
+	if page.HasMore && page.Complete {
+		return nil, fmt.Errorf("provider %s returned a complete result with more pages", p.Provider)
+	}
 	if page.HasMore && page.Cursor == p.SyncCursor {
 		return nil, fmt.Errorf("provider %s returned the same cursor for the next page", p.Provider)
 	}
@@ -302,6 +305,11 @@ func (p *ProjectIntegration) importPage(ctx context.Context, page *IntegrationFe
 	}
 	if err := p.importTasks(s, owner, page.Tasks); err != nil {
 		return err
+	}
+	if page.Complete {
+		if err := p.completeMissingItems(s, owner, page.Tasks); err != nil {
+			return err
+		}
 	}
 
 	if err := s.Commit(); err != nil {
@@ -415,6 +423,39 @@ func (p *ProjectIntegration) importTasks(s *xorm.Session, owner *user.User, exte
 	}
 	_, err = s.Insert(&newItems)
 	return err
+}
+
+// completeMissingItems completes the tasks of all items which are not in the external service anymore.
+func (p *ProjectIntegration) completeMissingItems(s *xorm.Session, owner *user.User, externalTasks []*ExternalTask) error {
+	present := make(map[string]bool, len(externalTasks))
+	for _, external := range externalTasks {
+		present[cleanExternalTask(external).ID] = true
+	}
+
+	items := []*ProjectIntegrationItem{}
+	err := s.Where("integration_id = ?", p.ID).
+		And(builder.In("task_id", builder.Select("id").From("tasks").Where(taskNotDeletedCond("tasks")))).
+		OrderBy("id ASC").
+		Find(&items)
+	if err != nil {
+		return err
+	}
+	for _, item := range items {
+		if present[item.ExternalID] || item.Synced.Done {
+			continue
+		}
+		values := item.Synced
+		values.Done = true
+		// Only done differs from the last sync, so nothing else is read from the external task.
+		missing := &ExternalTask{
+			URL:  item.ExternalURL,
+			Done: true,
+		}
+		if err := item.updateTask(s, owner, missing, "", values); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // updateTask applies what changed in the external service, except for fields a user changed in the task.
