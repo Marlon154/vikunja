@@ -46,11 +46,12 @@ What to watch for when syncing upstream into prod.
 
 ## Diff to upstream
 
-As of 2026-12-25: `prod` is based on upstream `main` at `12ff9fa` (2026-12-25, 20 non-merge commits after the previous
-base `69a5f97`, v2.9.1); upstream had nothing beyond it at the sync.
+As of 2026-12-27: `prod` is based on upstream `main` at `12ff9fa` (2026-12-25, 20 non-merge commits after the previous
+base `69a5f97`, v2.9.1); upstream had nothing beyond it at the sync on 2026-12-25.
 `prod` carries the 275 non-merge commits counted on 2026-12-18 plus the post-sync fix-up `5785a06`, the five
 commits of [0014](0014-task-relations.md), the ten commits of [0015](0015-github-issue-import.md), the eight commits
-of [0016](0016-quick-add-languages.md), `91ba488` ([0013](0013-dashboard-focus-day-plan.md)), the 2026-12-25 sync's fix-ups `ce7387b` and `f0b1675`, and this log's commits (not
+of [0016](0016-quick-add-languages.md), the six commits of [0017](0017-outlook-calendar-import.md), the three of
+[0018](0018-gitea-issue-import.md), `91ba488` ([0013](0013-dashboard-focus-day-plan.md)), the 2026-12-25 sync's fix-ups `ce7387b` and `f0b1675`, and this log's commits (not
 re-counted: the clone used for the 2026-12-21 sync was shallow).
 All fork features are listed in the records below.
 
@@ -72,6 +73,8 @@ All fork features are listed in the records below.
 | [0014](0014-task-relations.md) | Relate tasks by dragging; relations in Kanban, planner, dashboard and quick add | Candidate | Frontend only, `frontend_settings.task_drag` |
 | [0015](0015-github-issue-import.md) | Import GitHub issues into projects and keep them up to date | Candidate | **Migration** `20261221223821` (two new tables), config `integrations.*`, routes `/projects/{project}/integrations`, error code 20001 |
 | [0016](0016-quick-add-languages.md) | Quick add in German and English at once; day or month first for "7/12"; German texts for the fork's features and the default views | Candidate | Frontend only, `frontend_settings.quick_add_magic_languages` and `.quick_add_magic_date_order` |
+| [0017](0017-outlook-calendar-import.md) | Import Outlook calendar events into projects | Candidate | Config `integrations.outlook.*`, routes `/projects/{project}/integrations/{integration}/connect` and `/integrations/callback`, `integration_providers` in `/info`, error codes 20002 to 20004 |
+| [0018](0018-gitea-issue-import.md) | Import Gitea issues into projects and keep them up to date | Candidate | New sync error `host_not_allowed` |
 
 Branches with fork work that is **not** in `prod`:
 
