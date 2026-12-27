@@ -120,6 +120,41 @@ test.describe('Project integrations', () => {
 		await expect(page.locator('table.table tbody tr')).toContainText('private or local address')
 	})
 
+	test('creates and edits a Mealie integration', async ({authenticatedPage: page, apiContext, userToken}) => {
+		const list = 'http://mealie.example.com:9000/shopping-lists/3ebf75ae-9e4c-4dd9-991e-44361488978d'
+		await page.goto('/projects/1/settings/integrations')
+		await page.getByRole('button', {name: 'Add Mealie shopping list'}).click()
+
+		await page.getByLabel('Shopping list').fill('http://mealie.example.com:9000/shopping-lists')
+		await page.getByLabel('API token').fill('e2e-token')
+		await expect(page.getByLabel('Labels')).toHaveCount(0)
+		// Keeps the server from contacting the host.
+		await page.getByLabel('Sync automatically').uncheck()
+		await page.getByRole('button', {name: 'Save'}).click()
+		await expect(page.getByText('copy its URL here')).toBeVisible()
+
+		await page.getByLabel('Shopping list').fill(`${list}?edit=true`)
+		await page.getByRole('button', {name: 'Save'}).click()
+
+		const row = page.locator('table.table tbody tr')
+		await expect(row.getByRole('link', {name: list})).toHaveAttribute('href', list)
+
+		await page.reload()
+		await row.getByRole('button', {name: 'Edit'}).click()
+		await expect(page.getByLabel('Shopping list')).toHaveValue(list)
+		await page.getByLabel('Minutes between syncs').fill('5')
+		await page.getByRole('button', {name: 'Save'}).click()
+		await expect(page.getByLabel('Shopping list')).toHaveCount(0)
+		expect(await storedIntegrations(apiContext, userToken)).toEqual([
+			expect.objectContaining({
+				provider: 'mealie',
+				config: {shopping_list: list},
+				poll_interval_minutes: 5,
+				has_credential: true,
+			}),
+		])
+	})
+
 	test('shows why a sync failed and starts a new one', async ({authenticatedPage: page, currentUser, apiContext, userToken}) => {
 		await ProjectIntegrationFactory.create(1, {
 			owner_id: currentUser.id,

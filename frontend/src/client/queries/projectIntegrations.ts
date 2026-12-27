@@ -36,7 +36,11 @@ export type IssuesConfig = {
 	include_pull_requests?: boolean,
 }
 
-export type IntegrationProvider = 'github' | 'gitea'
+export type MealieConfig = {
+	shopping_list: string,
+}
+
+export type IntegrationProvider = 'github' | 'gitea' | 'mealie'
 
 export const projectIntegrationKeys = {
 	project: (projectId: number) => ['project-integrations', 'list', projectId] as const,

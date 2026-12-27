@@ -7,6 +7,7 @@ import {
 	useSaveProjectIntegrationMutation,
 	type IntegrationProvider,
 	type IssuesConfig,
+	type MealieConfig,
 } from '@/client/queries/projectIntegrations'
 import BaseButton from '@/components/base/BaseButton.vue'
 import FormCheckbox from '@/components/input/FormCheckbox.vue'
@@ -35,9 +36,10 @@ const authStore = useAuthStore()
 const saveMutation = useSaveProjectIntegrationMutation()
 
 function createDraft() {
-	const config = props.integration?.config as IssuesConfig | undefined
+	const config = props.integration?.config as Partial<IssuesConfig & MealieConfig> | undefined
 	return {
 		repository: config?.repository ?? '',
+		shoppingList: config?.shopping_list ?? '',
 		token: '',
 		labels: config?.labels?.join(', ') ?? '',
 		assignee: config?.assignee ?? '',
@@ -53,26 +55,60 @@ const isOwnedBySomeoneElse = computed(() =>
 
 const PROVIDER_TEXTS = {
 	github: {
+		ownerHint: 'project.integrations.ownerHint',
+		token: 'project.integrations.token',
+		tokenRequired: 'project.integrations.tokenRequired',
+		tokenHint: 'project.integrations.tokenHint',
+	},
+	gitea: {
+		ownerHint: 'project.integrations.ownerHint',
+		token: 'project.integrations.token',
+		tokenRequired: 'project.integrations.tokenRequired',
+		tokenHint: 'project.integrations.gitea.tokenHint',
+	},
+	mealie: {
+		ownerHint: 'project.integrations.mealie.ownerHint',
+		token: 'project.integrations.mealie.token',
+		tokenRequired: 'project.integrations.mealie.tokenRequired',
+		tokenHint: 'project.integrations.mealie.tokenHint',
+	},
+} satisfies Record<IntegrationProvider, Record<string, string>>
+const texts = computed(() => PROVIDER_TEXTS[props.provider])
+
+const ISSUE_TEXTS = {
+	github: {
 		repositoryPlaceholder: 'project.integrations.repositoryPlaceholder',
 		repositoryInvalid: 'project.integrations.repositoryInvalid',
-		tokenHint: 'project.integrations.tokenHint',
 		assigneeHint: 'project.integrations.assigneeHint',
 	},
 	gitea: {
 		repositoryPlaceholder: 'project.integrations.gitea.repositoryPlaceholder',
 		repositoryInvalid: 'project.integrations.gitea.repositoryInvalid',
-		tokenHint: 'project.integrations.gitea.tokenHint',
 		assigneeHint: 'project.integrations.gitea.assigneeHint',
 	},
-} satisfies Record<IntegrationProvider, Record<string, string>>
-const texts = computed(() => PROVIDER_TEXTS[props.provider])
+}
+// Only set for issue trackers.
+const issueTexts = computed(() => props.provider === 'mealie' ? undefined : ISSUE_TEXTS[props.provider])
 
 const fieldErrors = computed<Record<string, string>>(() => ({
-	'config.repository': texts.value.repositoryInvalid,
-	credential: 'project.integrations.tokenRequired',
+	...(issueTexts.value ? {'config.repository': issueTexts.value.repositoryInvalid} : {}),
+	'config.shopping_list': 'project.integrations.mealie.shoppingListInvalid',
+	credential: texts.value.tokenRequired,
 	poll_interval_minutes: 'project.integrations.pollIntervalInvalid',
 }))
 const errors = ref<Record<string, string>>({})
+
+function buildConfig(): IssuesConfig | MealieConfig {
+	if (props.provider === 'mealie') {
+		return {shopping_list: draft.value.shoppingList}
+	}
+	return {
+		repository: draft.value.repository,
+		labels: draft.value.labels.split(','),
+		assignee: draft.value.assignee,
+		include_pull_requests: draft.value.includePullRequests,
+	}
+}
 
 async function save() {
 	if (saveMutation.isPending.value) {
@@ -85,12 +121,7 @@ async function save() {
 			id: props.integration?.id,
 			body: {
 				provider: props.provider,
-				config: {
-					repository: draft.value.repository,
-					labels: draft.value.labels.split(','),
-					assignee: draft.value.assignee,
-					include_pull_requests: draft.value.includePullRequests,
-				} satisfies IssuesConfig,
+				config: buildConfig(),
 				credential: draft.value.token,
 				disabled: !draft.value.enabled,
 				poll_interval_minutes: Number(draft.value.pollInterval),
@@ -115,29 +146,53 @@ async function save() {
 			variant="warning"
 			class="mbe-4"
 		>
-			{{ $t('project.integrations.ownerHint', {owner: integration?.owner?.name || integration?.owner?.username}) }}
+			{{ $t(texts.ownerHint, {owner: integration?.owner?.name || integration?.owner?.username}) }}
 		</Message>
-		<FormField
-			id="integration-repository"
-			v-model="draft.repository"
-			:label="$t('project.integrations.repository')"
-			:placeholder="$t(texts.repositoryPlaceholder)"
-			:error="errors['config.repository']"
-			aria-describedby="integration-repository-help"
-			type="text"
-			autocomplete="off"
-			required
-		/>
-		<p
-			id="integration-repository-help"
-			class="help"
-		>
-			{{ $t('project.integrations.visibilityHint') }}
-		</p>
+		<template v-if="issueTexts">
+			<FormField
+				id="integration-repository"
+				v-model="draft.repository"
+				:label="$t('project.integrations.repository')"
+				:placeholder="$t(issueTexts.repositoryPlaceholder)"
+				:error="errors['config.repository']"
+				aria-describedby="integration-repository-help"
+				type="text"
+				autocomplete="off"
+				required
+			/>
+			<p
+				id="integration-repository-help"
+				class="help"
+			>
+				{{ $t('project.integrations.visibilityHint') }}
+			</p>
+		</template>
+		<template v-else>
+			<p class="mbe-4">
+				{{ $t('project.integrations.mealie.description') }}
+			</p>
+			<FormField
+				id="integration-shopping-list"
+				v-model="draft.shoppingList"
+				:label="$t('project.integrations.mealie.shoppingList')"
+				placeholder="https://mealie.example.com/shopping-lists/…"
+				:error="errors['config.shopping_list']"
+				aria-describedby="integration-shopping-list-help"
+				type="text"
+				autocomplete="off"
+				required
+			/>
+			<p
+				id="integration-shopping-list-help"
+				class="help"
+			>
+				{{ $t('project.integrations.mealie.shoppingListHint') }}
+			</p>
+		</template>
 		<FormField
 			id="integration-token"
 			v-model="draft.token"
-			:label="$t('project.integrations.token')"
+			:label="$t(texts.token)"
 			:placeholder="integration?.has_credential ? $t('project.integrations.tokenKeep') : undefined"
 			:error="errors.credential"
 			aria-describedby="integration-token-help"
@@ -157,34 +212,36 @@ async function save() {
 				{{ $t('project.integrations.tokenCreate') }}
 			</BaseButton>
 		</p>
-		<FormField
-			id="integration-labels"
-			v-model="draft.labels"
-			:label="$t('task.attributes.labels')"
-			aria-describedby="integration-labels-help"
-			type="text"
-			autocomplete="off"
-		/>
-		<p
-			id="integration-labels-help"
-			class="help"
-		>
-			{{ $t('project.integrations.labelsHint') }}
-		</p>
-		<FormField
-			id="integration-assignee"
-			v-model="draft.assignee"
-			:label="$t('project.integrations.assignee')"
-			aria-describedby="integration-assignee-help"
-			type="text"
-			autocomplete="off"
-		/>
-		<p
-			id="integration-assignee-help"
-			class="help"
-		>
-			{{ $t(texts.assigneeHint) }}
-		</p>
+		<template v-if="issueTexts">
+			<FormField
+				id="integration-labels"
+				v-model="draft.labels"
+				:label="$t('task.attributes.labels')"
+				aria-describedby="integration-labels-help"
+				type="text"
+				autocomplete="off"
+			/>
+			<p
+				id="integration-labels-help"
+				class="help"
+			>
+				{{ $t('project.integrations.labelsHint') }}
+			</p>
+			<FormField
+				id="integration-assignee"
+				v-model="draft.assignee"
+				:label="$t('project.integrations.assignee')"
+				aria-describedby="integration-assignee-help"
+				type="text"
+				autocomplete="off"
+			/>
+			<p
+				id="integration-assignee-help"
+				class="help"
+			>
+				{{ $t(issueTexts.assigneeHint) }}
+			</p>
+		</template>
 		<FormField
 			id="integration-poll-interval"
 			v-model="draft.pollInterval"
@@ -196,6 +253,7 @@ async function save() {
 			required
 		/>
 		<FormCheckbox
+			v-if="issueTexts"
 			v-model="draft.includePullRequests"
 			:label="$t('project.integrations.includePullRequests')"
 		/>
