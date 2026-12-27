@@ -11,7 +11,7 @@ export {
 export type {PrefixesError, PrefixesInput} from './prefixes'
 export {DATE_ORDERS, resolveDateOrder} from './dateOrder'
 export type {DateOrder} from './dateOrder'
-export {QUICK_ADD_LANGUAGES, QUICK_ADD_LANGUAGE_NAMES, resolveQuickAddLanguages} from './languages'
+export {QUICK_ADD_LANGUAGES, getQuickAddLanguageName, resolveQuickAddLanguages} from './languages'
 export type {QuickAddLanguage} from './languages'
 export {getActiveToken, formatTokenValue} from './activeToken'
 export type {ActiveToken} from './activeToken'

@@ -1,6 +1,18 @@
 import {describe, expect, it} from 'vitest'
 
-import {resolveQuickAddLanguages} from './languages'
+import {getQuickAddLanguageName, resolveQuickAddLanguages} from './languages'
+
+describe('getQuickAddLanguageName', () => {
+	it.each([
+		['en', 'German', 'English'],
+		['de-DE', 'Deutsch', 'Englisch'],
+		['de-swiss', 'Deutsch', 'Englisch'],
+		['fr-FR', 'Allemand', 'Anglais'],
+	])('is in the interface language "%s"', (locale, german, english) => {
+		expect(getQuickAddLanguageName('de', locale)).toBe(german)
+		expect(getQuickAddLanguageName('en', locale)).toBe(english)
+	})
+})
 
 describe('resolveQuickAddLanguages', () => {
 	it('is English and the interface language until languages are chosen', () => {

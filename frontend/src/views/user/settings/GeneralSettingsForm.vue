@@ -382,7 +382,7 @@
 							v-for="language in QUICK_ADD_LANGUAGES"
 							:key="language"
 							:model-value="quickAddLanguages.includes(language)"
-							:label="QUICK_ADD_LANGUAGE_NAMES[language]"
+							:label="getQuickAddLanguageName(language, locale)"
 							@update:modelValue="active => setQuickAddLanguage(language, active)"
 						/>
 						<p
@@ -531,10 +531,10 @@ import {
 	CUSTOM_PREFIX_CHARACTERS,
 	DATE_ORDERS,
 	getPrefixesError,
+	getQuickAddLanguageName,
 	PREFIX_KINDS,
 	PREFIXES,
 	PrefixMode,
-	QUICK_ADD_LANGUAGE_NAMES,
 	QUICK_ADD_LANGUAGES,
 	resolveDateOrder,
 	resolveQuickAddLanguages,
@@ -597,7 +597,7 @@ defineOptions({name: 'UserSettingsGeneralForm'})
 
 const isDesktop = isDesktopApp()
 
-const {t} = useI18n({useScope: 'global'})
+const {t, locale} = useI18n({useScope: 'global'})
 
 const DEFAULT_PROJECT_ID = 0
 
