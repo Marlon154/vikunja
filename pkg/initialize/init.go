@@ -36,6 +36,7 @@ import (
 	"code.vikunja.io/api/pkg/modules/auth/openid"
 	"code.vikunja.io/api/pkg/modules/integrations/gitea"
 	"code.vikunja.io/api/pkg/modules/integrations/github"
+	"code.vikunja.io/api/pkg/modules/integrations/mealie"
 	"code.vikunja.io/api/pkg/modules/keyvalue"
 	migrationmodule "code.vikunja.io/api/pkg/modules/migration"
 	migrationHandler "code.vikunja.io/api/pkg/modules/migration/handler"
@@ -145,6 +146,9 @@ func FullInit() {
 		}
 		if err := models.RegisterIntegrationProvider(gitea.NewProvider()); err != nil {
 			log.Fatalf("Could not register the Gitea integration: %s", err)
+		}
+		if err := models.RegisterIntegrationProvider(mealie.NewProvider()); err != nil {
+			log.Fatalf("Could not register the Mealie integration: %s", err)
 		}
 	}
 
