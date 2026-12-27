@@ -161,6 +161,12 @@
 				<ChecklistSummary :task="task" />
 			</div>
 
+			<SubtaskToggle
+				v-if="hasId(task) && (subtasks.length > 0 || subtasksCollapsed)"
+				:task="task"
+				class="mie-1"
+			/>
+
 			<ProgressBar
 				v-if="(task.percent_done ?? 0) > 0"
 				:value="(task.percent_done ?? 0) * 100"
@@ -220,6 +226,7 @@
 				<single-task-in-project
 					:the-task="element"
 					:subtasks="subtasks[index].subtasks"
+					:subtasks-collapsed="subtasks[index].collapsed"
 					:disabled="disabled"
 					:can-mark-as-done="canMarkAsDone"
 					:selection="selection"
@@ -237,6 +244,7 @@
 			:key="subtask.task.id"
 			:the-task="subtask.task"
 			:subtasks="subtask.subtasks"
+			:subtasks-collapsed="subtask.collapsed"
 			:disabled="disabled"
 			:can-mark-as-done="canMarkAsDone"
 			:selection="selection"
@@ -276,6 +284,7 @@ import TaskGlanceTooltip from '@/components/tasks/partials/TaskGlanceTooltip.vue
 import DeferTask from '@/components/tasks/partials/DeferTask.vue'
 import OverdueIndicator from '@/components/tasks/partials/OverdueIndicator.vue'
 import ChecklistSummary from '@/components/tasks/partials/ChecklistSummary.vue'
+import SubtaskToggle from '@/components/tasks/partials/SubtaskToggle.vue'
 import CommentCount from '@/components/tasks/partials/CommentCount.vue'
 
 import ProgressBar from '@/components/misc/ProgressBar.vue'
@@ -309,6 +318,8 @@ const props = withDefaults(defineProps<{
 	disabled?: boolean,
 	canMarkAsDone?: boolean,
 	subtasks?: ListViewTaskNode[],
+	/** There are subtasks, but the user collapsed them, so `subtasks` is empty. */
+	subtasksCollapsed?: boolean,
 	selection?: Pick<TaskSelection, 'isSelected' | 'rowListeners'>,
 	/** Lets the nested subtasks be dragged. */
 	subtaskDrag?: SubtaskDrag,
@@ -318,6 +329,7 @@ const props = withDefaults(defineProps<{
 	disabled: false,
 	canMarkAsDone: true,
 	subtasks: () => [],
+	subtasksCollapsed: false,
 	selection: undefined,
 	subtaskDrag: undefined,
 })
@@ -329,6 +341,7 @@ const emit = defineEmits<{
 const SubtaskDraggable = draggableFor<TaskResponse>()
 
 const task = computed(() => props.theTask)
+const hasId = (item: ITask): item is ITask & {id: number} => item.id !== undefined
 
 const projectList = useProjects()
 const {setDone, isPending} = useTaskCompletion(useUpdateTaskMutation(true))

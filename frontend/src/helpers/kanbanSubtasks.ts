@@ -20,9 +20,16 @@ export interface BucketGroups {
 	depths: Map<number, number>
 	/** The levels whose connecting line runs on past a card, to a subtask further down. */
 	lines: Map<number, number[]>
+	/** The cards with subtasks in this bucket. */
+	parents: Set<number>
+	/** The cards below a collapsed parent. They stay in `tasks`, so a drop keeps their order. */
+	hidden: Set<number>
 }
 
-export function groupSubtasks(tasks: readonly TaskResponse[]): BucketGroups {
+export function groupSubtasks(
+	tasks: readonly TaskResponse[],
+	isCollapsed: (taskId: number) => boolean = () => false,
+): BucketGroups {
 	const present = byId(tasks)
 	const children = new Map<number, TaskResponse[]>()
 	const roots: TaskResponse[] = []
@@ -34,16 +41,19 @@ export function groupSubtasks(tasks: readonly TaskResponse[]): BucketGroups {
 
 	const depths = new Map<number, number>()
 	const lines = new Map<number, number[]>()
+	const hidden = new Set<number>()
 	const grouped: TaskResponse[] = []
-	function add(task: TaskResponse, depth: number, passing: number[]) {
+	function add(task: TaskResponse, depth: number, passing: number[], isHidden = false) {
 		if (depths.has(task.id)) return
+		if (isHidden) hidden.add(task.id)
+		const hidesChildren = isHidden || isCollapsed(task.id)
 		depths.set(task.id, depth)
 		lines.set(task.id, passing)
 		grouped.push(task)
 		const level = Math.min(depth + 1, MAX_DEPTH)
 		const above = passing.filter(line => line < level)
 		children.get(task.id)?.forEach((child, index, siblings) =>
-			add(child, level, index < siblings.length - 1 ? [...above, level] : above))
+			add(child, level, index < siblings.length - 1 ? [...above, level] : above, hidesChildren))
 	}
 	roots.forEach(task => add(task, 0, []))
 	// Tasks that are each other's parent have no root to start from.
@@ -52,6 +62,8 @@ export function groupSubtasks(tasks: readonly TaskResponse[]): BucketGroups {
 		tasks: grouped,
 		depths,
 		lines,
+		parents: new Set(children.keys()),
+		hidden,
 	}
 }
 

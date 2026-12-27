@@ -240,6 +240,7 @@
 
 									<template #item="{element: task}">
 										<li
+											v-show="!isCardHidden(bucket.id, task.id)"
 											class="task-item"
 											:class="{'is-subtask': cardDepth(bucket.id, task.id) > 0}"
 											:style="{'--subtask-depth': cardDepth(bucket.id, task.id)}"
@@ -264,6 +265,7 @@
 												:task="task"
 												:project-id="projectId"
 												:hide-parent="cardDepth(bucket.id, task.id) > 0"
+												:has-subtasks-below="hasSubtasksBelow(bucket.id, task.id)"
 												@taskCompletedRecurring="handleRecurringTaskCompletion"
 											/>
 										</li>
@@ -350,6 +352,7 @@ import type {SortableEvent} from 'sortablejs'
 
 import {PERMISSIONS as Permissions} from '@/constants/permissions'
 
+import {useCollapsedSubtasks} from '@/composables/useCollapsedSubtasks'
 import {useQuickAddTask} from '@/composables/useQuickAddTask'
 import {useDelayedLoading} from '@/composables/useDelayedLoading'
 import {useTaskDragState} from '@/composables/useTaskDragState'
@@ -553,9 +556,16 @@ const updateBucketMutation = useUpdateBucketMutation()
 const saveBucketTitleMutation = useUpdateBucketMutation(t('project.kanban.bucketTitleSavedSuccess'))
 const saveBucketLimitMutation = useUpdateBucketMutation(t('project.kanban.bucketLimitSavedSuccess'))
 const bucketPageMutation = useLoadBucketPageMutation()
-const cardGroups = computed(() => new Map(buckets.value.map(bucket => [bucket.id, groupSubtasks(bucket.tasks)])))
+const {isCollapsed: hasCollapsedSubtasks} = useCollapsedSubtasks()
+const cardGroups = computed(() => new Map(buckets.value.map(bucket => [
+	bucket.id,
+	groupSubtasks(bucket.tasks, hasCollapsedSubtasks),
+])))
 const cardDepth = (bucketId: number, taskId: number) => cardGroups.value.get(bucketId)?.depths.get(taskId) ?? 0
 const cardLines = (bucketId: number, taskId: number) => cardGroups.value.get(bucketId)?.lines.get(taskId) ?? []
+const isCardHidden = (bucketId: number, taskId: number) => cardGroups.value.get(bucketId)?.hidden.has(taskId) ?? false
+const hasSubtasksBelow = (bucketId: number, taskId: number) =>
+	cardGroups.value.get(bucketId)?.parents.has(taskId) ?? false
 const tasksById = computed(() => new Map(buckets.value.flatMap(bucket => bucket.tasks).map(task => [task.id, task])))
 
 const {question: subtreeQuestion, relate, detach} = useTaskRelationDrop()
@@ -627,7 +637,8 @@ function loadNextBucketPage(id: number) {
 
 const loadedTaskCount = (id: number) => board.data.value?.buckets.find(bucket => bucket.id === id)?.tasks.length ?? 0
 
-// A bucket without a scrollbar, e.g. after moving its tasks out, never fires the scroll that loads more.
+// A bucket without a scrollbar, e.g. after moving its tasks out or collapsing subtasks, never fires
+// the scroll that loads more.
 let fillingBuckets = false
 async function fillUnderfilledBuckets() {
 	if (fillingBuckets) return
@@ -656,7 +667,7 @@ async function fillUnderfilledBuckets() {
 		fillingBuckets = false
 	}
 }
-watch([() => board.data.value, drag], fillUnderfilledBuckets, {flush: 'post'})
+watch([() => board.data.value, drag, cardGroups], fillUnderfilledBuckets, {flush: 'post'})
 
 function updateTasks(bucketId: number, tasks: BucketResponse['tasks']) {
 	if (!board.dragBuckets.value) board.startDrag()

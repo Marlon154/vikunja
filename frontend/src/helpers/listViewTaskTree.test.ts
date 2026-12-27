@@ -39,6 +39,27 @@ describe('buildListViewTaskTree', () => {
 		expect(listViewTasks(tree)).toEqual([tasks[0], tasks[1], tasks[3], tasks[4], tasks[2]])
 	})
 
+	it('leaves out the subtasks of a collapsed task, and marks only tasks that have some', () => {
+		const tasks = [task(1, [2, 3]), task(2, [4]), task(3, [99]), task(4)]
+
+		const [root] = buildListViewTaskTree([tasks[0]], tasks, id => id === 2 || id === 3)
+
+		expect(shape([root])).toEqual([[1, [[2, []], [3, []]]]])
+		expect(root.subtasks.map(({collapsed}) => collapsed ?? false)).toEqual([true, false])
+		expect(listViewTasks([root])).toEqual([tasks[0], tasks[1], tasks[2]])
+	})
+
+	it('expands a shared subtask where it is visible when its first occurrence is collapsed', () => {
+		const tasks = [task(1, [2, 3]), task(2, [4]), task(3, [4]), task(4, [5]), task(5)]
+
+		expect(shape(buildListViewTaskTree([tasks[0]], tasks, id => id === 2))).toEqual([
+			[1, [
+				[2, []],
+				[3, [[4, [[5, []]]]]],
+			]],
+		])
+	})
+
 	it('stops nesting subtasks after five levels', () => {
 		const tasks = Array.from({length: 10}, (_, i) => task(i + 1, i < 9 ? [i + 2] : []))
 

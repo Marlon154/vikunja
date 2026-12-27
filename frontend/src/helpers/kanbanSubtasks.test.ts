@@ -40,6 +40,21 @@ describe('groupSubtasks', () => {
 		expect([...lines.entries()]).toEqual([[1, []], [2, [1]], [3, [1]], [5, []], [6, []]])
 	})
 
+	it('hides everything below a collapsed card but keeps it in the order', () => {
+		const {tasks, hidden, parents} = groupSubtasks(
+			[card(1), card(2, 1), card(3, 2), card(4), card(5, 4)],
+			id => id === 1,
+		)
+
+		expect(ids(tasks)).toEqual([1, 2, 3, 4, 5])
+		expect([...hidden]).toEqual([2, 3])
+		expect([...parents].sort()).toEqual([1, 2, 4])
+	})
+
+	it('shows a subtask whose collapsed parent is not in the bucket', () => {
+		expect(groupSubtasks([card(1), card(2, 9)], id => id === 9).hidden.size).toBe(0)
+	})
+
 	it('leaves a subtask in place when its parent is not in the bucket', () => {
 		const {tasks, depths} = groupSubtasks([card(1), card(2, 9), card(3)])
 

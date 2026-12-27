@@ -129,7 +129,12 @@
 					:task="task"
 					class="checklist"
 				/>
+				<SubtaskToggle
+					v-if="hasSubtasksBelow"
+					:task="task"
+				/>
 				<SubtaskCount
+					v-else
 					:task="task"
 					class="subtask-count"
 				/>
@@ -165,6 +170,7 @@ import TaskPlaces from '@/components/tasks/partials/TaskPlaces.vue'
 import ChecklistSummary from './ChecklistSummary.vue'
 import CommentCount from './CommentCount.vue'
 import SubtaskCount from './SubtaskCount.vue'
+import SubtaskToggle from './SubtaskToggle.vue'
 
 import {getHexColor, getTaskIdentifier} from '@/helpers/task'
 import {parentTasks} from '@/helpers/taskRelations'
@@ -191,6 +197,8 @@ const props = defineProps<{
 	projectId: number,
 	/** The card already hangs below its parent. */
 	hideParent?: boolean,
+	/** Subtasks hang below the card, which can be collapsed. */
+	hasSubtasksBelow?: boolean,
 }>()
 
 const emit = defineEmits<{
@@ -492,6 +500,7 @@ $task-background: var(--white);
 
 		.footer .icon,
 		.subtask-count,
+		.subtask-toggle,
 		.due-date,
 		.priority-label {
 			background: hsl(220, 13%, 91%);
@@ -513,6 +522,7 @@ $task-background: var(--white);
 
 		.footer .icon,
 		.subtask-count,
+		.subtask-toggle,
 		.due-date,
 		.priority-label {
 			background: hsl(215, 27.9%, 16.9%); // grey-800

@@ -77,6 +77,7 @@
 								:can-mark-as-done="canWrite || isPseudoProject"
 								:the-task="t"
 								:subtasks="taskTree[index].subtasks"
+								:subtasks-collapsed="taskTree[index].collapsed"
 								:selection="selection"
 								:subtask-drag="subtaskDrag"
 								@taskUpdated="updateTasks"
@@ -130,6 +131,7 @@ import Pagination from '@/components/misc/Pagination.vue'
 import SortPopup from '@/components/project/partials/SortPopup.vue'
 import BulkEditBar from '@/components/tasks/partials/BulkEditBar.vue'
 
+import {useCollapsedSubtasks} from '@/composables/useCollapsedSubtasks'
 import {useTaskList} from '@/composables/useTaskList'
 import {useTaskDragToProject} from '@/composables/useTaskDragToProject'
 import {useCurrentProject} from '@/composables/useCurrentProject'
@@ -209,7 +211,8 @@ const tasks = computed({
 	set: value => { dragTasks.value = value },
 })
 watch([projectId, () => props.viewId], () => { dragTasks.value = null })
-const taskTree = computed(() => buildListViewTaskTree(tasks.value, allTasks.value))
+const {isCollapsed} = useCollapsedSubtasks()
+const taskTree = computed(() => buildListViewTaskTree(tasks.value, allTasks.value, isCollapsed))
 
 const isPositionSorting = computed(() => 'position' in sortByParam.value)
 
