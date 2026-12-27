@@ -6,10 +6,11 @@ export const QUICK_ADD_LANGUAGES = ['de', 'en'] as const
 
 export type QuickAddLanguage = typeof QUICK_ADD_LANGUAGES[number]
 
-/** In the language itself, like the interface languages. */
-export const QUICK_ADD_LANGUAGE_NAMES: Record<QuickAddLanguage, string> = {
-	de: 'Deutsch',
-	en: 'English',
+/** In the interface language: "German", "Deutsch" or "Allemand". */
+export function getQuickAddLanguageName(language: QuickAddLanguage, locale: string): string {
+	const name = new Intl.DisplayNames([locale], {type: 'language'}).of(language) ?? language
+	// Many languages write these in lower case, but here the name is a label.
+	return name.charAt(0).toLocaleUpperCase(locale) + name.slice(1)
 }
 
 export const DEFAULT_LANGUAGES: readonly QuickAddLanguage[] = ['en']

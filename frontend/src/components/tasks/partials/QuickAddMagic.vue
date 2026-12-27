@@ -76,8 +76,8 @@ import {useQuickAddPrefixes} from '@/composables/useQuickAddPrefixes'
 import {
 	KEYWORD_WORDS,
 	PHRASES,
-	QUICK_ADD_LANGUAGE_NAMES,
 	RELATION_KEYWORDS,
+	getQuickAddLanguageName,
 	type RelationKeyword,
 } from '@/modules/quickAddMagic'
 
@@ -90,7 +90,7 @@ const emit = defineEmits<{
 	closed: []
 }>()
 
-const {t} = useI18n({useScope: 'global'})
+const {t, locale} = useI18n({useScope: 'global'})
 const authStore = useAuthStore()
 const {isQuickAddMode} = useQuickAddMode()
 const prefixes = useQuickAddPrefixes()
@@ -101,7 +101,7 @@ const triggerEl = computed<HTMLElement | null>(() => trigger.value?.$el ?? null)
 const modeName = computed(() => t(`user.settings.quickAddMagic.${authStore.settings.frontend_settings.quick_add_magic_mode}`))
 
 const languageNames = computed(() => prefixes.value?.languages
-	.map(language => QUICK_ADD_LANGUAGE_NAMES[language])
+	.map(language => getQuickAddLanguageName(language, locale.value))
 	.join(', '))
 
 const RELATIONS = Object.keys(RELATION_KEYWORDS) as RelationKeyword[]

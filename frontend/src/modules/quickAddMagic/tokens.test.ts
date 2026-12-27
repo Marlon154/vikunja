@@ -7,6 +7,7 @@ import {useAuthStore} from '@/stores/auth'
 import {
 	formatTokenValue,
 	getActiveToken,
+	getLooseRelationToken,
 	getPrefixesError,
 	getQuickAddTokens,
 	parseTaskText,
@@ -254,6 +255,26 @@ describe('getActiveToken', () => {
 
 	it('does nothing when quick add magic is disabled', () => {
 		expect(at('Task *la', undefined, PrefixMode.Disabled)).toBeNull()
+	})
+})
+
+describe('getLooseRelationToken', () => {
+	const at = (text: string, caret = text.length) => getLooseRelationToken(text, caret, PrefixMode.Default)
+
+	it('goes on after a space', () => {
+		expect(at('Paint after:Buy pa')).toMatchObject({kind: 'relation', keyword: 'after', query: 'Buy pa', from: 6, to: 18})
+		expect(at('Paint after: buy')).toMatchObject({query: 'buy', prefix: 'after:', from: 6, to: 16})
+		expect(at('Paint after: "Buy pa')).toMatchObject({query: 'Buy pa', quote: '"', from: 6, to: 20})
+		expect(at('Paint after: ')).toMatchObject({query: '', from: 6, to: 13})
+	})
+
+	it('stays on its line and takes the last keyword', () => {
+		expect(at('Paint after:Buy\nWash car')).toBeNull()
+		expect(at('One\nPaint under:Home after:Buy pa')).toMatchObject({keyword: 'after', query: 'Buy pa', from: 21})
+	})
+
+	it.each(['Paint walls', 'Paint hereafter:Buy pa', 'Paint after:"Buy paint" now', 'Milk place:Post of'])('is not in "%s"', text => {
+		expect(at(text)).toBeNull()
 	})
 })
 

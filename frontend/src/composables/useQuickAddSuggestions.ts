@@ -1,6 +1,6 @@
 import {computed, nextTick, ref, toValue, useId, watch, type MaybeRefOrGetter, type Ref} from 'vue'
 import {useI18n} from 'vue-i18n'
-import {useQuery} from '@tanstack/vue-query'
+import {keepPreviousData, useQuery} from '@tanstack/vue-query'
 import {refDebounced, useActiveElement, useEventListener} from '@vueuse/core'
 
 import type {User} from '@/client/generated'
@@ -26,7 +26,9 @@ import {
 	findRelations,
 	formatTokenValue,
 	getActiveToken,
+	getLooseRelationToken,
 	getProjectFromPrefix,
+	keywordOf,
 	PHRASES,
 	type ActiveToken,
 	type QuickAddTokenKind,
@@ -164,13 +166,21 @@ export function useQuickAddSuggestions(options: QuickAddSuggestionsOptions) {
 		useEventListener(options.field, event, readCaret)
 	}
 
-	const token = computed<ActiveToken | null>(() => {
+	function tokenAtCaret(find: typeof getActiveToken) {
 		if (toValue(options.enabled) === false || caret.value === null) {
 			return null
 		}
-		return getActiveToken(text.value, Math.min(caret.value, text.value.length), prefixes.value)
-	})
-	const tokenKey = computed(() => token.value ? `${token.value.kind}:${token.value.from}` : null)
+		return find(text.value, Math.min(caret.value, text.value.length), prefixes.value)
+	}
+	const typedToken = computed(() => tokenAtCaret(getActiveToken))
+	// "after:Buy pa": what may be a relation as long as nothing else starts at the caret for sure.
+	const looseToken = computed(() => typedToken.value === null || typedToken.value.prefix === ''
+		? tokenAtCaret(getLooseRelationToken)
+		: null)
+	const isLoose = computed(() => looseToken.value !== null && looseTasks.value.length > 0)
+	const token = computed<ActiveToken | null>(() => isLoose.value ? looseToken.value : typedToken.value)
+	const keyOf = (item: ActiveToken | null) => item && `${item.kind}:${item.from}`
+	const tokenKey = computed(() => keyOf(token.value))
 
 	// The text can move the task to another project, and assignees are looked up there.
 	const targetProjectId = computed(() => {
@@ -309,11 +319,14 @@ export function useQuickAddSuggestions(options: QuickAddSuggestionsOptions) {
 		}]
 	})
 
-	const isRelationToken = computed(() => token.value?.kind === 'relation')
-	const taskSearch = refDebounced(computed(() => isRelationToken.value ? token.value!.query.trim() : ''), 150)
+	const relationToken = computed(() => typedToken.value?.kind === 'relation' ? typedToken.value : looseToken.value)
+	const isRelationToken = computed(() => relationToken.value !== null)
+	const taskSearch = refDebounced(computed(() => relationToken.value?.query.trim() ?? ''), 150)
 	const foundTasks = useQuery(computed(() => ({
 		...namedTasksQuery(taskSearch.value),
 		enabled: isRelationToken.value && taskSearch.value !== '',
+		// Without it the list of a loose token would close on every key until the answer is there.
+		placeholderData: looseToken.value ? keepPreviousData : undefined,
 	})))
 	// Before anything is typed, what was worked on last in the project is the likely one.
 	const recentTasks = useTasks(() => ({
@@ -326,6 +339,21 @@ export function useQuickAddSuggestions(options: QuickAddSuggestionsOptions) {
 		},
 	}), {enabled: () => isRelationToken.value && taskSearch.value === ''})
 
+	const matchingTasks = computed<readonly TaskResponse[]>(() => taskSearch.value === ''
+		? recentTasks.tasks.value
+		: foundTasks.data.value?.items ?? [])
+
+	/** Only tasks whose name holds all that was typed show that the words after the space belong to it. */
+	const looseTasks = computed(() => {
+		if (looseToken.value === null) return []
+		const {from, prefix, query} = looseToken.value
+		// "after:Renovate " already names a task, so only a name that goes on after the space is one to offer.
+		const isComplete = /^\S+\s+$/.test(query) && text.value[from + prefix.length] !== ' '
+		const wanted = (isComplete ? query : query.trim()).toLowerCase()
+		return matchingTasks.value.filter(task => !task.done
+			&& (task.title.toLowerCase().includes(wanted) || task.identifier.toLowerCase() === wanted))
+	})
+
 	/** What leads back to `task` when the text is parsed; the title unless another task shares it. */
 	function taskValue(task: TaskResponse, tasks: readonly TaskResponse[]): string {
 		return [task.title, task.identifier].find(name => {
@@ -336,10 +364,8 @@ export function useQuickAddSuggestions(options: QuickAddSuggestionsOptions) {
 
 	const taskSuggestions = computed<QuickAddSuggestion[]>(() => {
 		const query = token.value!.query.trim()
-		const tasks = taskSearch.value === ''
-			? recentTasks.tasks.value
-			: foundTasks.data.value?.items ?? []
-		const found = tasks
+		const tasks = matchingTasks.value
+		const found = (isLoose.value ? looseTasks.value : tasks)
 			.filter(task => !task.done)
 			.map((task, index) => ({task, index, score: rank(task.title, query.toLowerCase())}))
 			.sort((a, b) => a.score - b.score || a.index - b.index)
@@ -427,6 +453,7 @@ export function useQuickAddSuggestions(options: QuickAddSuggestionsOptions) {
 		switch (kind) {
 			case 'date': return formatDateShort(date)
 			case 'duration': return formatDuration(getDuration(phrase, languages.value).duration)
+			case 'keyword': return t(RELATION_LABELS[keywordOf(phrase) as RelationKeyword])
 			default: return describeRepeat(getRepeats(phrase, languages.value).repeats)
 		}
 	}
@@ -455,14 +482,19 @@ export function useQuickAddSuggestions(options: QuickAddSuggestionsOptions) {
 	})
 
 	const kind = computed<QuickAddTokenKind | null>(() => token.value?.kind ?? null)
-	// Dates, repeats and durations are ordinary words too, so they only suggest: Enter keeps creating the task.
-	const isPassive = computed(() => kind.value === 'date' || kind.value === 'repeat' || kind.value === 'duration')
+	// Dates, repeats, durations and keywords are ordinary words too, so they only suggest: Enter keeps creating the task.
+	const isPassive = computed(() => token.value !== null && token.value.prefix === '')
 	const isOpen = computed(() => focused.value
 		&& token.value !== null
 		&& dismissed.value !== tokenKey.value
 		&& items.value.length > 0)
 
-	watch(tokenKey, () => dismissed.value = null)
+	// The loose token counts even while no task matches it, or a closed list would be back with the next match.
+	watch([tokenKey, () => keyOf(looseToken.value)], keys => {
+		if (!keys.includes(dismissed.value)) {
+			dismissed.value = null
+		}
+	})
 	watch(items, () => {
 		const first = items.value.findIndex(item => !item.disabled)
 		selectedIndex.value = Math.max(first, 0)
@@ -480,10 +512,12 @@ export function useQuickAddSuggestions(options: QuickAddSuggestionsOptions) {
 	function replaceRange(from: number, to: number, insertion: string) {
 		const value = text.value
 		const after = value.slice(to)
-		// A line break gets the space too, or the caret would land on the next line.
-		const spacer = after.startsWith(' ') ? '' : ' '
+		// The name comes right after the colon of a keyword. Elsewhere a line break gets the
+		// space too, or the caret would land on the next line.
+		const isKeyword = kind.value === 'keyword'
+		const spacer = isKeyword || after.startsWith(' ') ? '' : ' '
 		options.setText(value.slice(0, from) + insertion + spacer + after)
-		const position = from + insertion.length + 1
+		const position = from + insertion.length + (isKeyword ? 0 : 1)
 		nextTick(() => setCaret(position))
 	}
 
@@ -517,7 +551,10 @@ export function useQuickAddSuggestions(options: QuickAddSuggestionsOptions) {
 	}
 
 	function hasChosen() {
-		return token.value?.query !== '' || navigated.value
+		if (navigated.value) return true
+		const query = token.value?.query ?? ''
+		// After a space the name may just as well be over, and the title go on.
+		return query !== '' && !(isLoose.value && query.endsWith(' '))
 	}
 	/** Whether Enter would put the highlighted row into the text. */
 	const enterPicks = computed(() => !isPassive.value && hasChosen())

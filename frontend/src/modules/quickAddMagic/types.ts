@@ -74,7 +74,7 @@ export interface QuickAddSyntax extends Prefixes {
 	dateOrder: DateOrder,
 }
 
-export type QuickAddTokenKind = keyof Prefixes | 'date' | 'repeat' | 'duration' | 'relation' | 'place'
+export type QuickAddTokenKind = keyof Prefixes | 'date' | 'repeat' | 'duration' | 'keyword' | 'relation' | 'place'
 
 export interface QuickAddToken extends TextRange {
 	kind: QuickAddTokenKind,

@@ -1,8 +1,9 @@
 import {GERMAN_PHRASES} from './german/phrases'
+import {KEYWORD_WORDS} from './keywordParser'
 import type {QuickAddLanguage} from './languages'
 
 export interface PhraseCompletion {
-	kind: 'date' | 'repeat' | 'duration',
+	kind: 'date' | 'repeat' | 'duration' | 'keyword',
 	phrase: string,
 }
 
@@ -141,11 +142,15 @@ function completeCounted(before: string, languages: readonly QuickAddLanguage[])
 /** Phrases that start with the last words before the caret, as many of these as possible. */
 function completeWords(before: string, languages: readonly QuickAddLanguage[]): Completion | null {
 	let best: Completion | null = null
+	// Of every language: "und" is the start of "under:", but in a German title it means "and".
+	const commonWords = languages.flatMap(language => PHRASES[language].commonWords)
 	for (const language of languages) {
-		const {dates, repeats, commonWords} = PHRASES[language]
+		const {dates, repeats} = PHRASES[language]
+		const {under, after, blocked, related} = KEYWORD_WORDS[language]
 		const candidates: PhraseCompletion[] = [
 			...dates.map(phrase => ({kind: 'date' as const, phrase})),
 			...repeats.map(phrase => ({kind: 'repeat' as const, phrase})),
+			...[under, after, blocked, related].map(word => ({kind: 'keyword' as const, phrase: `${word}:`})),
 		]
 		for (const candidate of candidates) {
 			const fragment = longestFragment(before, candidate.phrase)

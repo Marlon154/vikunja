@@ -9,6 +9,8 @@ const sdk = vi.hoisted(() => ({
 	labelsList: vi.fn(async () => ({data: {items: [], total_pages: 1}})),
 	projectsList: vi.fn(async () => ({data: {items: [], total_pages: 1}})),
 	placesList: vi.fn(),
+	projectTasksList: vi.fn(),
+	tasksList: vi.fn(),
 	userShow: vi.fn(),
 }))
 vi.mock('@/client/generated', () => sdk)
@@ -200,6 +202,123 @@ describe('places in quick add suggestions', () => {
 		const {suggestions, wrapper} = await typing('Milch ort:')
 
 		expect(suggestions.token.value).toBeNull()
+		wrapper.unmount()
+	})
+})
+
+describe('related tasks in quick add suggestions', () => {
+	const TASKS = [
+		[1, 'Buy paint'],
+		[2, 'Renovate'],
+		[3, 'Buy brushes'],
+	].map(([id, title]) => ({
+		id,
+		title,
+		identifier: `#${id}`,
+		project_id: 1,
+		done: id === 3,
+	}))
+
+	beforeEach(() => {
+		sdk.userShow.mockResolvedValue({data: {id: 1}})
+		sdk.placesList.mockResolvedValue({data: {
+			items: [],
+			total_pages: 1,
+		}})
+		sdk.projectTasksList.mockResolvedValue({data: {items: TASKS}})
+		// Like some databases, finds tasks by a single word, too.
+		sdk.tasksList.mockImplementation(async ({query}) => ({data: {
+			items: TASKS.filter(({title}) => String(query.q).toLowerCase().split(' ')
+				.some(word => String(title).toLowerCase().includes(word))),
+		}}))
+	})
+
+	async function suggestionsFor(initial: string) {
+		const mounted = await typing(initial)
+		// The search is debounced.
+		await new Promise(resolve => setTimeout(resolve, 200))
+		await flushPromises()
+		return mounted
+	}
+	const titles = ({items}: Suggestions) => items.value.map(({title}) => title)
+
+	it.each([
+		'Paint walls after:Buy pa',
+		'Paint walls after:Buy paint',
+		'Paint walls after: buy',
+		'Paint walls after: Buy pa',
+		'Paint walls after: "Buy pa',
+	])('finds the task in "%s"', async initial => {
+		const {suggestions, text, wrapper} = await suggestionsFor(initial)
+
+		expect(titles(suggestions)).toEqual(['Buy paint'])
+		expect(suggestions.enterPicks.value).toBe(true)
+		suggestions.select()
+		expect(text.value).toBe('Paint walls after:"Buy paint" ')
+		wrapper.unmount()
+	})
+
+	it('lists recent tasks after the colon and a space, without taking Enter', async () => {
+		const {suggestions, wrapper} = await suggestionsFor('Paint walls after: ')
+
+		expect(titles(suggestions)).toEqual(['Buy paint', 'Renovate'])
+		expect(suggestions.enterPicks.value).toBe(false)
+		wrapper.unmount()
+	})
+
+	it('lets the title go on after a space', async () => {
+		const {suggestions, wrapper} = await suggestionsFor('Paint after:Buy ')
+
+		expect(titles(suggestions)).toEqual(['Buy paint'])
+		expect(suggestions.enterPicks.value).toBe(false)
+		wrapper.unmount()
+	})
+
+	it.each([
+		'Paint walls under:Renovate ',
+		'Paint under:Renovate walls',
+		'Paint after:Buy bru',
+	])('stays closed when no open task has such a name in "%s"', async initial => {
+		const {suggestions, wrapper} = await suggestionsFor(initial)
+
+		expect(suggestions.isOpen.value).toBe(false)
+		wrapper.unmount()
+	})
+
+	it('still completes a date after a relation', async () => {
+		const {suggestions, wrapper} = await suggestionsFor('Paint under:Renovate tom')
+
+		expect(titles(suggestions)).toEqual(['tomorrow'])
+		wrapper.unmount()
+	})
+
+	it('stays closed for the rest of the name once it was closed', async () => {
+		const {suggestions, text, wrapper} = await suggestionsFor('Paint after:Buy')
+		expect(suggestions.isOpen.value).toBe(true)
+		suggestions.close()
+
+		for (const more of [' ', 'p', 'a']) {
+			text.value += more
+			suggestions.caret.value = text.value.length
+			await flushPromises()
+		}
+		expect(titles(suggestions)).toEqual(['Buy paint'])
+		expect(suggestions.isOpen.value).toBe(false)
+		wrapper.unmount()
+	})
+
+	it('suggests the word itself and goes on with the tasks', async () => {
+		const {suggestions, text, wrapper} = await suggestionsFor('Paint rela')
+
+		expect(suggestions.items.value).toEqual([expect.objectContaining({
+			title: 'related:',
+			detail: 'Related to',
+		})])
+		expect(suggestions.enterPicks.value).toBe(false)
+		suggestions.select()
+		await flushPromises()
+		expect(text.value).toBe('Paint related:')
+		expect(titles(suggestions)).toEqual(['Buy paint', 'Renovate'])
 		wrapper.unmount()
 	})
 })

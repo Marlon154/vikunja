@@ -67,7 +67,7 @@ test.describe('Quick add in several languages', () => {
 
 		await page.goto('/user/settings/general')
 		await page.locator('select[data-cy=quickAddDateOrder]').selectOption({label: '7 December (day first)'})
-		await page.locator('[data-cy=quickAddLanguages]').getByLabel('Deutsch').check()
+		await page.locator('[data-cy=quickAddLanguages]').getByLabel('German').check()
 		await page.locator('[data-cy=saveGeneralSettings]').click()
 		await expect(page.locator('.global-notification')).toContainText('Success')
 

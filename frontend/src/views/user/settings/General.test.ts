@@ -275,7 +275,7 @@ describe('General user settings', () => {
 		const checked = () => boxes.map(box => box.props('modelValue'))
 
 		// The interface is English and nothing is chosen yet.
-		expect(boxes.map(box => box.props('label'))).toEqual(['Deutsch', 'English'])
+		expect(boxes.map(box => box.props('label'))).toEqual(['German', 'English'])
 		expect(checked()).toEqual([false, true])
 		expect((dateOrder.element as HTMLSelectElement).value).toBe('monthFirst')
 

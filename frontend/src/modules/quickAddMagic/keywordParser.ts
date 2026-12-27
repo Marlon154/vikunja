@@ -46,7 +46,7 @@ function itemRegex(languages: readonly QuickAddLanguage[]): RegExp {
 	return new RegExp(`(^| )${anyPrefix(languages)}("[^"]+"|'[^']+'|[^ "'][^ ]*)(?=$| )`, 'gi')
 }
 
-function keywordOf(prefix: string): Keyword {
+export function keywordOf(prefix: string): Keyword {
 	return KEYWORDS.get(prefix.slice(0, -1).toLowerCase())!
 }
 
@@ -96,5 +96,21 @@ export function keywordItemAtCaret(
 		prefix: plain[1],
 		quote: '',
 		query: plain[2],
+	}
+}
+
+/** Like keywordItemAtCaret, but the name may follow a space and hold some: "after: buy", "after:Buy pa". */
+export function looseKeywordItemAtCaret(
+	before: string,
+	languages: readonly QuickAddLanguage[],
+): KeywordAtCaret & {from: number} | null {
+	const name = '(?:(["\'])((?:(?!\\3).)*)|([^ "\'].*)?)'
+	const match = before.match(new RegExp(`^((?:.* )?)${anyPrefix(languages)} ?${name}$`, 'i'))
+	return match && {
+		keyword: keywordOf(match[2]),
+		prefix: match[2],
+		quote: (match[3] ?? '') as KeywordAtCaret['quote'],
+		query: match[4] ?? match[5] ?? '',
+		from: match[1].length,
 	}
 }
