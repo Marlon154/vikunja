@@ -17,6 +17,7 @@
 package microsofttodo
 
 import (
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -199,6 +200,34 @@ func TestConverting(t *testing.T) {
 	assert.NotNil(t, hierachie)
 	if diff, equal := messagediff.PrettyDiff(hierachie, expectedHierachie); !equal {
 		t.Errorf("converted microsoft todo data = %v, want %v, diff: %v", hierachie, expectedHierachie, diff)
+	}
+}
+
+func TestConvertRecurrencePattern(t *testing.T) {
+	const day = int64(60 * 60 * 24)
+
+	tests := []struct {
+		pattern     pattern
+		mode        models.TaskRepeatMode
+		repeatAfter int64
+	}{
+		{pattern{Type: "daily", Interval: 3}, models.TaskRepeatModeDefault, 3 * day},
+		{pattern{Type: "weekly", Interval: 2}, models.TaskRepeatModeDefault, 14 * day},
+		{pattern{Type: "absoluteMonthly", Interval: 1}, models.TaskRepeatModeMonth, 0},
+		{pattern{Type: "relativeMonthly", Interval: 1}, models.TaskRepeatModeMonth, 0},
+		{pattern{Type: "absoluteMonthly", Interval: 3}, models.TaskRepeatModeDefault, 90 * day},
+		{pattern{Type: "absoluteYearly", Interval: 1}, models.TaskRepeatModeDefault, 365 * day},
+		{pattern{Type: "relativeYearly", Interval: 2}, models.TaskRepeatModeDefault, 730 * day},
+		{pattern{Type: "daily", Interval: 0}, models.TaskRepeatModeDefault, day},
+		{pattern{Type: "somethingNew", Interval: 1}, models.TaskRepeatModeDefault, 0},
+	}
+
+	for _, tt := range tests {
+		t.Run(fmt.Sprintf("%s every %d", tt.pattern.Type, tt.pattern.Interval), func(t *testing.T) {
+			mode, repeatAfter := convertRecurrencePattern(&tt.pattern)
+			assert.Equal(t, tt.mode, mode)
+			assert.Equal(t, tt.repeatAfter, repeatAfter)
+		})
 	}
 }
 

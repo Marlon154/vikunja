@@ -293,6 +293,31 @@ func dueDateInZone(due time.Time, loc *time.Location) time.Time {
 	return time.Date(intended.Year(), intended.Month(), intended.Day(), 0, 0, 0, 0, loc)
 }
 
+// convertRecurrencePattern maps a Graph API recurrence pattern onto Vikunja's repeat settings.
+// Weekday selections and "relative" patterns (e.g. the second Tuesday) have no exact
+// equivalent; they keep their cadence on the task's due date.
+func convertRecurrencePattern(p *pattern) (models.TaskRepeatMode, int64) {
+	const day = 60 * 60 * 24
+
+	interval := max(p.Interval, 1)
+	switch p.Type {
+	case "daily":
+		return models.TaskRepeatModeDefault, interval * day
+	case "weekly":
+		return models.TaskRepeatModeDefault, interval * day * 7
+	case "absoluteMonthly", "relativeMonthly":
+		if interval == 1 {
+			return models.TaskRepeatModeMonth, 0
+		}
+		return models.TaskRepeatModeDefault, interval * day * 30
+	case "absoluteYearly", "relativeYearly":
+		return models.TaskRepeatModeDefault, interval * day * 365
+	}
+
+	log.Debugf("[Microsoft Todo Migration] Unknown recurrence pattern type %q, leaving task non-repeating", p.Type)
+	return models.TaskRepeatModeDefault, 0
+}
+
 func convertMicrosoftTodoTask(t *task, loc *time.Location) (*models.Task, error) {
 	log.Debugf("[Microsoft Todo Migration] Converting task %s", t.ID)
 
@@ -354,16 +379,7 @@ func convertMicrosoftTodoTask(t *task, loc *time.Location) (*models.Task, error)
 	// Repeating
 	if t.Recurrence != nil && t.Recurrence.Pattern != nil {
 		log.Debugf("[Microsoft Todo Migration] Converting recurring pattern for task %s", t.ID)
-		switch t.Recurrence.Pattern.Type {
-		case "daily":
-			task.RepeatAfter = t.Recurrence.Pattern.Interval * 60 * 60 * 24
-		case "weekly":
-			task.RepeatAfter = t.Recurrence.Pattern.Interval * 60 * 60 * 24 * 7
-		case "monthly":
-			task.RepeatAfter = t.Recurrence.Pattern.Interval * 60 * 60 * 24 * 30
-		case "yearly":
-			task.RepeatAfter = t.Recurrence.Pattern.Interval * 60 * 60 * 24 * 365
-		}
+		task.RepeatMode, task.RepeatAfter = convertRecurrencePattern(t.Recurrence.Pattern)
 	}
 
 	return task, nil
