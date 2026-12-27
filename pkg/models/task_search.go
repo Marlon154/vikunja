@@ -401,6 +401,29 @@ func stripBucketIDFilters(filters []*taskFilter) []*taskFilter {
 	return stripped
 }
 
+// onlyMatchesOpenTasks reports whether no done task can satisfy the filters. It folds
+// them left to right, as convertFiltersToDBFilterCondWithAlias does, and has to run
+// before that rewrites the field names.
+func onlyMatchesOpenTasks(filters []*taskFilter) bool {
+	open := false
+	for i, f := range filters {
+		var current bool
+		if nested, is := f.value.([]*taskFilter); is {
+			current = onlyMatchesOpenTasks(nested)
+		} else if done, is := f.value.(bool); is && f.field == taskPropertyDone {
+			current = (f.comparator == taskFilterComparatorEquals && !done) ||
+				(f.comparator == taskFilterComparatorNotEquals && done)
+		}
+
+		if i > 0 && f.join == filterConcatOr {
+			open = open && current
+		} else {
+			open = open || current
+		}
+	}
+	return open
+}
+
 // buildSubtaskRootCondition decides which tasks count as "roots" when expanding
 // subtasks: a task is a root unless its parent is itself part of this result set.
 //
@@ -470,11 +493,15 @@ func (d *dbTaskSearcher) buildSubtaskRootCondition(opts *taskSearchOptions) (bui
 	return builder.NotExists(sub), nil
 }
 
-// Inaccessible tasks cannot bridge the traversal; seen terminates cycles.
-func (d *dbTaskSearcher) fetchAccessibleSubtasks(rootIDs []int64) ([]*Task, error) {
-	accessible, err := accessibleProjectIDsCond(d.s, d.a, "`tasks`.`project_id`")
+// Tasks left out cannot bridge the traversal; seen terminates cycles. With openOnly the
+// open tasks below a done one are roots already, see buildSubtaskRootCondition.
+func (d *dbTaskSearcher) fetchAccessibleSubtasks(rootIDs []int64, openOnly bool) ([]*Task, error) {
+	cond, err := accessibleProjectIDsCond(d.s, d.a, "`tasks`.`project_id`")
 	if err != nil {
 		return nil, err
+	}
+	if openOnly {
+		cond = builder.And(cond, builder.Eq{"tasks.done": false})
 	}
 
 	seen := make(map[int64]bool, len(rootIDs))
@@ -496,7 +523,7 @@ func (d *dbTaskSearcher) fetchAccessibleSubtasks(rootIDs []int64) ([]*Task, erro
 				))
 			found := []*Task{}
 			if err := d.s.Where(builder.In("tasks.id", childIDs)).
-				And(accessible).
+				And(cond).
 				And(taskNotDeletedCond("tasks")).
 				Find(&found); err != nil {
 				return nil, err
@@ -570,6 +597,7 @@ type taskQuery struct {
 	cond                   builder.Cond
 	joinTaskBuckets        bool
 	expandSubtasks         bool
+	openSubtasksOnly       bool
 	rankByRelevance        bool
 	relevanceSortRequested bool
 }
@@ -590,7 +618,9 @@ func (d *dbTaskSearcher) query(opts *taskSearchOptions) (*taskQuery, error) {
 	// which means re-building the filter against the parent_tasks alias. Compute it
 	// before convertFiltersToDBFilterCond mutates the shared filter field names.
 	var subtaskRootCond builder.Cond
+	var openSubtasksOnly bool
 	if expandSubtasks {
+		openSubtasksOnly = onlyMatchesOpenTasks(opts.parsedFilters)
 		var err error
 		subtaskRootCond, err = d.buildSubtaskRootCondition(opts)
 		if err != nil {
@@ -721,6 +751,7 @@ func (d *dbTaskSearcher) query(opts *taskSearchOptions) (*taskQuery, error) {
 		cond:                   cond,
 		joinTaskBuckets:        joinTaskBuckets,
 		expandSubtasks:         expandSubtasks,
+		openSubtasksOnly:       openSubtasksOnly,
 		rankByRelevance:        rankByRelevance,
 		relevanceSortRequested: relevanceSortRequested,
 	}, nil
@@ -825,7 +856,7 @@ func (d *dbTaskSearcher) Search(opts *taskSearchOptions) (tasks []*Task, totalCo
 			taskIDs = append(taskIDs, task.ID)
 		}
 
-		subtasks, err := d.fetchAccessibleSubtasks(taskIDs)
+		subtasks, err := d.fetchAccessibleSubtasks(taskIDs, q.openSubtasksOnly)
 		if err != nil {
 			return nil, totalCount, err
 		}

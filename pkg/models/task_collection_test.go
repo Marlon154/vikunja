@@ -2356,6 +2356,141 @@ func TestTaskCollection_ExpandSubtasksFilterMatchesParentOnly(t *testing.T) {
 	assert.Len(t, tasks, 2)
 }
 
+// Expanded subtasks ride along whether or not they match the filter, but a filter for
+// open tasks must not bring done ones back in.
+func TestTaskCollection_ExpandSubtasksDone(t *testing.T) {
+	u := &user.User{ID: 1}
+
+	for _, tt := range []struct {
+		name    string
+		filter  string
+		hasDone bool
+	}{
+		{
+			name:    "no filter",
+			filter:  "",
+			hasDone: true,
+		},
+		{
+			name:    "filter without done",
+			filter:  "priority = 5",
+			hasDone: true,
+		},
+		{
+			name:    "open only",
+			filter:  "done = false",
+			hasDone: false,
+		},
+		{
+			name:    "open only, negated",
+			filter:  "done != true",
+			hasDone: false,
+		},
+		{
+			name:    "open only, merged with a view filter",
+			filter:  "(priority = 5) && (done = false)",
+			hasDone: false,
+		},
+		{
+			name:    "done or matching something else",
+			filter:  "done = false || priority = 5",
+			hasDone: true,
+		},
+		{
+			name:    "open in every alternative",
+			filter:  "(done = false && priority = 5) || (done = false && priority = 4)",
+			hasDone: false,
+		},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			project, parent, sub := setupSubtaskExpansionFixture(t, u, "done-subtask", func(parent, sub *Task) {
+				parent.Priority = 5
+				sub.Done = true
+			})
+
+			s := db.NewSession()
+			defer s.Close()
+
+			openSub := &Task{
+				Title:       "open sub",
+				ProjectID:   project.ID,
+				CreatedByID: u.ID,
+				Index:       3,
+			}
+			_, err := s.Insert(openSub)
+			require.NoError(t, err)
+			rel := &TaskRelation{
+				TaskID:       parent.ID,
+				OtherTaskID:  openSub.ID,
+				RelationKind: RelationKindSubtask,
+			}
+			require.NoError(t, rel.Create(s, u))
+			require.NoError(t, s.Commit())
+
+			filters, err := getTaskFiltersFromFilterString(tt.filter, "")
+			require.NoError(t, err)
+			tasks, _, total, err := getRawTasksForProjects(s, []*Project{project}, u, &taskSearchOptions{
+				expand:        []TaskCollectionExpandable{TaskCollectionExpandSubtasks},
+				parsedFilters: filters,
+			})
+			require.NoError(t, err)
+
+			assert.Equal(t, int64(1), total, "only the parent is a root")
+			want := map[int64]bool{
+				parent.ID:  true,
+				openSub.ID: true,
+			}
+			if tt.hasDone {
+				want[sub.ID] = true
+			}
+			assert.Equal(t, want, taskIDsOf(tasks))
+			assert.Len(t, tasks, len(want), "no task is returned twice")
+		})
+	}
+}
+
+// An open task below a hidden done one has to stay reachable.
+func TestTaskCollection_ExpandSubtasksOpenBelowDone(t *testing.T) {
+	u := &user.User{ID: 1}
+	project, parent, done := setupSubtaskExpansionFixture(t, u, "open-below-done", func(_, sub *Task) {
+		sub.Done = true
+	})
+
+	s := db.NewSession()
+	defer s.Close()
+
+	open := &Task{
+		Title:       "open below done",
+		ProjectID:   project.ID,
+		CreatedByID: u.ID,
+		Index:       3,
+	}
+	_, err := s.Insert(open)
+	require.NoError(t, err)
+	rel := &TaskRelation{
+		TaskID:       done.ID,
+		OtherTaskID:  open.ID,
+		RelationKind: RelationKindSubtask,
+	}
+	require.NoError(t, rel.Create(s, u))
+	require.NoError(t, s.Commit())
+
+	filters, err := getTaskFiltersFromFilterString("done = false", "")
+	require.NoError(t, err)
+	tasks, _, total, err := getRawTasksForProjects(s, []*Project{project}, u, &taskSearchOptions{
+		expand:        []TaskCollectionExpandable{TaskCollectionExpandSubtasks},
+		parsedFilters: filters,
+	})
+	require.NoError(t, err)
+
+	assert.Equal(t, int64(2), total, "the open task is a root of its own")
+	assert.Len(t, tasks, 2)
+	assert.Equal(t, map[int64]bool{
+		parent.ID: true,
+		open.ID:   true,
+	}, taskIDsOf(tasks))
+}
+
 // setupSubtaskExpansionFixture creates a project with a parent task, a subtask and
 // the relation linking them, for tests of the subtask-expansion root condition.
 // apply, if non-nil, mutates parent and sub before they're inserted.

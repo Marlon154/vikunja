@@ -53,7 +53,8 @@ type TaskCollection struct {
 
 	// If set to `subtasks`, Vikunja will fetch only tasks which do not have subtasks and then in a
 	// second step, will fetch all of these subtasks. This may result in more tasks than the
-	// pagination limit being returned, but all subtasks will be present in the response.
+	// pagination limit being returned, but all subtasks will be present in the response,
+	// except for done ones when the filter only matches open tasks.
 	// If set to `buckets`, the buckets of each task will be present in the response.
 	// If set to `reactions`, the reactions of each task will be present in the response.
 	// If set to `comments`, the first 50 comments of each task will be present in the response.
