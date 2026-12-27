@@ -18,13 +18,12 @@ package gitea
 
 import (
 	"errors"
-	"net/url"
-	"regexp"
 	"slices"
 	"strings"
 
 	"code.vikunja.io/api/pkg/models"
 	"code.vikunja.io/api/pkg/modules/integrations/issues"
+	"code.vikunja.io/api/pkg/modules/integrations/remote"
 )
 
 const (
@@ -33,8 +32,6 @@ const (
 )
 
 var (
-	namePattern = regexp.MustCompile(`^[A-Za-z0-9._-]+$`)
-
 	// Pages of a repository whose url users are likely to copy.
 	repositoryPages = []string{"issues", "pulls", "src"}
 
@@ -73,16 +70,11 @@ func parseSettings(raw map[string]any) (*issues.Settings, *repository, error) {
 // parseRepository accepts the url of the repository and of its most common pages. Everything before the owner is
 // taken as the path Gitea runs below.
 func parseRepository(value string) (*repository, error) {
-	value = strings.TrimSpace(value)
-	if !strings.Contains(value, "://") {
-		value = "https://" + value
-	}
-	parsed, err := url.Parse(value)
-	if err != nil || parsed.Host == "" || parsed.Scheme != "https" && parsed.Scheme != "http" {
+	host, path, err := remote.SplitURL(value)
+	if err != nil {
 		return nil, errInvalidRepository
 	}
 
-	path := strings.Split(strings.Trim(parsed.Path, "/"), "/")
 	for i := 2; i < len(path); i++ {
 		if slices.Contains(repositoryPages, path[i]) {
 			path = path[:i]
@@ -94,13 +86,11 @@ func parseRepository(value string) (*repository, error) {
 	}
 	last := len(path) - 1
 	path[last] = strings.TrimSuffix(path[last], ".git")
-	for _, segment := range path {
-		if !namePattern.MatchString(segment) || segment == "." || segment == ".." {
-			return nil, errInvalidRepository
-		}
+	if !remote.ArePlainSegments(path) {
+		return nil, errInvalidRepository
 	}
 
-	server := strings.Join(append([]string{parsed.Scheme + "://" + strings.ToLower(parsed.Host)}, path[:last-1]...), "/")
+	server := strings.Join(append([]string{host}, path[:last-1]...), "/")
 	if len(server) > maxServerLength {
 		return nil, errInvalidRepository
 	}

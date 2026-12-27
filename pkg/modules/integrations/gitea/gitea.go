@@ -20,7 +20,6 @@ package gitea
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -32,10 +31,8 @@ import (
 
 	"code.vikunja.io/api/pkg/models"
 	"code.vikunja.io/api/pkg/modules/integrations/issues"
-	"code.vikunja.io/api/pkg/modules/migration"
+	"code.vikunja.io/api/pkg/modules/integrations/remote"
 	"code.vikunja.io/api/pkg/utils"
-
-	"code.dny.dev/ssrf"
 )
 
 const (
@@ -222,14 +219,5 @@ func (p *Provider) fetchPage(ctx context.Context, repo *repository, token string
 	req.Header.Set("Accept", "application/json")
 	req.Header.Set("Authorization", "token "+strings.TrimSpace(token))
 
-	client := *p.client
-	client.CheckRedirect = migration.RedirectPolicy(req.URL)
-	page, err := issues.FetchPage[issue](&client, req)
-	if errors.Is(err, ssrf.ErrProhibitedIP) {
-		return nil, &models.IntegrationFetchError{
-			Code: models.IntegrationErrorHostNotAllowed,
-			Err:  err,
-		}
-	}
-	return page, err
+	return issues.FetchPage[issue](remote.SameHostClient(p.client, req.URL), req)
 }
