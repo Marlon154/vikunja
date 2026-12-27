@@ -1,4 +1,4 @@
-import {keywordItemAtCaret, type RelationKeyword} from './keywordParser'
+import {keywordItemAtCaret, looseKeywordItemAtCaret, type RelationKeyword} from './keywordParser'
 import {completePhrases, type PhraseCompletion} from './phrases'
 import {PREFIX_KINDS, toSyntax, type PrefixesInput} from './prefixes'
 import {escapeRegExp} from './textCleanup'
@@ -13,7 +13,7 @@ export interface ActiveToken {
 	to: number,
 	prefix: string,
 	quote: '"' | '\'' | '',
-	/** Dates, repeats and durations only: the phrases that complete what was typed. */
+	/** Dates, repeats, durations and keywords only: the phrases that complete what was typed. */
 	phrases: PhraseCompletion[],
 	/** Relations only. */
 	keyword?: RelationKeyword,
@@ -25,9 +25,19 @@ function restOfItem(after: string, quote: string): string {
 	return closing === -1 ? after.match(/^[^ ]*/)?.[0] ?? '' : after.slice(0, closing + 1)
 }
 
+function lineAt(text: string, caret: number) {
+	const start = text.lastIndexOf('\n', caret - 1) + 1
+	const end = text.indexOf('\n', caret)
+	return {
+		start,
+		before: text.slice(start, caret),
+		after: text.slice(caret, end === -1 ? text.length : end),
+	}
+}
+
 /**
  * The quick add token the caret is in, if suggestions make sense there: a prefix item being typed,
- * or the start of a date, repeat or duration phrase.
+ * or the start of a date, repeat or duration phrase or of a relation's keyword.
  */
 export function getActiveToken(text: string, caret: number, prefixesInput: PrefixesInput): ActiveToken | null {
 	const prefixes = toSyntax(prefixesInput)
@@ -35,10 +45,7 @@ export function getActiveToken(text: string, caret: number, prefixesInput: Prefi
 		return null
 	}
 
-	const lineStart = text.lastIndexOf('\n', caret - 1) + 1
-	const lineEnd = text.indexOf('\n', caret)
-	const before = text.slice(lineStart, caret)
-	const after = text.slice(caret, lineEnd === -1 ? text.length : lineEnd)
+	const {before, after} = lineAt(text, caret)
 
 	const keywordItem = keywordItemAtCaret(before, prefixes.languages)
 	if (keywordItem) {
@@ -103,6 +110,33 @@ export function getActiveToken(text: string, caret: number, prefixesInput: Prefi
 		prefix: '',
 		quote: '',
 		phrases: completion.phrases,
+	}
+}
+
+/**
+ * The relation the caret may be in if its name goes on past a space, like "after:Buy pa" or "after: buy".
+ * Quick add ends an unquoted name at the space, so this only is one if a task has such a name.
+ */
+export function getLooseRelationToken(text: string, caret: number, prefixesInput: PrefixesInput): ActiveToken | null {
+	const prefixes = toSyntax(prefixesInput)
+	if (prefixes === undefined) {
+		return null
+	}
+	const {start, before, after} = lineAt(text, caret)
+	const item = looseKeywordItemAtCaret(before, prefixes.languages)
+	if (item === null || item.keyword === 'place') {
+		return null
+	}
+	const {keyword, prefix, quote, query, from} = item
+	return {
+		kind: 'relation',
+		keyword,
+		query,
+		from: start + from,
+		to: caret + restOfItem(after, quote).length,
+		prefix,
+		quote,
+		phrases: [],
 	}
 }
 

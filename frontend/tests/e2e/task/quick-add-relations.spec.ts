@@ -37,6 +37,40 @@ test.describe('Relations in quick add', () => {
 		await expect(relationsHeading(page).first()).toContainText(/Follows\s*.*Buy paint/s)
 	})
 
+	for (const typed of ['related:Buy pa', 'related: buy']) {
+		test(`suggests tasks for a name typed like "${typed}"`, async ({authenticatedPage: page}) => {
+			await page.goto('/projects/1/1')
+			const input = page.locator('.task-add textarea')
+
+			await input.pressSequentially(`Paint walls ${typed}`)
+			await expect(options(page)).toHaveText(['Buy paint'])
+			await input.press('Enter')
+			await expect(input).toHaveValue('Paint walls related:"Buy paint" ')
+			await expect(page.locator('.quick-add-preview')).toContainText(/Related to\s*Buy paint/)
+		})
+	}
+
+	test('suggests the words for relations', async ({authenticatedPage: page}) => {
+		await page.goto('/projects/1/1')
+		const input = page.locator('.task-add textarea')
+
+		await input.pressSequentially('Paint walls rel')
+		await expect(options(page)).toHaveText([/^related:\s*Related to/])
+		await input.press('Tab')
+		await expect(input).toHaveValue('Paint walls related:')
+		await expect(options(page)).toHaveText(['Buy paint', 'Renovate'])
+		await input.press('ArrowDown')
+		await input.press('Enter')
+		await expect(input).toHaveValue('Paint walls related:Renovate ')
+
+		// They are ordinary words too, so Enter creates the task.
+		await input.fill('')
+		await input.pressSequentially('Look after')
+		await expect(options(page)).toHaveText([/^after:/])
+		await input.press('Enter')
+		await expect(page.locator('.tasks .task').getByText('Look after', {exact: true})).toBeVisible()
+	})
+
 	test('puts a new task below its parent in the list', async ({authenticatedPage: page}) => {
 		await page.goto('/projects/1/1')
 		const input = page.locator('.task-add textarea')

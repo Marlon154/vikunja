@@ -57,7 +57,7 @@ export const GERMAN_PHRASES: LanguagePhrases = {
 			],
 		},
 	],
-	commonWords: ['am', 'die', 'dies', 'diese', 'dieses', 'mit', 'übe', 'über', 'all', 'alle'],
+	commonWords: ['am', 'die', 'dies', 'diese', 'dieses', 'mit', 'übe', 'über', 'all', 'alle', 'und'],
 	priorities: ['niedrig', 'mittel', 'hoch', 'dringend', 'jetzt erledigen'],
 	examples: {
 		dates: ['morgen', 'nächsten Montag um 9', '17. Februar', 'in 3 Tagen'],

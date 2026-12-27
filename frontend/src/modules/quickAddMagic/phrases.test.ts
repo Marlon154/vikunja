@@ -116,6 +116,18 @@ describe('completePhrases', () => {
 		expect(complete(before)).toBeUndefined()
 	})
 
+	it('completes the words for relations', () => {
+		expect(complete('Paint rel')).toEqual(['related:'])
+		expect(complete('Paint after')).toEqual(['after:'])
+		expect(complete('Streichen blockiert')).toEqual(['blockiert-von:'])
+		expect(complete('Paint after:')).toBeUndefined()
+	})
+
+	it('does not take a German "und" for the start of "under:"', () => {
+		expect(complete('Brot und')).toBeUndefined()
+		expect(complete('Brot unde')).toEqual(['under:'])
+	})
+
 	it('knows no phrase without a language', () => {
 		expect(complete('Paket morg', [])).toBeUndefined()
 		expect(complete('Paket in 3', [])).toBeUndefined()

@@ -176,6 +176,7 @@ const headings: Record<QuickAddTokenKind, string> = {
 	date: 'task.quickAddMagic.suggestions.date',
 	repeat: 'task.quickAddMagic.suggestions.repeat',
 	duration: 'task.attributes.duration',
+	keyword: 'task.attributes.relatedTasks',
 	relation: RELATION_LABELS.related,
 	place: 'place.title',
 }
