@@ -28,7 +28,6 @@ import (
 	"time"
 
 	"code.vikunja.io/api/pkg/config"
-	"code.vikunja.io/api/pkg/db"
 	"code.vikunja.io/api/pkg/log"
 	"code.vikunja.io/api/pkg/models"
 	"code.vikunja.io/api/pkg/modules/migration"
@@ -429,21 +428,6 @@ func convertMicrosoftTodoData(todoData []*project, loc *time.Location) (vikunjsS
 // @Success 200 {object} models.Message "A message telling you everything was migrated successfully."
 // @Failure 500 {object} models.Message "Internal server error"
 // @Router /migration/microsoft-todo/migrate [post]
-// Loaded from the DB because the migration event's user is JSON-decoded and Timezone is json:"-".
-func userLocation(userID int64) (*time.Location, error) {
-	s := db.NewSession()
-	defer s.Close()
-
-	u, err := user.GetUserByID(s, userID)
-	if err != nil {
-		return nil, err
-	}
-	if u.Timezone == "" {
-		return config.GetTimeZone(), nil
-	}
-	return time.LoadLocation(u.Timezone)
-}
-
 func (m *Migration) Migrate(user *user.User) (err error) {
 
 	log.Debugf("[Microsoft Todo Migration] Start Microsoft Todo migration for user %d", user.ID)
@@ -467,7 +451,7 @@ func (m *Migration) Migrate(user *user.User) (err error) {
 	log.Debugf("[Microsoft Todo Migration] Got Microsoft Todo data")
 	log.Debugf("[Microsoft Todo Migration] Start converting Microsoft Todo data")
 
-	loc, err := userLocation(user.ID)
+	loc, err := migration.UserLocation(user.ID)
 	if err != nil {
 		return err
 	}
