@@ -258,6 +258,7 @@ func init() {
 		"IntegrationErrorAuth":                             reflect.ValueOf(models.IntegrationErrorAuth),
 		"IntegrationErrorConfig":                           reflect.ValueOf(models.IntegrationErrorConfig),
 		"IntegrationErrorCredential":                       reflect.ValueOf(models.IntegrationErrorCredential),
+		"IntegrationErrorHostNotAllowed":                   reflect.ValueOf(models.IntegrationErrorHostNotAllowed),
 		"IntegrationErrorInternal":                         reflect.ValueOf(models.IntegrationErrorInternal),
 		"IntegrationErrorNotFound":                         reflect.ValueOf(models.IntegrationErrorNotFound),
 		"IntegrationErrorOwnerAccess":                      reflect.ValueOf(models.IntegrationErrorOwnerAccess),

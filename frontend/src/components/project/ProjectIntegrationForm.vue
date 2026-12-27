@@ -6,8 +6,8 @@ import type {ProjectIntegration} from '@/client/generated'
 import {
 	useConnectProjectIntegrationMutation,
 	useSaveProjectIntegrationMutation,
-	type GithubConfig,
 	type IntegrationProvider,
+	type IssuesConfig,
 	type OutlookConfig,
 } from '@/client/queries/projectIntegrations'
 import BaseButton from '@/components/base/BaseButton.vue'
@@ -41,7 +41,7 @@ const isSaving = computed(() =>
 	saveMutation.isPending.value || connectMutation.isPending.value || isLeaving.value)
 
 function createDraft() {
-	const config = props.integration?.config as (GithubConfig & OutlookConfig) | undefined
+	const config = props.integration?.config as (IssuesConfig & OutlookConfig) | undefined
 	return {
 		repository: config?.repository ?? '',
 		token: '',
@@ -64,15 +64,31 @@ const needsSignIn = computed(() => props.provider === 'outlook' && (
 	['auth_failed', 'credential_unreadable'].includes(props.integration.last_error ?? '')
 ))
 
-const FIELD_ERRORS: Record<string, string> = {
+const PROVIDER_TEXTS = {
+	github: {
+		repositoryPlaceholder: 'project.integrations.repositoryPlaceholder',
+		repositoryInvalid: 'project.integrations.repositoryInvalid',
+		tokenHint: 'project.integrations.tokenHint',
+		assigneeHint: 'project.integrations.assigneeHint',
+	},
+	gitea: {
+		repositoryPlaceholder: 'project.integrations.gitea.repositoryPlaceholder',
+		repositoryInvalid: 'project.integrations.gitea.repositoryInvalid',
+		tokenHint: 'project.integrations.gitea.tokenHint',
+		assigneeHint: 'project.integrations.gitea.assigneeHint',
+	},
+} satisfies Record<Exclude<IntegrationProvider, 'outlook'>, Record<string, string>>
+const texts = computed(() => PROVIDER_TEXTS[props.provider === 'gitea' ? 'gitea' : 'github'])
+
+const fieldErrors = computed<Record<string, string>>(() => ({
 	'config.days_ahead': 'project.integrations.outlook.daysAheadInvalid',
-	'config.repository': 'project.integrations.repositoryInvalid',
+	'config.repository': texts.value.repositoryInvalid,
 	credential: 'project.integrations.tokenRequired',
 	poll_interval_minutes: 'project.integrations.pollIntervalInvalid',
-}
+}))
 const errors = ref<Record<string, string>>({})
 
-function buildConfig(): GithubConfig | OutlookConfig {
+function buildConfig(): IssuesConfig | OutlookConfig {
 	if (props.provider === 'outlook') {
 		return {
 			days_ahead: Number(draft.value.daysAhead),
@@ -125,8 +141,8 @@ async function save() {
 	} catch (e) {
 		errors.value = Object.fromEntries(
 			Object.keys(parseValidationErrors(e as ValidationError))
-				.filter(field => field in FIELD_ERRORS)
-				.map(field => [field, t(FIELD_ERRORS[field])]),
+				.filter(field => field in fieldErrors.value)
+				.map(field => [field, t(fieldErrors.value[field])]),
 		)
 		return
 	}
@@ -179,7 +195,7 @@ async function save() {
 				id="integration-repository"
 				v-model="draft.repository"
 				:label="$t('project.integrations.repository')"
-				:placeholder="$t('project.integrations.repositoryPlaceholder')"
+				:placeholder="$t(texts.repositoryPlaceholder)"
 				:error="errors['config.repository']"
 				aria-describedby="integration-repository-help"
 				type="text"
@@ -207,8 +223,11 @@ async function save() {
 				id="integration-token-help"
 				class="help"
 			>
-				{{ $t('project.integrations.tokenHint') }}
-				<BaseButton href="https://github.com/settings/personal-access-tokens/new">
+				{{ $t(texts.tokenHint) }}
+				<BaseButton
+					v-if="provider === 'github'"
+					href="https://github.com/settings/personal-access-tokens/new"
+				>
 					{{ $t('project.integrations.tokenCreate') }}
 				</BaseButton>
 			</p>
@@ -238,7 +257,7 @@ async function save() {
 				id="integration-assignee-help"
 				class="help"
 			>
-				{{ $t('project.integrations.assigneeHint') }}
+				{{ $t(texts.assigneeHint) }}
 			</p>
 		</template>
 		<FormField

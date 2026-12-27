@@ -1808,7 +1808,7 @@ export const projectIntegrationsList = <ThrowOnError extends boolean = true>(opt
  *
  * The available providers are listed as integration_providers in the info endpoint.
  *
- * github imports issues. Its credential is a personal access token, and its config has these keys: repository (required, owner/name or a url), labels (a list, issues need all of them), assignee (a username, none or *) and include_pull_requests (off by default).
+ * github and gitea import issues. Their credential is an access token, and their config has these keys: repository (required, a url, or owner/name on github.com), labels (a list, issues need all of them), assignee (a username, on github also none or *) and include_pull_requests (off by default).
  *
  * outlook imports the events of the user's main calendar. It has no credential, use the connect endpoint after creating it. Its config has these keys: days_ahead (1 to 90, defaults to 30) and include_private (off by default).
  */

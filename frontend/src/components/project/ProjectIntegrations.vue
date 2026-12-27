@@ -10,8 +10,8 @@ import {
 	useDeleteProjectIntegrationMutation,
 	useProjectIntegrationSyncedMutation,
 	useSyncProjectIntegrationMutation,
-	type GithubConfig,
 	type IntegrationProvider,
+	type IssuesConfig,
 } from '@/client/queries/projectIntegrations'
 import BaseButton from '@/components/base/BaseButton.vue'
 import PaginationEmit from '@/components/misc/PaginationEmit.vue'
@@ -33,6 +33,10 @@ const CREATE_BUTTONS: {provider: IntegrationProvider, label: string}[] = [
 	{
 		provider: 'github',
 		label: 'project.integrations.create',
+	},
+	{
+		provider: 'gitea',
+		label: 'project.integrations.gitea.create',
 	},
 	{
 		provider: 'outlook',
@@ -68,12 +72,12 @@ const editing = ref<{provider: IntegrationProvider, integration?: ProjectIntegra
 const integrationToDelete = ref<ProjectIntegration>()
 
 function repositoryOf(integration: ProjectIntegration): string {
-	return (integration.config as GithubConfig).repository
+	return (integration.config as IssuesConfig).repository
 }
 
 function repositoryUrl(integration: ProjectIntegration): string {
 	const repository = repositoryOf(integration)
-	return repository.startsWith('https://') ? repository : `https://github.com/${repository}`
+	return repository.includes('://') ? repository : `https://github.com/${repository}`
 }
 
 function errorText(integration: ProjectIntegration): string {

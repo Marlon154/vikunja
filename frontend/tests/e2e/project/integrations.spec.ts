@@ -72,6 +72,54 @@ test.describe('Project integrations', () => {
 		await expect(row).toHaveCount(0)
 	})
 
+	test('creates and edits a Gitea integration', async ({authenticatedPage: page, apiContext, userToken}) => {
+		await page.goto('/projects/1/settings/integrations')
+		await page.getByRole('button', {name: 'Add Gitea repository'}).click()
+
+		await page.getByLabel('Repository').fill('owner/repo')
+		await page.getByLabel('Personal access token').fill('e2e-token')
+		// Keeps the server from contacting the host.
+		await page.getByLabel('Sync automatically').uncheck()
+		await page.getByRole('button', {name: 'Save'}).click()
+		await expect(page.getByText('Enter the full URL of the repository')).toBeVisible()
+
+		await page.getByLabel('Repository').fill('http://gitea.example.com:3000/owner/repo/issues')
+		await page.getByRole('button', {name: 'Save'}).click()
+
+		const row = page.locator('table.table tbody tr')
+		await expect(row.getByRole('link', {name: 'owner/repo'}))
+			.toHaveAttribute('href', 'http://gitea.example.com:3000/owner/repo')
+
+		await row.getByRole('button', {name: 'Edit'}).click()
+		await expect(page.getByText('Create one in Gitea')).toBeVisible()
+		await page.getByLabel('Labels').fill('bug')
+		await page.getByRole('button', {name: 'Save'}).click()
+		await expect(page.getByLabel('Labels')).toHaveCount(0)
+		expect(await storedIntegrations(apiContext, userToken)).toEqual([
+			expect.objectContaining({
+				provider: 'gitea',
+				config: {
+					repository: 'http://gitea.example.com:3000/owner/repo',
+					labels: ['bug'],
+				},
+				has_credential: true,
+			}),
+		])
+	})
+
+	test('explains that a private Gitea server is blocked', async ({authenticatedPage: page, currentUser}) => {
+		await ProjectIntegrationFactory.create(1, {
+			owner_id: currentUser.id,
+			provider: 'gitea',
+			config: JSON.stringify({repository: 'http://gitea:3000/owner/repo'}),
+			last_error: 'host_not_allowed',
+		})
+
+		await page.goto('/projects/1/settings/integrations')
+
+		await expect(page.locator('table.table tbody tr')).toContainText('private or local address')
+	})
+
 	test('shows why a sync failed and starts a new one', async ({authenticatedPage: page, currentUser, apiContext, userToken}) => {
 		await ProjectIntegrationFactory.create(1, {
 			owner_id: currentUser.id,
