@@ -51,7 +51,8 @@ base `69a5f97`, v2.9.1); upstream had nothing beyond it at the sync on 2026-12-2
 `prod` carries the 275 non-merge commits counted on 2026-12-18 plus the post-sync fix-up `5785a06`, the five
 commits of [0014](0014-task-relations.md), the ten commits of [0015](0015-github-issue-import.md), the eight commits
 of [0016](0016-quick-add-languages.md), the six commits of [0017](0017-outlook-calendar-import.md), the three of
-[0018](0018-gitea-issue-import.md), the 17 of [0019](0019-places.md), `91ba488` ([0013](0013-dashboard-focus-day-plan.md)), the 2026-12-25 sync's fix-ups `ce7387b` and `f0b1675`, and this log's commits (not
+[0018](0018-gitea-issue-import.md), the 17 of [0019](0019-places.md), `b2c1d1e` ([0016](0016-quick-add-languages.md)) and `bb718fe`
+([0014](0014-task-relations.md)), `91ba488` ([0013](0013-dashboard-focus-day-plan.md)), the 2026-12-25 sync's fix-ups `ce7387b` and `f0b1675`, and this log's commits (not
 re-counted: the clone used for the 2026-12-21 sync was shallow).
 All fork features are listed in the records below.
 

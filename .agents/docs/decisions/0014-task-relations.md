@@ -7,7 +7,8 @@
   depends on the planner ([0001](0001-planner-view.md), [0012](0012-planner-project-view.md)) and the dashboard
   ([0013](0013-dashboard-focus-day-plan.md)).
 - **Commits:** `1cd5d90` (hold gesture, Kanban display, settings), `c382b16` (planner), `65644b5` (waiting tasks, next
-  task), `bf3a00a` (quick add), `71f56d5` (e2e follow-up)
+  task), `bf3a00a` (quick add), `71f56d5` (e2e follow-up),
+  `bb718fe` (names past a space and the keywords in the suggestions, 2026-12-27)
 - **Touches:** Frontend only, no API or DB change. New key `task_drag` in `frontend_settings`. New
   `useTaskRelationHold.ts`, `useTaskRelationDrop.ts`, `nextTask.ts`, `taskRelations.ts`, `kanbanSubtasks.ts`,
   `taskDragSettings.ts`, `namedTask.ts`, `quickAddMagic/relationParser.ts`, `plannerRelations.ts` and
@@ -41,6 +42,11 @@ also in the planner. They picked from a list of ideas and tried the hold timings
   or to choose a time for it (`/planner?plan=<id>`).
 - **Quick add**: `under:`, `after:`, `blocked:` and `related:` with a title (quoted if it has spaces), an identifier or
   an id. Suggestions list open tasks. A name no task has stays in the title, at its end, and the preview says so.
+- **Quick add, names past a space** (`bb718fe`): the list closed at the first space, and nothing offered the keywords.
+  Now `related:Buy pa` and `related: buy` list tasks too, as long as an open task matches all that was typed; a pick
+  puts the name in quotes. Right after a space Enter still creates the task, as the title may go on there. The keywords
+  complete like dates do: Tab accepts, Enter creates. What is parsed did not change, so without a pick an unquoted name
+  still ends at the space.
 
 ## Alternatives
 

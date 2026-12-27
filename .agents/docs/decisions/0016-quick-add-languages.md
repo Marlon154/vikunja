@@ -9,7 +9,8 @@
 - **Commits:** merge `8e4f63f`; `f7b2546` (parsers, suggestions, settings), `91846b2` (German strings), `e458190`
   (e2e). Merge `de82f67` on 2026-12-24: `b37b6f3` (the fork's other German strings), `ab7e299` (planner dates on
   phones, all-day label), `2f332ed` (quotes in the suggestions). Merge `59fe036` on 2026-12-24: `b61d9a9` (view
-  names), `8498548` (due date label)
+  names), `8498548` (due date label).
+  `b2c1d1e` (language names) on 2026-12-27
 - **Touches:** Frontend only, no API or DB change. New keys `quick_add_magic_languages` and
   `quick_add_magic_date_order` in `frontend_settings`. New `languages.ts`, `dateOrder.ts`, `timeParser.ts`, `phrases.ts`
   and `german/` in `quickAddMagic/`, whose other parsers now take the languages. `de-DE.json`. `getProjectViewTitle` in
@@ -26,7 +27,8 @@ means December 7.
 ## Decision
 
 - **Languages**: titles are read, and phrases suggested, in every chosen language at once, also mixed within one title
-  ("Review tomorrow um 14 Uhr"). Settings > General has a checkbox per language. Without a choice it is English and the
+  ("Review tomorrow um 14 Uhr"). Settings > General has a checkbox per language,
+  named in the interface language ("German", not "Deutsch", in English; `b2c1d1e`). Without a choice it is English and the
   interface language, so an English interface behaves as before.
 - **German** covers days, dates, times of day, repeats, durations, the names of the priorities, and the relations
   `unter:`, `nach:`, `blockiert-von:` and `verwandt:`. It is read before English, whose words German titles borrow
