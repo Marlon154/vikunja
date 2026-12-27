@@ -21,12 +21,14 @@ import User from '@/components/misc/User.vue'
 import ProjectIntegrationForm from '@/components/project/ProjectIntegrationForm.vue'
 import {useClampedPage} from '@/composables/useClampedPage'
 import {useDelayedLoading} from '@/composables/useDelayedLoading'
+import {useConfigStore} from '@/stores/config'
 
 const props = defineProps<{projectId: number}>()
 
 defineOptions({name: 'ProjectIntegrations'})
 
 const {t, te} = useI18n({useScope: 'global'})
+const configStore = useConfigStore()
 
 const CREATE_BUTTONS: {provider: IntegrationProvider, label: string}[] = [
 	{
@@ -41,7 +43,13 @@ const CREATE_BUTTONS: {provider: IntegrationProvider, label: string}[] = [
 		provider: 'mealie',
 		label: 'project.integrations.mealie.create',
 	},
+	{
+		provider: 'outlook',
+		label: 'project.integrations.outlook.create',
+	},
 ]
+const createButtons = computed(() => CREATE_BUTTONS.filter(({provider}) =>
+	configStore.integration_providers?.includes(provider)))
 
 const currentPage = ref(1)
 const {data, isPending, isPlaceholderData} = useQuery(computed(() =>
@@ -135,7 +143,7 @@ function doDelete() {
 			class="create-buttons mbe-4"
 		>
 			<XButton
-				v-for="{provider, label} in CREATE_BUTTONS"
+				v-for="{provider, label} in createButtons"
 				:key="provider"
 				icon="plus"
 				@click="editing = {provider}"
@@ -163,7 +171,13 @@ function doDelete() {
 						:key="integration.id"
 					>
 						<td class="source">
-							<BaseButton :href="sourceUrl(integration)">
+							<template v-if="integration.provider === 'outlook'">
+								{{ $t('project.integrations.outlook.name') }}
+							</template>
+							<BaseButton
+								v-else
+								:href="sourceUrl(integration)"
+							>
 								{{ sourceOf(integration) }}
 							</BaseButton>
 						</td>

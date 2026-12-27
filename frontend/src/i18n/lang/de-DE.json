@@ -794,7 +794,7 @@
 		},
 		"integrations": {
 			"title": "Integrationen",
-			"description": "Importiere Issues oder Einkaufslisten aus anderen Diensten als Aufgaben. Ändert sich dort etwas, zieht die Aufgabe nach. Vikunja ändert nie etwas in dem anderen Dienst.",
+			"description": "Importiere Issues, Kalendertermine oder Einkaufslisten aus anderen Diensten als Aufgaben. Ändert sich dort etwas, zieht die Aufgabe nach. Vikunja ändert nie etwas in dem anderen Dienst.",
 			"source": "Quelle",
 			"create": "GitHub-Repository hinzufügen",
 			"repository": "Repository",
@@ -865,7 +865,7 @@
 				}
 			},
 			"delete": "Diese Integration löschen",
-			"deleteText": "Es wird nichts mehr importiert und der gespeicherte Zugang wird gelöscht. Importierte Aufgaben bleiben in diesem Projekt. Wenn du dieselbe Quelle später wieder hinzufügst, wird alles, was dort noch offen ist, als neue Aufgabe importiert.",
+			"deleteText": "Es wird nichts mehr importiert und der gespeicherte Zugang wird gelöscht. Importierte Aufgaben bleiben in diesem Projekt. Wenn du dieselbe Quelle später wieder hinzufügst, wird alles als neue Aufgaben importiert.",
 			"deleteSuccess": "Die Integration wurde gelöscht."
 		},
 		"views": {

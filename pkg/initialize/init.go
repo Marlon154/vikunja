@@ -37,6 +37,7 @@ import (
 	"code.vikunja.io/api/pkg/modules/integrations/gitea"
 	"code.vikunja.io/api/pkg/modules/integrations/github"
 	"code.vikunja.io/api/pkg/modules/integrations/mealie"
+	"code.vikunja.io/api/pkg/modules/integrations/outlook"
 	"code.vikunja.io/api/pkg/modules/keyvalue"
 	migrationmodule "code.vikunja.io/api/pkg/modules/migration"
 	migrationHandler "code.vikunja.io/api/pkg/modules/migration/handler"
@@ -149,6 +150,11 @@ func FullInit() {
 		}
 		if err := models.RegisterIntegrationProvider(mealie.NewProvider()); err != nil {
 			log.Fatalf("Could not register the Mealie integration: %s", err)
+		}
+		if outlook.IsConfigured() {
+			if err := models.RegisterIntegrationProvider(outlook.NewProvider()); err != nil {
+				log.Fatalf("Could not register the Outlook integration: %s", err)
+			}
 		}
 	}
 

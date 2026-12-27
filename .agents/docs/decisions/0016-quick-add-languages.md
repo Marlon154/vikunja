@@ -2,7 +2,7 @@
 
 - **Status:** In prod
 - **Date:** 2026-12-23
-- **Branch:** `claude/inspiring-curie-yo8n26`
+- **Branch:** `feature/quick-add-languages`, named `claude/inspiring-curie-yo8n26` in the merges until 2026-12-25
 - **Upstream:** Upstream candidate, not offered. Builds on the suggestions ([0006](0006-quick-add-suggestions.md)), the
   weekday repeats ([0005](0005-calendar-repeat-units.md)), durations ([0011](0011-task-duration.md)) and relations
   ([0014](0014-task-relations.md)).

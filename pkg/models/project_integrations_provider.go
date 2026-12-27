@@ -21,6 +21,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
+	"slices"
 	"time"
 )
 
@@ -39,6 +41,16 @@ type IntegrationProvider interface {
 	Fetch(ctx context.Context, req *IntegrationFetchRequest) (*IntegrationFetchResult, error)
 }
 
+// IntegrationOAuthProvider is a provider whose credential comes from signing in to the service, instead of being
+// entered by the user. Its integrations are saved without a credential and connected afterwards.
+type IntegrationOAuthProvider interface {
+	IntegrationProvider
+	// AuthURL is where the user signs in. The verifier is for PKCE, only its challenge may be part of the url.
+	AuthURL(state string, verifier string) string
+	// ExchangeCode turns the code from the callback into the credential which Fetch gets.
+	ExchangeCode(ctx context.Context, code string, verifier string) (credential string, err error)
+}
+
 // IntegrationFetchRequest is what a provider gets to fetch one page.
 type IntegrationFetchRequest struct {
 	Config     map[string]any
@@ -47,6 +59,11 @@ type IntegrationFetchRequest struct {
 	// providers have to remember in it which settings it belongs to. After a change, they have to return all
 	// items which match the new settings, but also what was completed since the old cursor.
 	Cursor string
+	// Location is the timezone of the owner, for dates without a time.
+	Location *time.Location
+	// SaveCredential replaces the stored credential, for services which renew it. Call it before using the
+	// new credential, so it is not lost when the sync fails afterwards.
+	SaveCredential func(credential string) error
 }
 
 // IntegrationFetchResult is one page of external items. It is saved in one transaction together with the
@@ -70,6 +87,10 @@ type ExternalTask struct {
 	Title string
 	// Description is Markdown. Raw HTML in it is dropped.
 	Description string
+	// Dates are optional. They are saved with a precision of one second.
+	StartDate time.Time
+	EndDate   time.Time
+	DueDate   time.Time
 	// Done items are not imported, they only complete a task which was imported before.
 	Done bool
 }
@@ -125,6 +146,11 @@ func RegisterIntegrationProvider(provider IntegrationProvider) error {
 	}
 	integrationProviders[name] = provider
 	return nil
+}
+
+// IntegrationProviderNames returns the available providers in alphabetical order
+func IntegrationProviderNames() []string {
+	return slices.Sorted(maps.Keys(integrationProviders))
 }
 
 // DecodeIntegrationConfig reads the settings of an integration into a struct. Unknown keys are an error.

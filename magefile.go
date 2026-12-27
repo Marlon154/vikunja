@@ -668,6 +668,9 @@ func startE2EAPI(ctx context.Context, port int, rootDir, testingToken, frontendO
 		// Token refresh rejects origins matched only by the wildcard-port default.
 		"VIKUNJA_CORS_ENABLE=true",
 		fmt.Sprintf("VIKUNJA_CORS_ORIGINS=%s", frontendOrigin),
+		"VIKUNJA_INTEGRATIONS_OUTLOOK_TENANTID=e2e",
+		"VIKUNJA_INTEGRATIONS_OUTLOOK_CLIENTID=e2e",
+		"VIKUNJA_INTEGRATIONS_OUTLOOK_CLIENTSECRET=e2e",
 	)
 	cmd.Stdout = os.Stdout
 	cmd.Stderr = os.Stderr

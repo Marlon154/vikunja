@@ -4,6 +4,8 @@ import {
 	useMutation,
 } from '@tanstack/vue-query'
 import {
+	integrationsCallback,
+	projectIntegrationsConnect,
 	projectIntegrationsCreate,
 	projectIntegrationsDelete,
 	projectIntegrationsList,
@@ -40,7 +42,12 @@ export type MealieConfig = {
 	shopping_list: string,
 }
 
-export type IntegrationProvider = 'github' | 'gitea' | 'mealie'
+export type OutlookConfig = {
+	days_ahead?: number,
+	include_private?: boolean,
+}
+
+export type IntegrationProvider = 'github' | 'gitea' | 'mealie' | 'outlook'
 
 export const projectIntegrationKeys = {
 	project: (projectId: number) => ['project-integrations', 'list', projectId] as const,
@@ -129,6 +136,30 @@ export function syncProjectIntegrationMutationOptions() {
 	})
 }
 
+export function connectProjectIntegrationMutationOptions() {
+	return contextMutationOptions({
+		mutationFn: async ({projectId, id}: {projectId: number, id: number}) => (await projectIntegrationsConnect({
+			path: {
+				project: projectId,
+				integration: id,
+			},
+		})).data,
+	})
+}
+
+export function finishIntegrationConnectMutationOptions() {
+	return contextMutationOptions({
+		mutationFn: async (body: {code: string, state: string}) => (await integrationsCallback({body})).data,
+		onSuccess: ({project_id}, _input, client) => {
+			if (project_id !== undefined) {
+				client.invalidateQueries({queryKey: projectIntegrationKeys.project(project_id)})
+			}
+		},
+		// The page shows it.
+		toastError: () => false,
+	})
+}
+
 // A sync can change any task and bucket, so unlike after a task mutation, boards are fetched again.
 export function projectIntegrationSyncedMutationOptions() {
 	return contextMutationOptions({
@@ -141,6 +172,8 @@ export function projectIntegrationSyncedMutationOptions() {
 }
 
 export function useSaveProjectIntegrationMutation() { return useSecretMutation(saveProjectIntegrationMutationOptions()) }
+export function useConnectProjectIntegrationMutation() { return useSecretMutation(connectProjectIntegrationMutationOptions()) }
+export function useFinishIntegrationConnectMutation() { return useSecretMutation(finishIntegrationConnectMutationOptions()) }
 export function useDeleteProjectIntegrationMutation() { return useMutation(deleteProjectIntegrationMutationOptions()) }
 export function useSyncProjectIntegrationMutation() { return useMutation(syncProjectIntegrationMutationOptions()) }
 export function useProjectIntegrationSyncedMutation() { return useMutation(projectIntegrationSyncedMutationOptions()) }
