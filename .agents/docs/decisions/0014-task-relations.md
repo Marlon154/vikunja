@@ -57,3 +57,6 @@ Upstream changes to dragging in `ProjectList.vue`, `SingleTaskInProject.vue` and
 buckets are regrouped before they are shown, so a card's index there is not its index in the stored bucket. Relations
 are written into the cached lists and boards by `setRelationsEverywhere` in `taskCache.ts`. `parseTaskText` returns
 `relations`, which new callers have to handle or ignore.
+2026-12-25 sync: conflicts in `useKanban.ts` and `ProjectKanban.vue`. Upstream's `endDrag(snapshot)` only releases the
+order that belongs to the finished drop. Our grouping stays, relating by drop passes the snapshot too, and a drop on a
+held card takes a new snapshot after `dropOnHeldCard`, because that replaces the order on screen.

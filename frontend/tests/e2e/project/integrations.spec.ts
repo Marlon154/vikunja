@@ -72,6 +72,54 @@ test.describe('Project integrations', () => {
 		await expect(row).toHaveCount(0)
 	})
 
+	test('creates and edits a Gitea integration', async ({authenticatedPage: page, apiContext, userToken}) => {
+		await page.goto('/projects/1/settings/integrations')
+		await page.getByRole('button', {name: 'Add Gitea repository'}).click()
+
+		await page.getByLabel('Repository').fill('owner/repo')
+		await page.getByLabel('Personal access token').fill('e2e-token')
+		// Keeps the server from contacting the host.
+		await page.getByLabel('Sync automatically').uncheck()
+		await page.getByRole('button', {name: 'Save'}).click()
+		await expect(page.getByText('Enter the full URL of the repository')).toBeVisible()
+
+		await page.getByLabel('Repository').fill('http://gitea.example.com:3000/owner/repo/issues')
+		await page.getByRole('button', {name: 'Save'}).click()
+
+		const row = page.locator('table.table tbody tr')
+		await expect(row.getByRole('link', {name: 'owner/repo'}))
+			.toHaveAttribute('href', 'http://gitea.example.com:3000/owner/repo')
+
+		await row.getByRole('button', {name: 'Edit'}).click()
+		await expect(page.getByText('Create one in Gitea')).toBeVisible()
+		await page.getByLabel('Labels').fill('bug')
+		await page.getByRole('button', {name: 'Save'}).click()
+		await expect(page.getByLabel('Labels')).toHaveCount(0)
+		expect(await storedIntegrations(apiContext, userToken)).toEqual([
+			expect.objectContaining({
+				provider: 'gitea',
+				config: {
+					repository: 'http://gitea.example.com:3000/owner/repo',
+					labels: ['bug'],
+				},
+				has_credential: true,
+			}),
+		])
+	})
+
+	test('explains that a private Gitea server is blocked', async ({authenticatedPage: page, currentUser}) => {
+		await ProjectIntegrationFactory.create(1, {
+			owner_id: currentUser.id,
+			provider: 'gitea',
+			config: JSON.stringify({repository: 'http://gitea:3000/owner/repo'}),
+			last_error: 'host_not_allowed',
+		})
+
+		await page.goto('/projects/1/settings/integrations')
+
+		await expect(page.locator('table.table tbody tr')).toContainText('private or local address')
+	})
+
 	test('shows why a sync failed and starts a new one', async ({authenticatedPage: page, currentUser, apiContext, userToken}) => {
 		await ProjectIntegrationFactory.create(1, {
 			owner_id: currentUser.id,
@@ -88,6 +136,42 @@ test.describe('Project integrations', () => {
 		await expect(row).toContainText('Syncing')
 		const [stored] = await storedIntegrations(apiContext, userToken)
 		expect(new Date(stored.next_sync_at).getTime()).toBeLessThanOrEqual(Date.now())
+	})
+
+	test('adds an Outlook calendar by signing in to Microsoft', async ({authenticatedPage: page, apiContext, userToken}) => {
+		// The sign-in page itself. Going there is all this test can check without a Microsoft account.
+		await page.route('https://login.microsoftonline.com/**', route => route.fulfill({
+			contentType: 'text/html',
+			body: '<h1>Microsoft</h1>',
+		}))
+		await page.goto('/projects/1/settings/integrations')
+		await page.getByRole('button', {name: 'Add Outlook calendar'}).click()
+		await page.getByLabel('Days to import').fill('14')
+		await page.getByRole('button', {name: 'Save and sign in to Microsoft'}).click()
+
+		await expect(page.getByRole('heading', {name: 'Microsoft'})).toBeVisible()
+		const signIn = new URL(page.url())
+		expect(signIn.searchParams.get('scope')).toBe('offline_access Calendars.ReadBasic')
+		expect(signIn.searchParams.get('redirect_uri')).toMatch(/\/integrations\/outlook\/callback$/)
+		expect(signIn.searchParams.get('state')).toBeTruthy()
+		expect(await storedIntegrations(apiContext, userToken)).toEqual([
+			expect.objectContaining({
+				provider: 'outlook',
+				config: {days_ahead: 14},
+				has_credential: false,
+			}),
+		])
+
+		await page.goto('/projects/1/settings/integrations')
+		await expect(page.locator('table.table tbody tr')).toContainText('Outlook calendar')
+	})
+
+	test('explains why an Outlook calendar was not connected', async ({authenticatedPage: page}) => {
+		await page.goto('/integrations/outlook/callback?error=access_denied&state=unknown')
+		await expect(page.getByText('Microsoft did not grant access')).toBeVisible()
+
+		await page.goto('/integrations/outlook/callback?code=stolen&state=unknown')
+		await expect(page.getByText('This sign-in expired or was started by someone else')).toBeVisible()
 	})
 
 	test('is linked in the project menu', async ({authenticatedPage: page}) => {

@@ -14,8 +14,18 @@ export function useKanban(
 	const dragBuckets = ref<BucketResponse[] | null>(null)
 	const grouped = computed(() => groupBuckets(query.data.value?.buckets ?? []))
 	const buckets = computed(() => dragBuckets.value ?? grouped.value)
-	function startDrag() { dragBuckets.value = klona(grouped.value) }
-	function endDrag() { dragBuckets.value = null }
-	watch([() => toValue(project), () => toValue(view), () => toValue(params)], endDrag)
+
+	function startDrag() {
+		// A previous drop may still be saving the order shown on screen.
+		dragBuckets.value = klona(buckets.value)
+	}
+
+	function endDrag(snapshot: BucketResponse[] | null) {
+		if (dragBuckets.value === snapshot) dragBuckets.value = null
+	}
+
+	watch([() => toValue(project), () => toValue(view), () => toValue(params)], () => {
+		dragBuckets.value = null
+	})
 	return {...query, buckets, dragBuckets, startDrag, endDrag}
 }

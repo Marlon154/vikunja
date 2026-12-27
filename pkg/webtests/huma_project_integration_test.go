@@ -19,6 +19,8 @@ package webtests
 import (
 	"encoding/json"
 	"net/http"
+	"net/http/httptest"
+	"net/url"
 	"strconv"
 	"testing"
 	"time"
@@ -26,7 +28,11 @@ import (
 	"code.vikunja.io/api/pkg/config"
 	"code.vikunja.io/api/pkg/db"
 	"code.vikunja.io/api/pkg/models"
+	"code.vikunja.io/api/pkg/modules/integrations/gitea"
 	"code.vikunja.io/api/pkg/modules/integrations/github"
+	"code.vikunja.io/api/pkg/modules/integrations/outlook"
+
+	"code.vikunja.io/api/pkg/user"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -34,8 +40,14 @@ import (
 
 // Providers are registered once per process, by FullInit in production.
 func init() {
-	if err := models.RegisterIntegrationProvider(github.NewProvider()); err != nil {
-		panic(err)
+	for _, provider := range []models.IntegrationProvider{
+		gitea.NewProvider(),
+		github.NewProvider(),
+		outlook.NewProvider(),
+	} {
+		if err := models.RegisterIntegrationProvider(provider); err != nil {
+			panic(err)
+		}
 	}
 }
 
@@ -105,6 +117,13 @@ func TestHumaProjectIntegration(t *testing.T) {
 			assert.Contains(t, rec.Body.String(), `"has_credential":true`)
 			assert.NotContains(t, rec.Body.String(), "secret-token")
 		})
+		t.Run("Gitea", func(t *testing.T) {
+			rec, err := owned.testCreateWithUser(nil, nil, `{"provider":"gitea","config":{"repository":"gitea.example.com/owner/repo/issues","labels":["bug"]},"credential":"secret-token"}`)
+			require.NoError(t, err)
+			assert.Contains(t, rec.Body.String(), `"provider":"gitea"`)
+			assert.Contains(t, rec.Body.String(), `"config":{"labels":["bug"],"repository":"https://gitea.example.com/owner/repo"}`)
+			assert.NotContains(t, rec.Body.String(), "secret-token")
+		})
 		t.Run("Write share", func(t *testing.T) {
 			_, err := on("10").testCreateWithUser(nil, nil, validBody)
 			require.NoError(t, err)
@@ -118,9 +137,10 @@ func TestHumaProjectIntegration(t *testing.T) {
 			assert.Equal(t, http.StatusForbidden, getHTTPErrorCode(err))
 		})
 		for name, body := range map[string]string{
-			"Missing token":      `{"provider":"github","config":{"repository":"owner/repo"}}`,
-			"Invalid repository": `{"provider":"github","config":{"repository":"https://evil.example.com/owner/repo"},"credential":"token"}`,
-			"Unknown provider":   `{"provider":"unknown","config":{"repository":"owner/repo"},"credential":"token"}`,
+			"Missing token":        `{"provider":"github","config":{"repository":"owner/repo"}}`,
+			"Invalid repository":   `{"provider":"github","config":{"repository":"https://evil.example.com/owner/repo"},"credential":"token"}`,
+			"Gitea without a host": `{"provider":"gitea","config":{"repository":"owner/repo"},"credential":"token"}`,
+			"Unknown provider":     `{"provider":"unknown","config":{"repository":"owner/repo"},"credential":"token"}`,
 		} {
 			t.Run(name, func(t *testing.T) {
 				_, err := owned.testCreateWithUser(nil, nil, body)
@@ -165,6 +185,44 @@ func TestHumaProjectIntegration(t *testing.T) {
 		due, err := s.Where("next_sync_at <= ?", time.Now().UTC()).In("id", []int64{1, 2, 3}).Count(&models.ProjectIntegration{})
 		require.NoError(t, err)
 		assert.Equal(t, int64(2), due)
+	})
+
+	t.Run("Connect", func(t *testing.T) {
+		connect := func(projectID string, id string) *httptest.ResponseRecorder {
+			path := "/api/v2/projects/" + projectID + "/integrations/" + id + "/connect"
+			return humaRequest(t, owned.e, http.MethodPost, path, "", humaTokenFor(t, &testuser1), "")
+		}
+		callback := func(u *user.User, state string) int {
+			body := `{"code":"code","state":"` + state + `"}`
+			return humaRequest(t, owned.e, http.MethodPost, "/api/v2/integrations/callback", body, humaTokenFor(t, u), "").Code
+		}
+		rec, err := owned.testCreateWithUser(nil, nil, `{"provider":"outlook","config":{}}`)
+		require.NoError(t, err)
+		assert.Contains(t, rec.Body.String(), `"config":{"days_ahead":30}`)
+		assert.Contains(t, rec.Body.String(), `"has_credential":false`)
+		created := &models.ProjectIntegration{}
+		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), created))
+		id := strconv.FormatInt(created.ID, 10)
+
+		started := connect("1", id)
+		require.Equal(t, http.StatusOK, started.Code)
+		answer := struct {
+			URL string `json:"url"`
+		}{}
+		require.NoError(t, json.Unmarshal(started.Body.Bytes(), &answer))
+		authURL, err := url.Parse(answer.URL)
+		require.NoError(t, err)
+		assert.Equal(t, "login.microsoftonline.com", authURL.Host)
+		state := authURL.Query().Get("state")
+		require.NotEmpty(t, state)
+
+		assert.Equal(t, http.StatusBadRequest, callback(&testuser1, "unknown"))
+		assert.Equal(t, http.StatusBadRequest, callback(&testuser6, state), "started by another user")
+
+		assert.Equal(t, http.StatusForbidden, connect("9", "2").Code, "read share")
+		assert.Equal(t, http.StatusForbidden, connect("10", id).Code, "integration of another project")
+		_, err = owned.testCreateWithUser(nil, nil, `{"provider":"outlook","config":{},"credential":"token"}`)
+		assert.Equal(t, http.StatusUnprocessableEntity, getHTTPErrorCode(err))
 	})
 
 	t.Run("Delete", func(t *testing.T) {

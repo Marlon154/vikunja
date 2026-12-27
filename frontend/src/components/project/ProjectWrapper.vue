@@ -42,7 +42,7 @@
 							:to="getViewRoute(view)"
 							:class="{'is-active': view.id === viewId}"
 						>
-							{{ getViewTitle(view) }}
+							{{ getProjectViewTitle(view) }}
 						</DropdownItem>
 					</div>
 				</template>
@@ -63,7 +63,7 @@
 					:to="getViewRoute(view)"
 					:tabindex="isOverflowing ? -1 : undefined"
 				>
-					{{ getViewTitle(view) }}
+					{{ getProjectViewTitle(view) }}
 				</BaseButton>
 			</SwitchView>
 			<slot name="header" />
@@ -85,7 +85,6 @@
 <script setup lang="ts">
 import {computed, ref, watch, nextTick, onMounted} from 'vue'
 import {unrefElement, useResizeObserver} from '@vueuse/core'
-import {useI18n} from 'vue-i18n'
 
 import BaseButton from '@/components/base/BaseButton.vue'
 import Dropdown from '@/components/misc/Dropdown.vue'
@@ -96,6 +95,7 @@ import CustomTransition from '@/components/misc/CustomTransition.vue'
 import SwitchView from '@/components/misc/SwitchView.vue'
 
 import {getProjectTitle} from '@/helpers/getProjectTitle'
+import {getProjectViewTitle} from '@/helpers/projectView'
 import {useTitle} from '@/composables/useTitle'
 
 import {useViewFiltersStore} from '@/stores/viewFilters'
@@ -109,8 +109,6 @@ const props = defineProps<{
 	projectId: number,
 	viewId: number,
 }>()
-
-const {t} = useI18n()
 
 const viewFiltersStore = useViewFiltersStore()
 const {currentProject: queriedProject} = useCurrentProject()
@@ -146,30 +144,13 @@ const views = computed(() => currentProject.value.views)
 
 const activeViewTitle = computed(() => {
 	const activeView = views.value.find((view: ProjectView) => view.id === props.viewId)
-	return activeView ? getViewTitle(activeView) : ''
+	return activeView ? getProjectViewTitle(activeView) : ''
 })
 
 // Re-check overflow when views change
 watch(views, () => {
 	nextTick(() => checkOverflow())
 })
-
-function getViewTitle(view: ProjectView) {
-	switch (view.title) {
-		case 'List':
-			return t('project.list.title')
-		case 'Gantt':
-			return t('project.gantt.title')
-		case 'Table':
-			return t('project.table.title')
-		case 'Kanban':
-			return t('project.kanban.title')
-		case 'Planner':
-			return t('project.planner.title')
-	}
-
-	return view.title ?? ''
-}
 
 function getViewRoute(view: ProjectView) {
 	const viewId = view.id ?? 0

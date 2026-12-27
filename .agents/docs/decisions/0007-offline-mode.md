@@ -64,3 +64,8 @@ that later edit.
   `helpers/runtimeCache.ts` (all `/api/` requests network-only) and clears the runtime cache on activate and logout.
   Our own `api/v[12]` network-only route was dropped as redundant; the app-shell `NavigationRoute`, its
   `escapeRegExp` helper and the `app-shell` cache cleanup on activate are kept after upstream's routes.
+- 2026-12-25 sync: conflicts in `package.json`/`pnpm-lock.yaml` (kept `@tanstack/query-persist-client-core`, took
+  `@sentry/vue` 11.28.0) and `stores/config.ts` with its test. Upstream now drops a late `/info` answer only when the API
+  URL changed, not when the session did; our cached `/info` fallback is kept around that.
+- Restoring the saved cache delays the first mount. Upstream e2e tests that write to localStorage right after
+  `page.goto()` can lose the race; wait for something on the page first, as `email-confirmation.spec.ts` does (`f0b1675`).

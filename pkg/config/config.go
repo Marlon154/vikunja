@@ -245,6 +245,9 @@ const (
 
 	IntegrationsEnabled               Key = `integrations.enabled`
 	IntegrationsGithubEnterpriseHosts Key = `integrations.github.enterprisehosts`
+	IntegrationsOutlookTenantID       Key = `integrations.outlook.tenantid`
+	IntegrationsOutlookClientID       Key = `integrations.outlook.clientid`
+	IntegrationsOutlookClientSecret   Key = `integrations.outlook.clientsecret` // #nosec G101 -- The name of the option
 
 	PlacesGeocoderType   Key = `places.geocoder.type`
 	PlacesGeocoderURL    Key = `places.geocoder.url`
@@ -551,6 +554,9 @@ func initDefaultConfig() {
 	// Integrations
 	IntegrationsEnabled.setDefault(true)
 	IntegrationsGithubEnterpriseHosts.setDefault([]string{})
+	IntegrationsOutlookTenantID.setDefault("")
+	IntegrationsOutlookClientID.setDefault("")
+	IntegrationsOutlookClientSecret.setDefault("")
 	// Places
 	PlacesGeocoderType.setDefault("nominatim")
 	PlacesGeocoderURL.setDefault("")

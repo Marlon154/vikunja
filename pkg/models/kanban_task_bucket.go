@@ -40,7 +40,7 @@ type TaskBucket struct {
 	// unique index.
 	ProjectViewID int64 `xorm:"bigint not null index unique(task_view)" json:"project_view_id" param:"view" doc:"The view the bucket belongs to. On /api/v2 this is taken from the URL; a value in the body is ignored."`
 	ProjectID     int64 `xorm:"-" json:"-" param:"project"`
-	// ignoreLimit skips the bucket limit; see Task.reopenedByRepeat.
+	// ignoreLimit skips the bucket limit; see Task.reopenedByRepeat and Task.ignoreBucketLimit.
 	ignoreLimit bool
 	Task        *Task `xorm:"-" json:"task" readOnly:"true" doc:"The task as it stands after the move, reflecting any done-state change."`
 
@@ -137,6 +137,16 @@ func repeatFromDoneBucket(s *xorm.Session, task *Task) (*repeatShift, error) {
 	return repeated, nil
 }
 
+// bucketForNextRepeat returns where a repeating task goes after it was dropped into
+// the done bucket. It doesn't stay there; it goes back to the view's default bucket so
+// the user sees the next iteration waiting in the "To-Do" column.
+func bucketForNextRepeat(s *xorm.Session, view *ProjectView, oldBucketID int64) (int64, error) {
+	if view.DefaultBucketID != 0 || oldBucketID == 0 {
+		return getDefaultBucketID(s, view)
+	}
+	return oldBucketID, nil
+}
+
 func updateTaskBucket(s *xorm.Session, a web.Auth, b *TaskBucket) (err error) {
 	oldTaskBucket := &TaskBucket{}
 	_, err = s.
@@ -201,16 +211,9 @@ func updateTaskBucket(s *xorm.Session, a web.Auth, b *TaskBucket) (err error) {
 				if err != nil {
 					return err
 				}
-				// A repeating task doesn't stay in the done bucket; route
-				// it back to the view's default bucket so the user sees
-				// the next iteration waiting in the "To-Do" column.
-				if view.DefaultBucketID != 0 || oldTaskBucket.BucketID == 0 {
-					b.BucketID, err = getDefaultBucketID(s, view)
-					if err != nil {
-						return err
-					}
-				} else {
-					b.BucketID = oldTaskBucket.BucketID
+				b.BucketID, err = bucketForNextRepeat(s, view, oldTaskBucket.BucketID)
+				if err != nil {
+					return err
 				}
 				// The task is already in the correct bucket, so there is
 				// nothing to move and no count to bump.

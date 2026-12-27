@@ -44,3 +44,5 @@ Not recorded.
   `ErrCodeInvalidTaskRepeatRule` ([0005](0005-calendar-repeat-units.md)) from 4044 to 4047. If upstream adds 4046 or
   4047, renumber again on the sync. API clients that matched on the old numbers must follow.
 - The duplicated commits are harmless, but expect both copies in `git log` and in conflicts.
+- 2026-12-25 sync: `updateTaskBucket` had grown past the `gocyclo` limit and failed `mage check:golangci`. The choice of
+  the bucket for the next repeat moved to `bucketForNextRepeat`, with no change in behaviour (`ce7387b`).

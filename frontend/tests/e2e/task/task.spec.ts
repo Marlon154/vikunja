@@ -20,6 +20,7 @@ import {TaskBucketFactory} from '../../factories/task_buckets'
 import {pasteFile, pasteHtmlFromClipboard} from '../../support/commands'
 import {login} from '../../support/authenticateUser'
 import {clickTaskAction, openTaskActions} from '../../support/taskDetail'
+import {updateUserSettings} from '../../support/updateUserSettings'
 import type {Locator, Page} from '@playwright/test'
 import {readFileSync} from 'fs'
 import {join, dirname} from 'path'
@@ -189,6 +190,26 @@ test.describe('Task', () => {
 	})
 
 	test.describe('Task Detail View', () => {
+		test('keeps the German property labels clear of their values', async ({authenticatedPage: page, apiContext, userToken}) => {
+			// Wide enough for the labels to sit beside their values.
+			await page.setViewportSize({width: 1440, height: 900})
+			await updateUserSettings(apiContext, userToken, {language: 'de-DE'})
+			const tasks = await TaskFactory.create(1, {due_date: new Date().toISOString()})
+			await page.goto(`/tasks/${tasks[0].id}`)
+
+			const rows = page.locator('.task-view .property')
+			await expect(rows.filter({hasText: 'Startdatum'})).toBeVisible()
+			const touching = await rows.evaluateAll(elements => elements.flatMap(row => {
+				const label = row.querySelector('dt')!
+				const text = document.createRange()
+				text.selectNodeContents(label)
+				return text.getBoundingClientRect().right > row.querySelector('dd')!.getBoundingClientRect().left
+					? [label.textContent!.trim()]
+					: []
+			}))
+			expect(touching).toEqual([])
+		})
+
 		test('provides back navigation to the project in the list view', async ({authenticatedPage: page}) => {
 			const tasks = await TaskFactory.create(1)
 			const loadTasksPromise = page.waitForResponse(response =>

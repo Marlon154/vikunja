@@ -28,3 +28,5 @@ Not recorded.
   this with `mage test:filter 'TestInit|TestOffline'`.
 - The project instructions say to stop and confirm before removing or bypassing license checks. This branch is that
   confirmed exception, for the owner's own deployment only.
+- 2026-12-25 sync: no conflict, but upstream's `CurrentInfo` now takes a DB session. `TestInitWithoutKeyEnablesAllFeatures`
+  uses upstream's `currentInfo(t)` test helper instead. `Init` and the feature list did not change.
