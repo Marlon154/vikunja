@@ -43,6 +43,8 @@ func NewCanonicalAPI() (huma.API, error) {
 	config.MigrationTodoistEnable.Set(true)
 	config.MigrationTrelloEnable.Set(true)
 	config.MigrationMicrosoftTodoEnable.Set(true)
+	// Any address enables the search routes, the canonical API never sends requests to it.
+	config.PlacesGeocoderURL.Set("https://geocoder.example.com")
 	config.ServiceTestingtoken.Set("")
 	config.ServicePublicURL.Set("")
 

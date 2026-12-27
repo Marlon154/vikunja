@@ -7,6 +7,11 @@ const labelState = vi.hoisted(() => ({
 	isPending: undefined as {value: boolean} | undefined,
 }))
 
+const placeState = vi.hoisted(() => ({
+	places: undefined as {value: Array<{id: number, title: string}>} | undefined,
+	isPending: undefined as {value: boolean} | undefined,
+}))
+
 const editorState = vi.hoisted(() => ({
 	text: '',
 	options: undefined as {onUpdate: (context: {editor: unknown}) => void} | undefined,
@@ -25,6 +30,20 @@ vi.mock('@/composables/useLabels', async () => {
 			isPending: labelState.isPending,
 			getLabelById: (id: number) => labelState.labels?.value.find(label => label.id === id),
 			getLabelByExactTitle: (title: string) => labelState.labels?.value.find(label => label.title === title),
+		}),
+	}
+})
+
+vi.mock('@/composables/usePlaces', async () => {
+	const {ref} = await import('vue')
+	placeState.places = ref([])
+	placeState.isPending = ref(false)
+
+	return {
+		usePlaces: () => ({
+			isPending: placeState.isPending,
+			getPlaceById: (id: number) => placeState.places?.value.find(place => place.id === id),
+			getPlacesByExactTitle: (title: string) => placeState.places?.value.filter(place => place.title === title),
 		}),
 	}
 })
@@ -113,6 +132,69 @@ describe('FilterInput label loading', () => {
 		await nextTick()
 
 		expect(editorState.text).toBe('labels = Personal')
+		wrapper.unmount()
+	})
+})
+
+describe('FilterInput place loading', () => {
+	const open = (modelValue: string) => shallowMount(FilterInput, {
+		props: {modelValue},
+		global: {mocks: {$t: (key: string) => key}},
+	})
+
+	beforeEach(() => {
+		editorState.text = ''
+		labelState.labels!.value = []
+		labelState.isPending!.value = true
+		placeState.places!.value = []
+		placeState.isPending!.value = true
+	})
+
+	it('resolves labels and places as each of them arrives', async () => {
+		const wrapper = open('labels = 1 && places in 2, 3')
+
+		placeState.places!.value = [
+			{
+				id: 2,
+				title: 'Supermarket',
+			},
+			{
+				id: 3,
+				title: 'Lidl (Nord)',
+			},
+		]
+		placeState.isPending!.value = false
+		await nextTick()
+		expect(editorState.text).toBe('labels = 1 && places in Supermarket, 3')
+
+		labelState.labels!.value = [{
+			id: 1,
+			title: 'Work',
+		}]
+		labelState.isPending!.value = false
+		await nextTick()
+		expect(editorState.text).toBe('labels = Work && places in Supermarket, 3')
+
+		editorState.options!.onUpdate({editor: editorState.editor!})
+		expect(wrapper.emitted('update:modelValue')).toEqual([['labels = 1 && places in 2, 3']])
+		wrapper.unmount()
+	})
+
+	it('does not replace an edit made before places finish loading', async () => {
+		labelState.isPending!.value = false
+		const wrapper = open('places = 1')
+		editorState.text = 'places = null'
+		editorState.options!.onUpdate({editor: editorState.editor!})
+
+		placeState.places!.value = [{
+			id: 1,
+			title: 'Supermarket',
+		}]
+		placeState.isPending!.value = false
+		await nextTick()
+
+		expect(editorState.text).toBe('places = null')
+		expect(wrapper.emitted('update:modelValue')).toEqual([['places = null']])
 		wrapper.unmount()
 	})
 })

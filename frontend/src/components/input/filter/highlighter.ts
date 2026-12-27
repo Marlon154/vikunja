@@ -8,6 +8,7 @@ import {
 	FILTER_OPERATORS_REGEX,
 	getFilterFieldRegexPattern,
 	LABEL_FIELDS,
+	PLACE_FIELDS,
 	PROJECT_FIELDS,
 } from '@/helpers/filters'
 import {getLabelByExactTitle} from '@/client/queries/labels'
@@ -156,8 +157,8 @@ export function decorateDocument(doc: Node, labels: Label[]) {
 		}
 	})
 
-	// Handle project fields with multi-value support
-	PROJECT_FIELDS.forEach(projectField => {
+	// Handle project and place fields with multi-value support
+	;[...PROJECT_FIELDS, ...PLACE_FIELDS].forEach(projectField => {
 		const pattern = getFilterFieldRegexPattern(projectField)
 		let projectMatch
 		while ((projectMatch = pattern.exec(text)) !== null) {
@@ -214,12 +215,12 @@ export function decorateDocument(doc: Node, labels: Label[]) {
 		}
 	})
 
-	// Match other values - anything coming after an operator (excluding labels, dates, and projects)
+	// Match other values - anything coming after an operator (excluding labels, dates, projects and places)
 	fieldValueRegex.lastIndex = 0
 	while ((match = fieldValueRegex.exec(text)) !== null) {
 		const [fullMatch, field, operator, value] = match
 
-		if (LABEL_FIELDS.includes(field) || DATE_FIELDS.includes(field) || PROJECT_FIELDS.includes(field)) {
+		if ([...LABEL_FIELDS, ...DATE_FIELDS, ...PROJECT_FIELDS, ...PLACE_FIELDS].includes(field)) {
 			continue
 		}
 

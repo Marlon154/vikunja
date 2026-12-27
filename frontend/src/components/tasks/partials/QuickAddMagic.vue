@@ -74,9 +74,11 @@ import {useAuthStore} from '@/stores/auth'
 import {useQuickAddMode} from '@/composables/useQuickAddMode'
 import {useQuickAddPrefixes} from '@/composables/useQuickAddPrefixes'
 import {
+	KEYWORD_WORDS,
 	PHRASES,
 	QUICK_ADD_LANGUAGE_NAMES,
-	RELATION_WORDS,
+	RELATION_KEYWORDS,
+	type RelationKeyword,
 } from '@/modules/quickAddMagic'
 
 defineProps<{
@@ -101,6 +103,8 @@ const modeName = computed(() => t(`user.settings.quickAddMagic.${authStore.setti
 const languageNames = computed(() => prefixes.value?.languages
 	.map(language => QUICK_ADD_LANGUAGE_NAMES[language])
 	.join(', '))
+
+const RELATIONS = Object.keys(RELATION_KEYWORDS) as RelationKeyword[]
 
 interface CheatSheetRow {
 	key: string,
@@ -166,10 +170,20 @@ const rows = computed<CheatSheetRow[]>(() => {
 		{
 			key: 'relations',
 			name: t('task.attributes.relatedTasks'),
-			examples: p.languages.flatMap(language => Object.values(RELATION_WORDS[language]).map((word, index) =>
-				`${word}:${index === 0 ? `"${PHRASES[language].examples.task}"` : 'HOME-12'}`)),
+			examples: p.languages.flatMap(language => RELATIONS.map((keyword, index) =>
+				`${KEYWORD_WORDS[language][keyword]}:${index === 0 ? `"${PHRASES[language].examples.task}"` : 'HOME-12'}`)),
 			note: t('task.quickAddMagic.cheatSheet.relations'),
 		},
+		// Link shares have no access to places.
+		...(authStore.authUser
+			? [{
+				key: 'places',
+				name: t('place.title'),
+				examples: p.languages.flatMap(language => PHRASES[language].examples.places.map(place =>
+					`${KEYWORD_WORDS[language].place}:${place.includes(' ') ? `"${place}"` : place}`)),
+				note: t('task.quickAddMagic.cheatSheet.places'),
+			}]
+			: []),
 		{
 			key: 'subtasks',
 			name: t('task.quickAddMagic.cheatSheet.subtasks'),
@@ -182,7 +196,7 @@ const rows = computed<CheatSheetRow[]>(() => {
 			note: t('task.quickAddMagic.cheatSheet.literalNote'),
 		},
 	]
-	// Without a language there are no words for repeats, durations and relations.
+	// Without a language there are no words for repeats, durations, relations and places.
 	return allRows.filter(row => row.examples?.length !== 0)
 })
 

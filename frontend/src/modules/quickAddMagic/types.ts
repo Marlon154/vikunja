@@ -40,6 +40,12 @@ export interface ParsedRelation {
 	raw: string,
 }
 
+export interface ParsedPlace {
+	name: string,
+	/** As typed, to put it back when no such place exists. */
+	raw: string,
+}
+
 export interface ParsedTaskText {
 	text: string,
 	date: Date | null,
@@ -51,6 +57,7 @@ export interface ParsedTaskText {
 	// How long the task takes, in seconds.
 	duration: number | null,
 	relations: ParsedRelation[],
+	places: ParsedPlace[],
 }
 
 export interface Prefixes {
@@ -67,7 +74,7 @@ export interface QuickAddSyntax extends Prefixes {
 	dateOrder: DateOrder,
 }
 
-export type QuickAddTokenKind = keyof Prefixes | 'date' | 'repeat' | 'duration' | 'relation'
+export type QuickAddTokenKind = keyof Prefixes | 'date' | 'repeat' | 'duration' | 'relation' | 'place'
 
 export interface QuickAddToken extends TextRange {
 	kind: QuickAddTokenKind,

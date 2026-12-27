@@ -90,6 +90,7 @@
 			/>
 			<div class="footer">
 				<Labels :labels="task.labels" />
+				<TaskPlaces :places="task.places" />
 				<PriorityLabel
 					:priority="task.priority"
 					:done="task.done"
@@ -160,6 +161,7 @@ import OverdueIndicator from '@/components/tasks/partials/OverdueIndicator.vue'
 import ProgressBar from '@/components/misc/ProgressBar.vue'
 import Done from '@/components/misc/Done.vue'
 import Labels from '@/components/tasks/partials/Labels.vue'
+import TaskPlaces from '@/components/tasks/partials/TaskPlaces.vue'
 import ChecklistSummary from './ChecklistSummary.vue'
 import CommentCount from './CommentCount.vue'
 import SubtaskCount from './SubtaskCount.vue'

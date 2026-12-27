@@ -58,6 +58,13 @@ describe('filter highlighter', () => {
 		expect(labelValue && view.posAtDOM(labelValue, 0)).toBe(text.lastIndexOf('Work') + 1)
 	})
 
+	it('marks every place as a whole', () => {
+		const view = renderHighlights('places in Post office, Aldi && places = null')
+		const textsOf = (selector: string) => [...view.dom.querySelectorAll(selector)].map(({textContent}) => textContent)
+		expect(textsOf('.value')).toEqual(['Post office', 'Aldi', 'null'])
+		expect(textsOf('.field')).toEqual(['places', 'places'])
+	})
+
 	it('marks the value, not the field name, when field and value share a name', () => {
 		const text = 'dueDate < dueDate'
 		const view = renderHighlights(text)

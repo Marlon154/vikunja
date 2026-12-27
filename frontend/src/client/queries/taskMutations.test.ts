@@ -10,12 +10,14 @@ import {
 } from './kanban'
 import {
 	addTaskAssigneeMutationOptions,
+	addTaskPlaceMutationOptions,
 	bulkCreateTasksMutationOptions,
 	bulkUpdateTasksMutationOptions,
 	createTaskMutationOptions,
 	deleteTaskMutationOptions,
 	duplicateTaskMutationOptions,
 	moveTaskMutationOptions,
+	removeTaskPlaceMutationOptions,
 	taskWriteBody,
 	updateTaskMutationOptions,
 	updateTaskPositionMutationOptions,
@@ -32,6 +34,8 @@ const sdk = vi.hoisted(() => ({
 	projectViewBucketsTasksList: vi.fn(),
 	taskAssigneesCreate: vi.fn(),
 	taskBucketUpdate: vi.fn(),
+	taskPlacesCreate: vi.fn(),
+	taskPlacesDelete: vi.fn(),
 	tasksBulkCreate: vi.fn(),
 	tasksBulkUpdate: vi.fn(),
 	tasksCreate: vi.fn(),
@@ -757,5 +761,149 @@ describe('task mutations', () => {
 		expect(sdk.projectViewBucketsTasksList).not.toHaveBeenCalled()
 		expect(sdk.bucketsList).not.toHaveBeenCalled()
 		unsubscribe()
+	})
+})
+
+describe('task places', () => {
+	const task: Task = {
+		id: 1,
+		title: 'Milk',
+		places: [{
+			id: 2,
+			title: 'Supermarket',
+		}],
+	}
+
+	beforeEach(() => vi.resetAllMocks())
+
+	it.each([
+		['a task', () => {
+			sdk.patchTasksRead.mockResolvedValue({data: {
+				id: 1,
+				project_id: 1,
+				done: true,
+			}})
+			return (client: QueryClient) => client.getMutationCache()
+				.build(client, updateTaskMutationOptions())
+				.execute({
+					id: 1,
+					done: true,
+				})
+		}],
+		['several tasks', () => {
+			sdk.tasksBulkUpdate.mockResolvedValue({data: {tasks: [{
+				id: 1,
+				project_id: 1,
+				done: true,
+			}]}})
+			return (client: QueryClient) => client.getMutationCache()
+				.build(client, bulkUpdateTasksMutationOptions())
+				.execute({
+					target: {
+						kind: 'ids',
+						taskIds: [1],
+					},
+					values: {done: true},
+				})
+		}],
+	])('keeps what the response leaves out when marking %s done moves the card', async (_name, prepare) => {
+		const {projectKeys} = await import('./projects')
+		const client = new QueryClient()
+		client.setQueryData(projectKeys.detail(1), {
+			id: 1,
+			views: [{
+				id: 2,
+				done_bucket_id: 4,
+			}],
+		})
+		const card = {
+			...task,
+			attachments: [{id: 7}],
+			labels: [{id: 9}],
+		}
+		client.setQueryData(kanbanKeys.board(1, 2), {
+			buckets: [
+				normalizeBucket({
+					id: 3,
+					count: 1,
+					tasks: [card],
+				}),
+				normalizeBucket({
+					id: 4,
+					count: 0,
+					tasks: [],
+				}),
+			],
+		})
+
+		await prepare()(client)
+
+		const [open, done] = client.getQueryData<BoardData>(kanbanKeys.board(1, 2))!.buckets
+		expect(open.tasks).toEqual([])
+		expect(done.tasks).toMatchObject([{
+			...card,
+			done: true,
+			bucket_id: 4,
+		}])
+	})
+
+	it('caches only the id and title of an attached place, never where it is', async () => {
+		const client = new QueryClient()
+		client.setQueryData(taskKeys.detail(1), task)
+		sdk.taskPlacesCreate.mockResolvedValue({data: {}})
+		const place = {
+			id: 3,
+			title: 'Bakery',
+			spots: [{
+				address: 'Main Street 1',
+				latitude: 52.52,
+				longitude: 13.405,
+				radius: 200,
+			}],
+		}
+
+		await client.getMutationCache().build(client, addTaskPlaceMutationOptions()).execute({
+			taskId: 1,
+			place,
+		})
+
+		expect(sdk.taskPlacesCreate).toHaveBeenCalledExactlyOnceWith({
+			path: {task: 1},
+			body: {place_id: 3},
+		})
+		// In the order the API uses
+		expect(client.getQueryData<Task>(taskKeys.detail(1))?.places).toEqual([
+			{
+				id: 3,
+				title: 'Bakery',
+			},
+			{
+				id: 2,
+				title: 'Supermarket',
+			},
+		])
+	})
+
+	it('removes a place from the cached task only once the server has', async () => {
+		const client = new QueryClient()
+		client.setQueryData(taskKeys.detail(1), task)
+		const remove = () => client.getMutationCache().build(client, removeTaskPlaceMutationOptions()).execute({
+			taskId: 1,
+			placeId: 2,
+		})
+
+		sdk.taskPlacesDelete.mockRejectedValueOnce(new Error('nope'))
+		await expect(remove()).rejects.toThrow('nope')
+		expect(client.getQueryData<Task>(taskKeys.detail(1))?.places).toEqual(task.places)
+
+		sdk.taskPlacesDelete.mockResolvedValueOnce({})
+		await remove()
+		expect(sdk.taskPlacesDelete).toHaveBeenLastCalledWith({
+			path: {
+				task: 1,
+				place: 2,
+			},
+		})
+		expect(client.getQueryData<Task>(taskKeys.detail(1))?.places).toEqual([])
 	})
 })

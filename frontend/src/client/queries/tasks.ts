@@ -5,6 +5,7 @@ import type {
 	PaginatedTask,
 	Task,
 	TaskAttachment,
+	TaskPlaceReference,
 	TaskReadOneBody,
 	TaskReminder,
 	TasksListData,
@@ -48,6 +49,7 @@ export type TaskResponse = Omit<TaskReadOneBody,
 	'repeat_anchor_day' |
 	'cover_image_attachment_id' |
 	'labels' |
+	'places' |
 	'assignees' |
 	'reminders' |
 	'attachments' |
@@ -77,6 +79,7 @@ export type TaskResponse = Omit<TaskReadOneBody,
 	readonly repeat_anchor_day: number
 	cover_image_attachment_id: number
 	labels: Label[]
+	places: TaskPlaceReference[]
 	assignees: User[]
 	reminders: TaskReminder[]
 	attachments: TaskAttachment[]
@@ -128,6 +131,7 @@ export function normalizeTask(task: Task): TaskResponse {
 		repeat_anchor_day: task.repeat_anchor_day ?? 0,
 		cover_image_attachment_id: task.cover_image_attachment_id ?? 0,
 		labels: task.labels ?? [],
+		places: task.places ?? [],
 		assignees: task.assignees ?? [],
 		reminders: task.reminders ?? [],
 		attachments: task.attachments ?? [],

@@ -51,6 +51,8 @@ import {
 	faLayerGroup,
 	faList,
 	faListOl,
+	faLocationCrosshairs,
+	faLocationDot,
 	faLock,
 	faMinus,
 	faPaperclip,
@@ -175,6 +177,8 @@ library.add(faKeyboard)
 library.add(faLayerGroup)
 library.add(faList)
 library.add(faListOl)
+library.add(faLocationCrosshairs)
+library.add(faLocationDot)
 library.add(faLock)
 library.add(faMinus)
 library.add(faPaperclip)

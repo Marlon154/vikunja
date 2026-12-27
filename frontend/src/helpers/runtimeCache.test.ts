@@ -14,6 +14,23 @@ describe('service worker routes', () => {
 		expect(isCacheableAsset(asset, false)).toBe(false)
 		expect(isCacheableAsset(new URL('https://example.com/user?x=.json'), true)).toBe(false)
 	})
+
+	it.each([
+		'/tiles/16/35210/21493.png',
+		'/tiles/16/35210/21493@2x.png',
+		'/maps/styles/basic-preview/16/35210/21493.png?key=abc',
+		'/tiles/16-35210-21493.png',
+		'/tiles/16/35210/21493/tile.png',
+		'/tile.png?z=16&x=35210&y=21493',
+	])('does not keep the map tile %s', path => {
+		expect(isCacheableAsset(new URL(path, 'https://example.com'), true)).toBe(false)
+	})
+})
+
+describe('service worker assets', () => {
+	it.each(['/images/icons/android-chrome-192x192.png', '/assets/llama-Cg7SOh2S.svg'])('keeps %s, which is no map tile', path => {
+		expect(isCacheableAsset(new URL(path, 'https://example.com'), true)).toBe(true)
+	})
 })
 
 describe('service worker route order', () => {

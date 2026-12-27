@@ -82,6 +82,12 @@
 					:labels="task.labels ?? []"
 				/>
 
+				<TaskPlaces
+					v-if="(task.places?.length ?? 0) > 0"
+					class="places mis-2 mie-1"
+					:places="task.places ?? []"
+				/>
+
 				<AssigneeList
 					v-if="(task.assignees?.length ?? 0) > 0"
 					:assignees="task.assignees ?? []"
@@ -265,6 +271,7 @@ import type {Task as ITask} from '@/client/generated'
 
 import PriorityLabel from '@/components/tasks/partials/PriorityLabel.vue'
 import Labels from '@/components/tasks/partials/Labels.vue'
+import TaskPlaces from '@/components/tasks/partials/TaskPlaces.vue'
 import TaskGlanceTooltip from '@/components/tasks/partials/TaskGlanceTooltip.vue'
 import DeferTask from '@/components/tasks/partials/DeferTask.vue'
 import OverdueIndicator from '@/components/tasks/partials/OverdueIndicator.vue'
@@ -504,6 +511,12 @@ defineExpose({
 	.tasktext :deep(.labels .tag) {
 		vertical-align: middle;
 		transform: translateY(-2px);
+	}
+
+	// Moving the chips like the labels would cut off their top, because the text hides its overflow.
+	.tasktext .places {
+		margin-block: 2px;
+		vertical-align: middle;
 	}
 
 	.avatar {

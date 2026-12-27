@@ -1,8 +1,8 @@
 import {parseDate} from './dateParser'
 import {getDuration} from './durationParser'
+import {findKeywordItems} from './keywordParser'
 import {PREFIX_KINDS, toSyntax, type PrefixesInput} from './prefixes'
 import {parseTaskText} from './quickAddMagic'
-import {findRelations} from './relationParser'
 import {getRepeats} from './repeatParser'
 import {escapeRegExp, withSeparators} from './textCleanup'
 import type {QuickAddSyntax, QuickAddToken, QuickAddTokenKind, TextRange} from './types'
@@ -19,8 +19,8 @@ function isQuotedLine(line: string) {
 }
 
 function scanPrefixTokens(line: string, prefixes: QuickAddSyntax): QuickAddToken[] {
-	const tokens: QuickAddToken[] = findRelations(line, prefixes.languages).map(({from, to}) => ({
-		kind: 'relation',
+	const tokens: QuickAddToken[] = findKeywordItems(line, prefixes.languages).map(({keyword, from, to}) => ({
+		kind: keyword === 'place' ? 'place' : 'relation',
 		from,
 		to,
 	}))
@@ -84,7 +84,7 @@ function scanDateTokens(
 	{languages, dateOrder}: QuickAddSyntax,
 	now: Date,
 ): QuickAddToken[] {
-	// parseTaskText removes relations, labels, the project and the priority (with the space after them)
+	// parseTaskText removes relations, places, labels, the project and the priority (with the space after them)
 	// before it looks for durations, repeats and dates. Assignees stay in.
 	const removedFirst = new Set<number>()
 	for (const token of prefixTokens) {

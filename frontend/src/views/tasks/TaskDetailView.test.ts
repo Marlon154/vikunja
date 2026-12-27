@@ -33,10 +33,13 @@ import TaskInTrashNotice from '@/components/tasks/partials/TaskInTrashNotice.vue
 import {mapTaskEverywhere} from '@/client/queries/taskCache'
 import {taskKeys} from '@/client/queries/tasks'
 import EditLabels from '@/components/tasks/partials/EditLabels.vue'
+import EditPlaces from '@/components/tasks/partials/EditPlaces.vue'
+import TaskPlaces from '@/components/tasks/partials/TaskPlaces.vue'
 import PercentDoneSelect from '@/components/tasks/partials/PercentDoneSelect.vue'
 import ColorPicker from '@/components/input/ColorPicker.vue'
 import Datepicker from '@/components/input/Datepicker.vue'
 import RelatedTasks from '@/components/tasks/partials/RelatedTasks.vue'
+import {useAuthStore} from '@/stores/auth'
 import TaskDetailView from './TaskDetailView.vue'
 
 enableAutoUnmount(afterEach)
@@ -445,6 +448,74 @@ describe('TaskDetailView property sidebar', () => {
 		expect(wrapper.find('.property-labels').exists()).toBe(false)
 		expect(wrapper.find('.property-priority').exists()).toBe(false)
 		expect(wrapper.find('.sidebar-toolbar').exists()).toBe(false)
+	})
+
+	const places = [{
+		id: 1,
+		title: 'Supermarket',
+	}]
+
+	it('lets writers edit the places and follows the cached task', async () => {
+		serve()
+		const wrapper = await mountDetail()
+		expect(wrapper.find('.property-places').classes()).not.toContain('is-set')
+
+		mapTaskEverywhere(queryClient, 1, task => ({
+			...task,
+			places,
+		}))
+		await flushPromises()
+
+		expect(wrapper.getComponent(EditPlaces).props('modelValue')).toEqual(places)
+		expect(wrapper.find('.property-places').classes()).toContain('is-set')
+	})
+
+	it('shows readers the places without a way to change them', async () => {
+		serve({
+			max_permission: 0,
+			places,
+		})
+		const wrapper = await mountDetail()
+
+		expect(wrapper.findComponent(EditPlaces).exists()).toBe(false)
+		expect(wrapper.getComponent(TaskPlaces).props('places')).toEqual(places)
+	})
+
+	it('hides the places from link shares that may write', async () => {
+		serve()
+		const wrapper = await mountDetail()
+		expect(wrapper.find('.property-places').exists()).toBe(true)
+
+		useAuthStore().setSession({
+			id: 1,
+			type: 2,
+		} as never)
+		await flushPromises()
+
+		expect(wrapper.find('.property-places').exists()).toBe(false)
+		expect(wrapper.find('.property-labels').exists()).toBe(true)
+	})
+
+	it('ignores shortcuts while another dialog is on top', async () => {
+		serve()
+		const wrapper = await mountDetail()
+		const dialog = document.createElement('dialog')
+		dialog.setAttribute('open', '')
+		document.body.append(dialog)
+		const pressR = () => document.body.dispatchEvent(new KeyboardEvent('keydown', {
+			code: 'KeyR',
+			key: 'r',
+			bubbles: true,
+		}))
+
+		pressR()
+		await flushPromises()
+		expect(wrapper.findComponent(RelatedTasks).exists()).toBe(false)
+
+		dialog.remove()
+		pressR()
+		await flushPromises()
+		expect(wrapper.findComponent(RelatedTasks).exists()).toBe(true)
 	})
 
 	it.each([

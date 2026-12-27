@@ -220,7 +220,6 @@
 						class="sidebar-toolbar d-print-none"
 					>
 						<XButton
-							v-shortcut="SHORTCUTS.taskDetail.done"
 							:class="{'is-pending': !task.done}"
 							class="button--mark-done"
 							icon="check-double"
@@ -230,7 +229,6 @@
 							{{ task.done ? $t('task.detail.undone') : $t('task.detail.done') }}
 						</XButton>
 						<BaseButton
-							v-shortcut="SHORTCUTS.taskDetail.favorite"
 							v-tooltip="favoriteLabel"
 							class="toolbar-icon-button"
 							:class="{'is-favorite': task.is_favorite}"
@@ -349,6 +347,27 @@
 								:task-id="taskId"
 								:creatable="!authStore.isLinkShareAuth"
 								:creation-disabled-message="authStore.isLinkShareAuth ? $t('task.label.linkShareCannotCreate') : ''"
+							/>
+						</TaskPropertyRow>
+
+						<!-- Link shares have no access to places. -->
+						<TaskPropertyRow
+							v-if="!authStore.isLinkShareAuth"
+							name="places"
+							icon="location-dot"
+							:label="$t('place.title')"
+							:is-set="isSet.places"
+							:can-write="canWrite"
+						>
+							<EditPlaces
+								v-if="canWrite"
+								:ref="setPlacesFieldRef"
+								v-model="task.places"
+								:task-id="taskId"
+							/>
+							<TaskPlaces
+								v-else
+								:places="task.places ?? []"
 							/>
 						</TaskPropertyRow>
 
@@ -593,9 +612,11 @@ import Datepicker from '@/components/input/Datepicker.vue'
 import Description from '@/components/tasks/partials/Description.vue'
 import EditAssignees from '@/components/tasks/partials/EditAssignees.vue'
 import EditLabels from '@/components/tasks/partials/EditLabels.vue'
+import EditPlaces from '@/components/tasks/partials/EditPlaces.vue'
 import Heading from '@/components/tasks/partials/Heading.vue'
 import ProjectSearch from '@/components/tasks/partials/ProjectSearch.vue'
 import PercentDoneSelect from '@/components/tasks/partials/PercentDoneSelect.vue'
+import TaskPlaces from '@/components/tasks/partials/TaskPlaces.vue'
 import DurationInput from '@/components/tasks/partials/DurationInput.vue'
 import PrioritySelect from '@/components/tasks/partials/PrioritySelect.vue'
 import RelatedTasks from '@/components/tasks/partials/RelatedTasks.vue'
@@ -957,6 +978,7 @@ type FieldType =
 	| 'dueDate'
 	| 'labels'
 	| 'moveProject'
+	| 'places'
 	| 'priority'
 	| 'relatedTasks'
 	| 'reminders'
@@ -989,6 +1011,7 @@ function resetSections() {
 const isSet = computed(() => ({
 	assignees: (task.value.assignees?.length ?? 0) > 0,
 	labels: (task.value.labels?.length ?? 0) > 0,
+	places: (task.value.places?.length ?? 0) > 0,
 	priority: task.value.priority !== PRIORITIES.UNSET,
 	percentDone: (task.value.percent_done ?? 0) > 0,
 	dueDate: Boolean(parseDateOrNull(task.value.due_date)),
@@ -1044,6 +1067,7 @@ const activeFieldElements: { [id in FieldType]: HTMLElement | null } = reactive(
 	dueDate: null,
 	labels: null,
 	moveProject: null,
+	places: null,
 	priority: null,
 	relatedTasks: null,
 	reminders: null,
@@ -1055,6 +1079,12 @@ const dueDatePicker = useTemplateRef<InstanceType<typeof Datepicker>>('dueDatePi
 function setFieldRef(name: FieldType, e: Element | ComponentPublicInstance | null) {
 	const element = e instanceof Element ? e : e?.$el
 	activeFieldElements[name] = element instanceof HTMLElement ? element : null
+}
+
+// The first focusable element of the field itself would be a remove button.
+function setPlacesFieldRef(e: Element | ComponentPublicInstance | null) {
+	const element = e instanceof Element ? e : e?.$el
+	setFieldRef('places', element instanceof HTMLElement ? element.querySelector('.multiselect') : null)
 }
 
 const FOCUSABLE = 'input, select, textarea, button, [tabindex]:not([tabindex="-1"])'
@@ -1082,9 +1112,12 @@ function setFieldActive(fieldName: FieldType) {
 	})
 }
 
-// v-shortcut only clicks; these need focus, or live in the closed actions menu.
+// v-shortcut would also click while the place form is open on top of the task.
 const fieldShortcuts = ([
+	[SHORTCUTS.taskDetail.done, () => toggleTaskDone()],
+	[SHORTCUTS.taskDetail.favorite, () => toggleFavorite()],
 	[SHORTCUTS.taskDetail.labels, () => setFieldActive('labels')],
+	[SHORTCUTS.taskDetail.places, () => setFieldActive('places')],
 	[SHORTCUTS.taskDetail.priority, () => setFieldActive('priority')],
 	[SHORTCUTS.taskDetail.color, () => setFieldActive('color')],
 	[SHORTCUTS.taskDetail.assignees, () => setFieldActive('assignees')],
@@ -1096,7 +1129,16 @@ const fieldShortcuts = ([
 	[SHORTCUTS.taskDetail.delete, () => deleteTask()],
 ] as const).map(([key, run]) => [parseKey(key), run] as const)
 
+// The place form has buttons to focus, where Delete must not delete the task behind it.
+function isBehindDialog(): boolean {
+	const topDialog = [...document.querySelectorAll('dialog[open]')].at(-1)
+	return topDialog !== undefined && !topDialog.contains(taskViewContainer.value)
+}
+
 function handleFieldShortcut(event: KeyboardEvent) {
+	if (isBehindDialog()) {
+		return
+	}
 	if (!canWrite.value || event.defaultPrevented || event.repeat || event.isComposing || isTypingTarget(event)) {
 		return
 	}
@@ -1160,6 +1202,7 @@ useTaskDetailShortcuts({
 	taskTitle: () => taskTitle.value,
 	onSave: saveTask,
 	onDoneAndBack: markDoneAndGoBack,
+	isBehindDialog,
 })
 
 async function deleteTask() {
@@ -1658,7 +1701,8 @@ h2 .button {
 }
 
 .property > dd {
-	.multiselect {
+	.multiselect,
+	.edit-places {
 		inline-size: 100%;
 		min-inline-size: 0;
 
@@ -1689,7 +1733,8 @@ h2 .button {
 		}
 	}
 
-	.user-is-tabbing & .multiselect :deep(.input-wrapper:focus-within) {
+	.user-is-tabbing & .multiselect :deep(.input-wrapper:focus-within),
+	.user-is-tabbing & .edit-places :deep(.input-wrapper:focus-within) {
 		@include focus-ring;
 
 		.input {

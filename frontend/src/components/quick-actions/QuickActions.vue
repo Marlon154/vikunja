@@ -184,8 +184,10 @@ import {useCurrentProject} from '@/composables/useCurrentProject'
 import {useQuickAddTask} from '@/composables/useQuickAddTask'
 import {useAuthStore} from '@/stores/auth'
 import {useLabels} from '@/composables/useLabels'
+import {usePlaces} from '@/composables/usePlaces'
 import {useDelayedLoading} from '@/composables/useDelayedLoading'
 import {useQuickAddPrefixes} from '@/composables/useQuickAddPrefixes'
+import {findNamedPlaces} from '@/helpers/namedPlace'
 import {quickAddPrefillDescription, type QuickAddPrefill} from '@/helpers/quickAddPrefill'
 
 import {getHistory} from '@/modules/projectHistory'
@@ -209,6 +211,7 @@ const projectList = useProjects()
 const createProjectMutation = useCreateProjectMutation()
 const {currentProject: selectedProject} = useCurrentProject()
 const {filterLabelsByQuery, getLabelsByExactTitles} = useLabels()
+const {places: savedPlaces} = usePlaces()
 const {createNewTask} = useQuickAddTask()
 const authStore = useAuthStore()
 const quickAddPrefixes = useQuickAddPrefixes()
@@ -307,14 +310,14 @@ function removePrefillDescription() {
 }
 
 const foundProjects = computed(() => {
-	const {project, text, labels, assignees} = parsedQuery.value
+	const {project, text, labels, assignees, places} = parsedQuery.value
 
 	if (project !== null) {
 		return projectList.searchProjectAndFilter(project ?? text)
 			.filter(p => Boolean(p))
 	}
 
-	if (labels.length > 0 || assignees.length > 0) {
+	if (labels.length > 0 || assignees.length > 0 || places.length > 0) {
 		return []
 	}
 
@@ -523,14 +526,14 @@ function searchTasks() {
 		taskSearchTimeout.value = null
 	}
 
-	const {text, project: projectName, labels} = parsedQuery.value
+	const {text, project: projectName, labels, places} = parsedQuery.value
 
-	let filter = ''
+	const clauses: string[] = []
 
 	if (projectName !== null) {
 		const project = projectList.findProjectByExactname(projectName)
 		if (project !== null) {
-			filter += ' project = ' + project.id
+			clauses.push(`project = ${project.id}`)
 		}
 	}
 
@@ -539,16 +542,24 @@ function searchTasks() {
 			.map(label => label.id)
 			.filter((id): id is number => typeof id === 'number')
 		if (labelIds.length > 0) {
-			filter += 'labels in ' + labelIds.join(', ')
+			clauses.push(`labels in ${labelIds.join(', ')}`)
 		}
 	}
 
+	const placeIds = places.flatMap(({name}) => findNamedPlaces(savedPlaces.value, name).map(({id}) => id))
+	if (placeIds.length > 0) {
+		clauses.push(`places in ${placeIds.join(', ')}`)
+	}
+	const unknownPlaces = places
+		.filter(({name}) => findNamedPlaces(savedPlaces.value, name).length === 0)
+		.map(({raw}) => raw)
+
 	const params: Partial<TaskFilterParams> = {
-		q: text,
+		q: [text, ...unknownPlaces].join(' ').trim(),
 		// undone tasks first, most relevant first within each group (relevance is
 		// only honored on backends that can score the search, see the API docs)
 		sort_by: ['done', 'relevance'],
-		filter,
+		filter: clauses.join(' && '),
 	}
 
 	taskSearchTimeout.value = setTimeout(async () => {

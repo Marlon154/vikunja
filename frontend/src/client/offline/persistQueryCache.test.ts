@@ -102,6 +102,21 @@ describe('persistQueryCache', () => {
 		expect(savedQueryKeys()).toEqual([taskKey])
 	})
 
+	it('leaves out queries which ask for it', async () => {
+		const client = new QueryClient()
+		const stop = persistQueryCache(client, () => 'api:1')
+		client.setQueryData(taskKey, {id: 1})
+		await client.fetchQuery({
+			queryKey: ['tasks', 'secret'],
+			queryFn: () => [{id: 2}],
+			meta: {persist: false},
+		})
+		await vi.advanceTimersByTimeAsync(1000)
+		stop()
+
+		expect(savedQueryKeys()).toEqual([taskKey])
+	})
+
 	it('reads the owner when saving, not when starting', async () => {
 		let owner = 'api:1'
 		const client = new QueryClient()

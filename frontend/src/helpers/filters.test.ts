@@ -1,5 +1,12 @@
 import {describe, expect, it} from 'vitest'
-import {hasFilterQuery, transformFilterStringForApi, transformFilterStringFromApi} from '@/helpers/filters'
+import {
+	AUTOCOMPLETE_FIELDS,
+	filterValueToPlaceId,
+	hasFilterQuery,
+	placeToFilterValue,
+	transformFilterStringForApi,
+	transformFilterStringFromApi,
+} from '@/helpers/filters'
 
 const nullTitleToIdResolver = (title: string) => null
 const nullIdToTitleResolver = (id: number) => null
@@ -17,6 +24,7 @@ describe('Filter Transformation', () => {
 		'assignees': 'assignees',
 		'createdBy': 'created_by',
 		'labels': 'labels',
+		'places': 'places',
 	}
 
 	describe('For API', () => {
@@ -614,9 +622,243 @@ describe('hasFilterQuery', () => {
 		'due_date < now',
 		'labels in 1, 2',
 		'labels not in 1',
+		'places in 1, 2',
+		'places != null',
 		'title like foo',
 		'(done = false) && (priority > 2)',
 	])('treats "%s" as a filter', filter => {
 		expect(hasFilterQuery(filter)).toBe(true)
+	})
+})
+
+describe('places', () => {
+	const places = [
+		{
+			id: 1,
+			title: 'Supermarket',
+		},
+		{
+			id: 2,
+			title: 'Post office',
+		},
+		{
+			id: 3,
+			title: 'Lidl (Nord)',
+		},
+		{
+			id: 4,
+			title: 'Home',
+		},
+		{
+			id: 5,
+			title: 'home',
+		},
+		{
+			id: 6,
+			title: '7',
+		},
+		{
+			id: 7,
+			title: 'Null',
+		},
+		{
+			id: 8,
+			title: '3 Monkeys',
+		},
+		{
+			id: 9,
+			title: 'Labels in stock',
+		},
+		{
+			id: 10,
+			title: ' Bakery',
+		},
+	]
+	const findByTitle = (title: string) => {
+		const wanted = title.trim().toLowerCase()
+		return places.filter(place => place.title.toLowerCase() === wanted)
+	}
+	const forApi = (filter: string) => transformFilterStringForApi(
+		filter,
+		title => title === 'stock' ? 99 : null,
+		nullTitleToIdResolver,
+		title => filterValueToPlaceId(title, findByTitle),
+	)
+	const fromApi = (filter: string) => transformFilterStringFromApi(
+		filter,
+		nullIdToTitleResolver,
+		nullIdToTitleResolver,
+		id => {
+			const place = places.find(candidate => candidate.id === id)
+			return place ? placeToFilterValue(place, findByTitle) : null
+		},
+	)
+
+	it('are offered for autocompletion', () => {
+		expect(AUTOCOMPLETE_FIELDS).toContain('places')
+	})
+
+	it.each([
+		['places = Supermarket', 'places = 1'],
+		['places != "post office"', 'places != 2'],
+		['places in Supermarket, Post office && dueDate < now', 'places in 1, 2 && due_date < now'],
+		['Places not in supermarket, 2', 'places not in 1, 2'],
+		['(places = Supermarket || places = 3 Monkeys) && done = false', '(places = 1 || places = 8) && done = false'],
+	])('turns the titles in "%s" into ids', (filter, expected) => {
+		expect(forApi(filter)).toBe(expected)
+	})
+
+	it.each([
+		'places = null',
+		'places != null',
+		'places != null && done = false',
+		'places in 1, 2',
+		'places = 7',
+	])('sends "%s" as it is', filter => {
+		expect(forApi(filter)).toBe(filter)
+	})
+
+	it('does not guess which place an unknown or ambiguous title means', () => {
+		expect(forApi('places = Nowhere')).toBe('places = Nowhere')
+		expect(forApi('places in Home, Supermarket')).toBe('places in Home, 1')
+	})
+
+	it('keeps titles without a place resolver', () => {
+		expect(transformFilterStringForApi('places = Supermarket', nullTitleToIdResolver, nullTitleToIdResolver))
+			.toBe('places = Supermarket')
+		expect(transformFilterStringFromApi('places = 1', nullIdToTitleResolver, nullIdToTitleResolver))
+			.toBe('places = 1')
+	})
+
+	it('shows the titles', () => {
+		expect(fromApi('places in 1, 2, 8 && due_date < now'))
+			.toBe('places in Supermarket, Post office, 3 Monkeys && dueDate < now')
+		expect(fromApi('places = null || places != 1')).toBe('places = null || places != Supermarket')
+	})
+
+	it('does not take a name that starts with a number for an id', () => {
+		expect(fromApi('places = 1 Euro shop')).toBe('places = 1 Euro shop')
+		expect(fromApi('places = Shop 1')).toBe('places = Shop 1')
+	})
+
+	it('keeps showing titles of saved filters, which have negative project ids', () => {
+		expect(transformFilterStringFromApi(
+			'project = -12',
+			nullIdToTitleResolver,
+			id => id === -12 ? 'Work' : null,
+		)).toBe('project = Work')
+	})
+
+	it.each(places)('leads back to place $id ($title)', ({id}) => {
+		for (const filter of [
+			`places = ${id}`,
+			`places in ${id}, 1`,
+			`places not in 2, ${id} && done = false`,
+			`(places != ${id})`,
+		]) {
+			expect(forApi(fromApi(filter))).toBe(filter)
+		}
+	})
+
+	it.each([
+		'Rewe, Main street',
+		'B & B',
+		'Mercado | Norte',
+		'Lidl (Nord',
+		'Lidl Nord)',
+		'<3',
+		'3>',
+		'a=b',
+		'Trader Joe\'s',
+		'The "Best"',
+		'Labels in stock',
+		'null',
+		'NULL',
+		'42',
+		' Bakery',
+	])('keeps the id of a place titled "%s"', title => {
+		const place = {
+			id: 5,
+			title,
+		}
+		expect(placeToFilterValue(place, wanted => title.toLowerCase() === wanted.trim().toLowerCase() ? [place] : []))
+			.toBe('5')
+	})
+
+	it('keeps the id of places which share a title', () => {
+		expect(placeToFilterValue(places[3], findByTitle)).toBe('4')
+		expect(placeToFilterValue(places[4], findByTitle)).toBe('5')
+	})
+
+	it.each([
+		'Supermarket',
+		'3 Monkeys',
+		'Nullpunkt',
+		'Kiosk 24',
+		'Café Größe-Süd / 2. OG',
+	])('shows the title "%s"', title => {
+		const place = {
+			id: 5,
+			title,
+		}
+		expect(placeToFilterValue(place, () => [place])).toBe(title)
+	})
+})
+
+describe('names and ids in filters', () => {
+	const resolve = (ids: Record<string, number>) => (title: string) => ids[title] ?? null
+	const none = () => null
+	const titles = (id: number) => ({
+		1: 'Aldi',
+		2: 'Lidl',
+	})[id]
+
+	it.each(['', '  '])('leaves an empty filter empty: "%s"', filter => {
+		expect(transformFilterStringForApi(filter, none, none, none)).toBe('')
+		expect(transformFilterStringFromApi(filter, none, none, none)).toBe('')
+	})
+
+	it.each([
+		['labels = "one, two"', 'labels = 1'],
+		['labels in "one", \'two\'', 'labels in 2, 3'],
+		['labels ?= one, two', 'labels ?= 2, 3'],
+		['labels not in one ,  two', 'labels not in 2, 3'],
+		// Only a pair of quotes is a pair of quotes.
+		['labels in "one, two', 'labels in 4, 3'],
+		['labels in two, one"', 'labels in 3, 5'],
+		['labels in \'one, two', 'labels in 6, 3'],
+		['labels in two, one\'', 'labels in 3, 7'],
+		// A backslash is dropped only if the name is unknown with it.
+		['labels = a\\b', 'labels = 8'],
+		['labels = b\\a', 'labels = 10'],
+	])('reads the names in %s', (filter, expected) => {
+		expect(transformFilterStringForApi(filter, resolve({
+			'one, two': 1,
+			one: 2,
+			two: 3,
+			'"one': 4,
+			'one"': 5,
+			'\'one': 6,
+			'one\'': 7,
+			'a\\b': 8,
+			ab: 9,
+			ba: 10,
+		}), none)).toBe(expected)
+	})
+
+	it.each([
+		['places in 1, 9, 2', 'places in Aldi, 9, Lidl'],
+		['places in "1", \'2\'', 'places in Aldi, Lidl'],
+		['places not in 1,2', 'places not in Aldi, Lidl'],
+		['places = 1, 2', 'places = 1, 2'],
+		['places = shop-1', 'places = shop-1'],
+		['places = 1 Euro', 'places = 1 Euro'],
+	])('reads the ids in %s', (filter, expected) => {
+		expect(transformFilterStringFromApi(filter, none, none, titles)).toBe(expected)
+	})
+
+	it('leaves places alone without a way to look them up', () => {
+		expect(transformFilterStringForApi('places = Aldi', none, none)).toBe('places = Aldi')
+		expect(transformFilterStringFromApi('places = 1', none, none)).toBe('places = 1')
 	})
 })

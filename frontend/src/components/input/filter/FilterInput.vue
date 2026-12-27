@@ -3,8 +3,11 @@ import {onBeforeUnmount, onMounted, ref, watch} from 'vue'
 import {useI18n} from 'vue-i18n'
 import DatepickerWithValues from '@/components/date/DatepickerWithValues.vue'
 import {useLabels} from '@/composables/useLabels'
+import {usePlaces} from '@/composables/usePlaces'
 import {useProjects} from '@/composables/useProjects'
 import {
+	filterValueToPlaceId,
+	placeToFilterValue,
 	transformFilterStringForApi,
 	transformFilterStringFromApi,
 } from '@/helpers/filters'
@@ -32,6 +35,7 @@ const {t} = useI18n()
 
 // Services and stores for autocomplete
 const {labels, isPending, getLabelByExactTitle, getLabelById} = useLabels()
+const {isPending: placesPending, getPlacesByExactTitle, getPlaceById} = usePlaces()
 const projectList = useProjects()
 
 // Date picker functionality
@@ -151,13 +155,14 @@ const processContent = (content: string) => {
 			const found = projectList.findProjectByExactname(projectTitle)
 			return found?.id || null
 		},
+		placeTitle => filterValueToPlaceId(placeTitle, getPlacesByExactTitle),
 	)
 }
 
 let lastEmittedValue: string | undefined
 let pendingEditorContent: string | undefined
 let pendingModelValue: string | undefined
-let waitingForLabels = false
+let waitingForTitles = false
 
 // Watch for changes to the model value from external sources.
 // Skip when the change originated from the editor itself (onUpdate emit)
@@ -177,12 +182,13 @@ watch(
 
 onMounted(() => setEditorContentFromModelValue(props.modelValue))
 
-watch(isPending, pending => {
-	if (pending || !waitingForLabels || editor.value?.getText() !== pendingEditorContent) {
+// Labels and places arrive on their own, so the first ones don't wait for the others.
+watch([isPending, placesPending], () => {
+	if (!waitingForTitles || editor.value?.getText() !== pendingEditorContent) {
 		return
 	}
 
-	waitingForLabels = false
+	waitingForTitles = false
 	setEditorContentFromModelValue(pendingModelValue)
 })
 
@@ -201,6 +207,10 @@ function setEditorContentFromModelValue(newValue: string | undefined) {
 		newValue,
 		labelId => getLabelById(labelId)?.title || null,
 		projectId => projectList.projects[projectId]?.title || null,
+		placeId => {
+			const place = getPlaceById(placeId)
+			return place ? placeToFilterValue(place, getPlacesByExactTitle) : null
+		},
 	) : ''
 
 	if (editor.value.getText() !== content) {
@@ -227,10 +237,10 @@ function setEditorContentFromModelValue(newValue: string | undefined) {
 		editor.value.commands.setTextSelection(safePosition)
 	}
 
-	if (isPending.value) {
+	if (isPending.value || placesPending.value) {
 		pendingEditorContent = content
 		pendingModelValue = newValue
-		waitingForLabels = true
+		waitingForTitles = true
 	}
 }
 

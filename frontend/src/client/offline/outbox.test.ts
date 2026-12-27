@@ -289,6 +289,47 @@ describe('offline outbox', () => {
 			expect(sdk.patchTasksRead).toHaveBeenCalledWith(expect.objectContaining({path: {task: 42}}))
 		})
 
+		it('keeps the places of the task, which the response leaves out', async () => {
+			const client = seed()
+			const places = [{
+				id: 2,
+				title: 'Supermarket',
+			}]
+			client.setQueryData<TaskResponse>(taskKeys.detail(5), task => ({
+				...task!,
+				places,
+			}))
+			client.setQueryData<PaginatedTaskResponse>(listKey, list => ({
+				...list!,
+				items: list!.items.map(task => ({
+					...task,
+					places,
+				})),
+			}))
+			goOffline()
+			await run(client, updateTaskMutationOptions(), {
+				id: 5,
+				priority: 3,
+			})
+			vi.restoreAllMocks()
+			sdk.patchTasksRead.mockResolvedValue({data: {
+				id: 5,
+				project_id: 1,
+				title: 'Water the plants',
+				priority: 3,
+			}})
+
+			await flushOutbox(client)
+
+			expect(pendingChanges.value).toBe(0)
+			const expected = {
+				title: 'Water the plants',
+				places,
+			}
+			expect(client.getQueryData(taskKeys.detail(5))).toMatchObject(expected)
+			expect(client.getQueryData<PaginatedTaskResponse>(listKey)?.items).toMatchObject([expected])
+		})
+
 		it('keeps everything queued when the server cannot be reached', async () => {
 			const client = seed()
 			goOffline()

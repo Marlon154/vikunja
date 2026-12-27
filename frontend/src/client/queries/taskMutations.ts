@@ -11,6 +11,8 @@ import {
 	taskAssigneesDelete,
 	taskLabelsCreate,
 	taskLabelsDelete,
+	taskPlacesCreate,
+	taskPlacesDelete,
 	tasksRelationsCreate,
 	tasksRelationsDelete,
 	tasksPositionUpdate,
@@ -21,6 +23,7 @@ import {
 	type BulkTaskSelector,
 	type User,
 	type Label,
+	type TaskPlaceReference,
 	type TaskRelationWritable,
 	type TasksRelationsDeleteData,
 	type TaskPositionWritable,
@@ -28,7 +31,7 @@ import {
 } from '@/client/generated'
 import {assertClientRequestContext, captureClientRequestContext} from '@/client/requestContext'
 import {contextMutationOptions} from './contextMutation'
-import {normalizeTask, taskKeys, type PaginatedTaskResponse, type TaskResponse} from './tasks'
+import {taskKeys, type PaginatedTaskResponse, type TaskResponse} from './tasks'
 import {bucketKeys, kanbanKeys, normalizeBucket, type BoardData} from './kanban'
 import {
 	insertTaskIntoBoards,
@@ -49,11 +52,16 @@ import {translatedError} from '@/message'
 import {isBrowserOffline} from '@/client/offline/network'
 import {queueTaskCreates, queueTaskUpdate, sendQueuedChangesFirst} from '@/client/offline/outbox'
 import {taskPatchBody, taskWriteBody} from './taskWrite'
+import {sortTaskPlaces} from '@/helpers/places'
 import {i18n} from '@/i18n'
 
 export {taskWriteBody}
 
-function reconcileDoneBuckets(client: QueryClient, task: TaskResponse) {
+type TaskWithId = Task & {id: number}
+const hasId = (task: Task): task is TaskWithId => task.id !== undefined
+
+// Takes the response as it is: normalized, the fields it leaves out would empty those of the card.
+function reconcileDoneBuckets(client: QueryClient, task: TaskWithId) {
 	const handled = new Set<number>()
 	for (const [key, board] of client.getQueriesData<BoardData>({queryKey: kanbanKeys.all})) {
 		const project = kanbanKeys.projectOf(key)
@@ -79,19 +87,21 @@ function reconcileDoneBuckets(client: QueryClient, task: TaskResponse) {
 }
 
 // Without a board holding the card, the detail's own buckets array is the only record of where it sits.
-function reconcileDoneBucketsWithoutBoard(client: QueryClient, task: TaskResponse, handled: Set<number>) {
-	for (const view of getCachedProject(task.project_id, client)?.views ?? []) {
+function reconcileDoneBucketsWithoutBoard(client: QueryClient, task: TaskWithId, handled: Set<number>) {
+	const project = task.project_id
+	if (!project) return
+	for (const view of getCachedProject(project, client)?.views ?? []) {
 		if (view.id === undefined || handled.has(view.id) || !view.done_bucket_id) continue
 		const source = cachedTaskBucketId(client, task.id, view.id)
 		if (source === undefined) continue
 		const target = task.done
 			? view.done_bucket_id
 			: source === view.done_bucket_id
-				? getDefaultBucketId(view, cachedViewBuckets(client, task.project_id, view.id) ?? [])
+				? getDefaultBucketId(view, cachedViewBuckets(client, project, view.id) ?? [])
 				: undefined
 		if (target === undefined || target === source) continue
 		reconcileTaskBuckets(client, {
-			project: task.project_id,
+			project,
 			view: view.id,
 			bucket: target,
 			task: task.id,
@@ -144,7 +154,7 @@ export function updateTaskMutationOptions(optimistic = false) {
 		} : undefined,
 		onSuccess: (task, input, client) => {
 			replaceTaskEverywhere(client, task)
-			reconcileDoneBuckets(client, normalizeTask({...task, id: input.id}))
+			reconcileDoneBuckets(client, {...task, id: input.id})
 			// Sent done but still open: the task repeated, which may have reopened
 			// its subtasks. The response doesn't carry them, so fetch what is shown.
 			if (input.done && task.done === false) void invalidateAfterRepeat(client)
@@ -229,7 +239,7 @@ export function bulkUpdateTasksMutationOptions() {
 		},
 		onSuccess: (tasks, _input, client) => tasks.forEach(task => {
 			replaceTaskEverywhere(client, task)
-			reconcileDoneBuckets(client, normalizeTask(task))
+			if (hasId(task)) reconcileDoneBuckets(client, task)
 		}),
 		onSettled: async ({target, values, labelChanges}, client) => {
 			await invalidateTaskMembership(client, undefined, 'active')
@@ -330,6 +340,50 @@ export function removeTaskLabelMutationOptions() {
 		onSuccess: (_data, {taskId, label}, client) => mapTaskEverywhere(client, taskId, task => ({
 			...task,
 			labels: task.labels.filter(item => item.id !== label.id),
+		})),
+		onSettled: ({taskId}, client) => invalidateTaskMembership(client, taskId),
+	})
+}
+
+export type TaskPlaceInput = {
+	taskId: number,
+	place: Required<Pick<TaskPlaceReference, 'id' | 'title'>>,
+}
+export function addTaskPlaceMutationOptions() {
+	return contextMutationOptions({
+		mutationFn: async ({taskId, place}: TaskPlaceInput) => {
+			await taskPlacesCreate({
+				path: {task: taskId},
+				body: {place_id: place.id},
+			})
+		},
+		// Only id and title: a whole place would put its coordinates into the cached task.
+		onSuccess: (_data, {taskId, place: {id, title}}, client) => mapTaskEverywhere(client, taskId, task => ({
+			...task,
+			places: sortTaskPlaces([
+				...task.places.filter(item => item.id !== id),
+				{
+					id,
+					title,
+				},
+			]),
+		})),
+		onSettled: ({taskId}, client) => invalidateTaskMembership(client, taskId),
+	})
+}
+export function removeTaskPlaceMutationOptions() {
+	return contextMutationOptions({
+		mutationFn: async ({taskId, placeId}: {taskId: number, placeId: number}) => {
+			await taskPlacesDelete({
+				path: {
+					task: taskId,
+					place: placeId,
+				},
+			})
+		},
+		onSuccess: (_data, {taskId, placeId}, client) => mapTaskEverywhere(client, taskId, task => ({
+			...task,
+			places: task.places.filter(item => item.id !== placeId),
 		})),
 		onSettled: ({taskId}, client) => invalidateTaskMembership(client, taskId),
 	})
@@ -560,6 +614,14 @@ export function useAddTaskLabelMutation() {
 
 export function useRemoveTaskLabelMutation() {
 	return useMutation(removeTaskLabelMutationOptions())
+}
+
+export function useAddTaskPlaceMutation() {
+	return useMutation(addTaskPlaceMutationOptions())
+}
+
+export function useRemoveTaskPlaceMutation() {
+	return useMutation(removeTaskPlaceMutationOptions())
 }
 
 export function useCreateTaskRelationMutation() {

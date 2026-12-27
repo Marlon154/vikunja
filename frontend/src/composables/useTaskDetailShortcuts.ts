@@ -10,6 +10,8 @@ interface UseTaskDetailShortcutsOptions {
 	taskTitle: () => string
 	onSave: () => void
 	onDoneAndBack: () => void
+	/** Another dialog is open on top of the task */
+	isBehindDialog: () => boolean
 }
 
 async function copySavely(value: string) {
@@ -26,6 +28,7 @@ export function useTaskDetailShortcuts({
 	taskTitle,
 	onSave,
 	onDoneAndBack,
+	isBehindDialog,
 }: UseTaskDetailShortcutsOptions) {
 	const dotKeyPressedTimes = ref(0)
 	const dotKeyCopyValue = ref('')
@@ -56,7 +59,8 @@ export function useTaskDetailShortcuts({
 		if (
 			target.tagName.toLowerCase() === 'input' ||
 			target.tagName.toLowerCase() === 'textarea' ||
-			target.contentEditable === 'true'
+			target.contentEditable === 'true' ||
+			isBehindDialog()
 		) {
 			return
 		}

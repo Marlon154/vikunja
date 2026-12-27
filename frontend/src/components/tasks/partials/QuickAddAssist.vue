@@ -177,6 +177,7 @@ const headings: Record<QuickAddTokenKind, string> = {
 	repeat: 'task.quickAddMagic.suggestions.repeat',
 	duration: 'task.attributes.duration',
 	relation: RELATION_LABELS.related,
+	place: 'place.title',
 }
 function hover(index: number) {
 	if (!items.value[index]?.disabled) {
@@ -371,7 +372,8 @@ defineExpose({
 	&.is-date,
 	&.is-repeat,
 	&.is-duration,
-	&.is-relation {
+	&.is-relation,
+	&.is-place {
 		background-color: hsla(var(--grey-500-hsl), .16);
 		box-shadow: 0 1px 0 0 hsla(var(--grey-500-hsl), .6);
 	}

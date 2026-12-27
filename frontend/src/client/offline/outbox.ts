@@ -123,10 +123,13 @@ function queuedAt(): number {
 	return lastQueuedAt
 }
 
+// As the server answered: normalized, the fields it leaves out would empty those of the cached task.
+type SentTask = Task & {id: number}
+
 // Tells the other tabs that the saved queue changed, and what became of a change that was sent.
 type OutboxMessage =
 	| {type: 'changed'}
-	| {type: 'sent', entry: OutboxEntry, task: TaskResponse | null}
+	| {type: 'sent', entry: OutboxEntry, task: SentTask | null}
 	| {type: 'dropped', entry: OutboxEntry}
 
 let channel: BroadcastChannel | null | undefined
@@ -431,13 +434,14 @@ function isRetryable(cause: unknown): boolean {
 }
 
 // What a change that reached the server means for this tab's copy of the task.
-function applySent(entry: OutboxEntry, task: TaskResponse | null, client: QueryClient) {
-	if (entry.kind === 'settings' || task === null) {
+function applySent(entry: OutboxEntry, sent: SentTask | null, client: QueryClient) {
+	if (entry.kind === 'settings' || sent === null) {
 		// The settings already show the change; what the server made of it comes with the account.
 		void client.invalidateQueries({queryKey: ACCOUNT_QUERY_KEY})
 		return
 	}
 	if (entry.kind === 'create') {
+		const task = normalizeTask(sent)
 		syncedIds.set(entry.taskId, task.id)
 		mapTaskEverywhere(client, entry.taskId, () => task)
 		client.removeQueries({queryKey: [...taskKeys.details, entry.taskId]})
@@ -446,10 +450,10 @@ function applySent(entry: OutboxEntry, task: TaskResponse | null, client: QueryC
 		syncedListeners.forEach(listener => listener(entry.taskId, task))
 		return
 	}
-	replaceTaskEverywhere(client, task)
+	replaceTaskEverywhere(client, sent)
 }
 
-async function send(entry: OutboxEntry): Promise<TaskResponse | null> {
+async function send(entry: OutboxEntry): Promise<SentTask | null> {
 	if (entry.kind === 'settings') {
 		await sendSettingsMergePatch(entry.edits, patchUserSettingsRead)
 		return null
@@ -465,7 +469,10 @@ async function send(entry: OutboxEntry): Promise<TaskResponse | null> {
 		path: {task: entry.taskId},
 		body: taskPatchBody(entry.changes),
 	})
-	return normalizeTask({...data, id: entry.taskId})
+	return {
+		...data,
+		id: entry.taskId,
+	}
 }
 
 // What a change the server refused for good means for this tab's copy of the task.

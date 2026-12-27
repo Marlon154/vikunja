@@ -1016,6 +1016,8 @@ func TestHardDeleteTask(t *testing.T) {
 	require.NoError(t, err)
 	_, err = s.Insert(&TaskUnreadStatus{TaskID: 1, UserID: 2})
 	require.NoError(t, err)
+	_, err = s.Insert(&TaskPlace{TaskID: 1, PlaceID: 1})
+	require.NoError(t, err)
 	_, err = s.Insert(
 		&TaskIndexAlias{ProjectID: 2, Index: 99, TaskID: 1},
 		&TaskIndexAlias{ProjectID: 3, Index: 99, TaskID: 1},
@@ -1052,6 +1054,7 @@ func TestHardDeleteTask(t *testing.T) {
 		"task_positions",
 		"task_buckets",
 		"task_unread_statuses",
+		"task_places",
 	} {
 		db.AssertMissing(t, table, map[string]interface{}{"task_id": 1})
 	}

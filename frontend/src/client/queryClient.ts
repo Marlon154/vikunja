@@ -8,6 +8,8 @@ declare module '@tanstack/vue-query' {
 	interface Register {
 		queryMeta: {
 			handlesError?: boolean | ((cause: unknown) => boolean),
+			/** False keeps the data out of the cache saved on the device. */
+			persist?: boolean,
 		}
 	}
 }

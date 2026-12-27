@@ -23,6 +23,7 @@ vi.mock('vue-i18n', async importOriginal => ({
 }))
 
 import SingleTaskInProject from './SingleTaskInProject.vue'
+import TaskPlaces from './TaskPlaces.vue'
 import {useTaskSelection} from '@/composables/useTaskSelection'
 
 const theTask = {id: 7, project_id: 1, title: 'Water the plants', done: true, is_favorite: false} as ITask
@@ -67,6 +68,24 @@ describe('SingleTaskInProject', () => {
 	beforeEach(() => {
 		setActivePinia(createPinia())
 		sdk.patchTasksRead.mockReset()
+	})
+
+	it('shows the places of the task', async () => {
+		const wrapper = mountRow()
+		expect(wrapper.findComponent(TaskPlaces).exists()).toBe(false)
+
+		const places = [{
+			id: 1,
+			title: 'Supermarket',
+		}]
+		await wrapper.setProps({
+			theTask: {
+				...theTask,
+				places,
+			},
+		})
+
+		expect(wrapper.getComponent(TaskPlaces).props('places')).toEqual(places)
 	})
 
 	it('shows the row as loading while marking it undone is in flight', async () => {

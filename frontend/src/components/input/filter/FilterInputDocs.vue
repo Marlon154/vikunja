@@ -2,6 +2,10 @@
 import {ref} from 'vue'
 import BaseButton from '@/components/base/BaseButton.vue'
 import Expandable from '@/components/base/Expandable.vue'
+import {useAuthStore} from '@/stores/auth'
+
+// Link shares can't filter by places.
+const authStore = useAuthStore()
 
 const showDocs = ref(false)
 </script>
@@ -31,6 +35,9 @@ const showDocs = ref(false)
 			<li><code>createdBy</code>: {{ $t('filters.query.help.fields.createdBy') }}</li>
 			<li><code>labels</code>: {{ $t('filters.query.help.fields.labels') }}</li>
 			<li><code>project</code>: {{ $t('filters.query.help.fields.project') }}</li>
+			<li v-if="authStore.authUser">
+				<code>places</code>: {{ $t('filters.query.help.fields.places') }}
+			</li>
 			<li><code>reminders</code>: {{ $t('filters.query.help.fields.reminders') }}</li>
 			<li><code>created</code>: {{ $t('filters.query.help.fields.created') }}</li>
 			<li><code>updated</code>: {{ $t('filters.query.help.fields.updated') }}</li>
@@ -64,6 +71,10 @@ const showDocs = ref(false)
 			</li>
 			<li><code>assignees in user1, user2</code>: {{ $t('filters.query.help.examples.assigneesIn') }}</li>
 			<li><code>createdBy = user1</code>: {{ $t('filters.query.help.examples.createdByEqual') }}</li>
+			<template v-if="authStore.authUser">
+				<li><code>places in Supermarket, Bakery</code>: {{ $t('filters.query.help.examples.placesIn') }}</li>
+				<li><code>places = null</code>: {{ $t('filters.query.help.examples.placesNull') }}</li>
+			</template>
 			<li>
 				<code>(priority = 1 || priority = 2) &amp;&amp; dueDate &lt;= now</code>:
 				{{ $t('filters.query.help.examples.priorityOneOrTwoPastDue') }}

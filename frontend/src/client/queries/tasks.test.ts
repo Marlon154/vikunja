@@ -40,16 +40,17 @@ describe('task queries', () => {
 			is_favorite: false, identifier: '', index: 0, position: 0, project_id: 0, bucket_id: 0,
 			repeat_after: 0, repeat_mode: 0, repeat_unit: '', repeat_interval: 0, repeat_weekdays: 0,
 			repeat_from_completion: false, repeat_anchor_day: 0, cover_image_attachment_id: 0,
-			labels: [], assignees: [], reminders: [], attachments: [], related_tasks: {}, reactions: {},
+			labels: [], places: [], assignees: [], reminders: [], attachments: [], related_tasks: {}, reactions: {},
 		})
 	})
 	it('replaces null collections and normalizes related tasks', () => {
 		const task = normalizeTask({
-			id: 1, labels: null, assignees: null, reminders: null, attachments: null,
+			id: 1, labels: null, places: null, assignees: null, reminders: null, attachments: null,
 			reactions: {'👍': null}, related_tasks: {subtask: [{id: 2, title: 'Child'}], parenttask: null},
 		})
 		expect(task).toMatchObject({
 			labels: [],
+			places: [],
 			assignees: [],
 			reminders: [],
 			attachments: [],

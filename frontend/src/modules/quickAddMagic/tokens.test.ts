@@ -10,6 +10,7 @@ import {
 	getPrefixesError,
 	getQuickAddTokens,
 	parseTaskText,
+	PHRASES,
 	PrefixMode,
 	resolvePrefixes,
 	toSyntax,
@@ -285,5 +286,100 @@ describe('custom prefixes', () => {
 		expect(parsed.text).toBe('Task *label +project !3')
 		expect(parsed.labels).toEqual([])
 		expect(parsed.project).toBeNull()
+	})
+})
+
+describe('the edges of a token', () => {
+	it.each([
+		['"Buy *this today', [['label', '*this'], ['date', 'today']]],
+		['Buy *this "today"', [['label', '*this']]],
+		['\'Buy *this book\'', []],
+		['Buy *"" now', []],
+		['Buy !15 now', []],
+		['Buy !"3" now', [['priority', '!"3"']]],
+		['Buy *a *b +c *d', [['label', '*a'], ['label', '*b'], ['project', '+c'], ['label', '*d']]],
+		['Milk today place:Aldi', [['date', 'today'], ['place', 'place:Aldi']]],
+		['Milk place:Aldi in 2 days', [['place', 'place:Aldi'], ['date', 'in 2 days']]],
+		// The words are only next to each other once the place is gone.
+		['Milk in place:Aldi 2 days', [['date', 'in'], ['place', 'place:Aldi'], ['date', '2 days']]],
+		['  * [ ] Milk place:Aldi\r\n\tBread *b', [['place', 'place:Aldi'], ['label', '*b']]],
+	])('marks %j', (text, expected) => {
+		expect(tokensOf(text)).toEqual(expected)
+	})
+})
+
+describe('the edges of a completion', () => {
+	const at = (text: string, caret = text.length) => getActiveToken(text, caret, PrefixMode.Default)
+	const phrasesOf = (text: string) => at(text)?.phrases.map(({kind, phrase}) => `${kind}: ${phrase}`)
+
+	it.each([
+		['in 12 d', ['date: in 12 days']],
+		['in 1 w', ['date: in 1 week']],
+		['each 3 mo', ['repeat: each 3 months']],
+		['for 10', ['duration: for 10 min', 'duration: for 10h']],
+		['for 9', ['duration: for 9h', 'duration: for 9 min']],
+		['tod', ['date: today']],
+		['wee', ['repeat: weekly']],
+		['Report later', ['date: later this week', 'date: later next week']],
+		['Report end', ['date: end of month']],
+		['Report every', [
+			'repeat: every day',
+			'repeat: every week',
+			'repeat: every 2 weeks',
+			'repeat: every month',
+			'repeat: every year',
+			'repeat: every workday',
+		]],
+	])('completes "%s"', (text, expected) => {
+		expect(phrasesOf(text)).toEqual(expected)
+	})
+
+	it.each(PHRASES.en.dates)('knows the date "%s"', phrase => {
+		expect(phrase).not.toBe('')
+		expect(phrasesOf(phrase.slice(0, -1))).toContain(`date: ${phrase}`)
+	})
+
+	it.each(PHRASES.en.repeats)('knows the repeat "%s"', phrase => {
+		expect(phrase).not.toBe('')
+		expect(phrasesOf(phrase.slice(0, -1))).toContain(`repeat: ${phrase}`)
+	})
+
+	it.each([
+		['Milk place:Al and bread', 13, 'place', 5, 13],
+		['Milk place:Aldi\nBread', 13, 'place', 5, 15],
+		['Bread\nMilk place:Aldi now\nx', 19, 'place', 11, 21],
+		['Milk *fo\nBread', 8, 'label', 5, 8],
+		['Milk *"fo o" x', 9, 'label', 5, 12],
+		['Milk tom\nBread', 8, 'date', 5, 8],
+	])('replaces the whole item in %j', (text, caret, kind, from, to) => {
+		expect(at(text, caret)).toMatchObject({
+			kind,
+			from,
+			to,
+		})
+	})
+
+	it('has nothing else in the token of a phrase', () => {
+		expect(at('Milk tom')).toEqual({
+			kind: 'date',
+			query: 'tom',
+			from: 5,
+			to: 8,
+			prefix: '',
+			quote: '',
+			phrases: [{
+				kind: 'date',
+				phrase: 'tomorrow',
+			}],
+		})
+		expect(at('Milk *fo')).toEqual({
+			kind: 'label',
+			query: 'fo',
+			from: 5,
+			to: 8,
+			prefix: '*',
+			quote: '',
+			phrases: [],
+		})
 	})
 })

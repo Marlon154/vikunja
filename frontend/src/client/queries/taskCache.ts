@@ -1,5 +1,6 @@
 import {hashKey, type QueryClient, type QueryKey} from '@tanstack/vue-query'
 import type {ProjectView, Task} from '@/client/generated'
+import {sortTaskPlaces} from '@/helpers/places'
 import {getDefaultBucketId, mapTasksDeep, mergeTask, removeTask} from '@/helpers/task'
 import {
 	normalizeTask,
@@ -41,6 +42,48 @@ export function mapTaskEverywhere(
 			? {...current, buckets}
 			: undefined
 	})
+}
+
+function containsPlace(tasks: readonly Task[], placeId: number): boolean {
+	return tasks.some(task => task.places?.some(place => place.id === placeId)
+		|| Object.values(task.related_tasks ?? {}).some(children => containsPlace(children ?? [], placeId)))
+}
+
+function patchPlace(task: TaskResponse, placeId: number, title: string | null): TaskResponse {
+	const places = title === null
+		? task.places.filter(place => place.id !== placeId)
+		: sortTaskPlaces(task.places.map(place => place.id === placeId ? {...place, title} : place))
+	return {
+		...task,
+		places,
+		related_tasks: Object.fromEntries(Object.entries(task.related_tasks)
+			.map(([kind, children]) => [kind, children.map(child => patchPlace(child, placeId, title))])),
+	}
+}
+
+// Tasks carry the title of their places, so a rename or a removal (title null) has to reach every copy.
+export function patchPlaceInTasks(client: QueryClient, placeId: number, title: string | null) {
+	const holds = (tasks: readonly TaskResponse[]) => containsPlace(tasks, placeId)
+	const map = (tasks: readonly TaskResponse[]) => tasks.map(task => patchPlace(normalizeTask(task), placeId, title))
+	client.setQueriesData<TaskResponse[]>({queryKey: taskKeys.allLists}, current =>
+		current && holds(current) ? map(current) : undefined,
+	)
+	client.setQueriesData<TaskResponse>({queryKey: taskKeys.details}, current =>
+		current && holds([current]) ? map([current])[0] : undefined,
+	)
+	client.setQueriesData<PaginatedTaskResponse>({queryKey: taskKeys.lists}, current =>
+		current && holds(current.items) ? {...current, items: map(current.items)} : undefined,
+	)
+	client.setQueriesData<BoardData>({queryKey: kanbanKeys.all}, current =>
+		current?.buckets.some(bucket => holds(bucket.tasks))
+			? {
+				...current,
+				buckets: current.buckets.map(bucket => holds(bucket.tasks)
+					? {...bucket, tasks: map(bucket.tasks)}
+					: bucket),
+			}
+			: undefined,
+	)
 }
 
 function patchRelated(

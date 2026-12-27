@@ -4,10 +4,14 @@ import {mount} from '@vue/test-utils'
 import {createPinia} from 'pinia'
 import {QueryClient, VueQueryPlugin} from '@tanstack/vue-query'
 
+const network = vi.hoisted(() => ({isOffline: false}))
 const sdk = vi.hoisted(() => ({
 	tasksCreate: vi.fn(),
 	tasksBulkCreate: vi.fn(),
 	labelsList: vi.fn(),
+	placesList: vi.fn(),
+	taskPlacesCreate: vi.fn(),
+	userShow: vi.fn(),
 	labelsCreate: vi.fn(),
 	taskLabelsCreate: vi.fn(),
 	taskAssigneesCreate: vi.fn(),
@@ -17,6 +21,10 @@ const sdk = vi.hoisted(() => ({
 	tasksRelationsCreate: vi.fn(),
 }))
 vi.mock('@/client/generated', () => sdk)
+vi.mock('@/client/offline/network', async importOriginal => ({
+	...await importOriginal<typeof import('@/client/offline/network')>(),
+	isBrowserOffline: () => network.isOffline,
+}))
 vi.mock('@/message', () => ({
 	error: vi.fn(),
 	success: vi.fn(),
@@ -27,7 +35,11 @@ vi.mock('vue-router', async importOriginal => ({
 	useRouter: () => ({currentRoute: {value: {params: {}}}}),
 }))
 
+import {queryClient as sharedClient} from '@/client/queryClient'
 import {error} from '@/message'
+import {AUTH_TYPES} from '@/constants/auth'
+import {useAuthStore} from '@/stores/auth'
+import {i18n} from '@/i18n'
 import {useQuickAddTask} from './useQuickAddTask'
 
 function quickAdd() {
@@ -46,6 +58,7 @@ describe('useQuickAddTask', () => {
 	beforeEach(() => {
 		vi.mocked(error).mockClear()
 		Object.values(sdk).forEach(mock => mock.mockReset())
+		sdk.userShow.mockResolvedValue({data: {id: 1}})
 		sdk.labelsList.mockResolvedValue({data: {items: [], total_pages: 1}})
 		sdk.projectsUsersSearch.mockResolvedValue({data: {items: []}})
 		sdk.projectsList.mockResolvedValue({data: {items: [], total_pages: 1}})
@@ -124,6 +137,222 @@ describe('useQuickAddTask', () => {
 			await expect(quickAdd().createNewTask({title: 'Paint under:Plan', project_id: 1}))
 				.resolves.toMatchObject({id: 7})
 			expect(error).toHaveBeenCalledTimes(1)
+		})
+	})
+
+	describe('places', () => {
+		function signIn(type: typeof AUTH_TYPES[keyof typeof AUTH_TYPES] = AUTH_TYPES.USER) {
+			const actions = quickAdd()
+			const authStore = useAuthStore()
+			authStore.setSession({
+				id: 1,
+				type,
+			} as Parameters<typeof authStore.setSession>[0])
+			authStore.setAuthenticated(true)
+			return actions
+		}
+		const saved = (...places: [number, string][]) => ({data: {
+			items: places.map(([id, title]) => ({
+				id,
+				title,
+				spots: [{
+					address: 'Secret street',
+					latitude: 52.5,
+					longitude: 13.4,
+				}],
+			})),
+			total_pages: 1,
+		}})
+		const createdTitle = () => sdk.tasksCreate.mock.calls[0][0].body.title
+
+		beforeEach(() => {
+			network.isOffline = false
+			sharedClient.clear()
+			sdk.placesList.mockResolvedValue(saved([1, 'Aldi'], [2, 'Lidl (Nord)'], [3, 'Home'], [4, 'home']))
+			sdk.taskPlacesCreate.mockResolvedValue({data: {}})
+			sdk.tasksCreate.mockResolvedValue({data: {
+				id: 7,
+				title: 'Milk',
+				project_id: 1,
+			}})
+		})
+
+		it('adds them once the task exists, each of them once', async () => {
+			const task = await signIn().createNewTask({
+				title: 'Milk place:"lidl (nord)" place:aldi place:Aldi place:1',
+				project_id: 1,
+			})
+
+			expect(createdTitle()).toBe('Milk')
+			expect(sdk.taskPlacesCreate.mock.calls.map(([request]) => request).sort((a, b) =>
+				a.body.place_id - b.body.place_id)).toEqual([
+				{
+					path: {task: 7},
+					body: {place_id: 1},
+				},
+				{
+					path: {task: 7},
+					body: {place_id: 2},
+				},
+			])
+			// Nothing about where they are may end up in a task.
+			expect(task.places).toEqual([
+				{
+					id: 1,
+					title: 'Aldi',
+				},
+				{
+					id: 2,
+					title: 'Lidl (Nord)',
+				},
+			])
+			expect(sdk.placesList).toHaveBeenCalledOnce()
+		})
+
+		it('knows the word of every active language and puts unknown names back as typed', async () => {
+			sdk.userShow.mockResolvedValue({data: {
+				id: 1,
+				settings: {language: 'de-DE'},
+			}})
+			const actions = signIn()
+			await vi.waitFor(() => expect(useAuthStore().settings.language).toBe('de-DE'))
+			await actions.createNewTask({
+				title: 'Milch ort:"Lidl (Nord)" place:Aldi Ort:Rewe',
+				project_id: 1,
+			})
+
+			expect(createdTitle()).toBe('Milch Ort:Rewe')
+			expect(sdk.taskPlacesCreate.mock.calls.map(([{body}]) => body.place_id).sort()).toEqual([1, 2])
+		})
+
+		it('leaves unknown and ambiguous names in the title', async () => {
+			await signIn().createNewTask({
+				title: 'Meeting place:tbd place:Home place:Aldi with Anna',
+				project_id: 1,
+			})
+
+			expect(createdTitle()).toBe('Meeting with Anna place:tbd place:Home')
+			expect(sdk.taskPlacesCreate).toHaveBeenCalledExactlyOnceWith({
+				path: {task: 7},
+				body: {place_id: 1},
+			})
+		})
+
+		it('looks again for a place saved somewhere else meanwhile', async () => {
+			sdk.placesList.mockResolvedValueOnce(saved([1, 'Aldi']))
+			sdk.placesList.mockResolvedValueOnce(saved([1, 'Aldi'], [9, 'Rewe']))
+
+			await signIn().createNewTask({
+				title: 'Milk place:Rewe',
+				project_id: 1,
+			})
+
+			expect(createdTitle()).toBe('Milk')
+			expect(sdk.taskPlacesCreate).toHaveBeenCalledExactlyOnceWith({
+				path: {task: 7},
+				body: {place_id: 9},
+			})
+		})
+
+		it('creates the task with the name in its title when the places cannot be loaded', async () => {
+			sdk.placesList.mockRejectedValue(new Error('nope'))
+
+			await signIn().createNewTask({
+				title: 'Milk place:Aldi',
+				project_id: 1,
+			})
+
+			expect(createdTitle()).toBe('Milk place:Aldi')
+			expect(sdk.taskPlacesCreate).not.toHaveBeenCalled()
+		})
+
+		it('keeps the created task when a place cannot be added', async () => {
+			sdk.taskPlacesCreate.mockRejectedValue(new Error('nope'))
+
+			const task = await signIn().createNewTask({
+				title: 'Milk place:Aldi',
+				project_id: 1,
+			})
+
+			expect(task).toMatchObject({
+				id: 7,
+				places: [],
+			})
+			expect(error).toHaveBeenCalledOnce()
+		})
+
+		it('adds each line its own places', async () => {
+			sdk.tasksBulkCreate.mockResolvedValue({data: {tasks: [
+				{
+					id: 7,
+					project_id: 1,
+				},
+				{
+					id: 8,
+					project_id: 1,
+				},
+			]}})
+
+			const result = await signIn().createNewTasksBulk([
+				{
+					title: 'Milk place:Aldi',
+					project_id: 1,
+				},
+				{
+					title: 'Bread place:2',
+					project_id: 1,
+				},
+			])
+
+			expect(result.tasks.map(task => task?.places)).toEqual([
+				[{
+					id: 1,
+					title: 'Aldi',
+				}],
+				[{
+					id: 2,
+					title: 'Lidl (Nord)',
+				}],
+			])
+			expect(sdk.taskPlacesCreate).toHaveBeenCalledTimes(2)
+		})
+
+		it('does not ask for places without one in the text or in a title that is only magic', async () => {
+			const {createNewTask} = signIn()
+			await createNewTask({
+				title: 'Milk',
+				project_id: 1,
+			})
+			await createNewTask({
+				title: 'place:Aldi',
+				project_id: 1,
+			})
+
+			expect(sdk.tasksCreate.mock.calls.map(([{body}]) => body.title)).toEqual(['Milk', 'place:Aldi'])
+			expect(sdk.placesList).not.toHaveBeenCalled()
+			expect(sdk.taskPlacesCreate).not.toHaveBeenCalled()
+		})
+
+		it('makes no request for a link share, which has no access to places', async () => {
+			await signIn(AUTH_TYPES.LINK_SHARE).createNewTask({
+				title: 'Milk place:Aldi',
+				project_id: 1,
+			})
+
+			expect(createdTitle()).toBe('Milk place:Aldi')
+			expect(sdk.placesList).not.toHaveBeenCalled()
+		})
+
+		it('refuses them offline', async () => {
+			const {createNewTask} = signIn()
+			network.isOffline = true
+
+			await expect(createNewTask({
+				title: 'Milk place:Aldi',
+				project_id: 1,
+			})).rejects.toThrow(/\bplaces\b.* can't be added offline/)
+			expect(sdk.tasksCreate).not.toHaveBeenCalled()
+			network.isOffline = false
 		})
 	})
 

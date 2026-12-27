@@ -52,6 +52,7 @@ function mountTooltip(tooltipTask = task) {
 			mocks: {$t: (key: string) => key},
 			stubs: {
 				Labels: true,
+				PlaceChip: true,
 				ChecklistSummary: true,
 				CommentCount: true,
 				Icon: true,
@@ -180,7 +181,7 @@ describe('TaskGlanceTooltip.vue — keyboard accessibility', () => {
 	})
 })
 
-describe('TaskGlanceTooltip.vue — dates', () => {
+describe('TaskGlanceTooltip.vue — details', () => {
 	beforeEach(() => {
 		vi.useFakeTimers()
 		systemTime += 1_000_000
@@ -207,6 +208,17 @@ describe('TaskGlanceTooltip.vue — dates', () => {
 
 		expect(document.body.querySelector('.task-glance-created')).not.toBeNull()
 		expect(document.body.querySelector('.task-glance-updated')).toBeNull()
+
+		wrapper.unmount()
+	})
+
+	it('shows the places of the task', async () => {
+		const wrapper = await showTooltipFor({places: [{
+			id: 1,
+			title: 'Supermarket',
+		}]})
+
+		expect(document.body.querySelector('[role="tooltip"] place-chip-stub')?.getAttribute('title')).toBe('Supermarket')
 
 		wrapper.unmount()
 	})

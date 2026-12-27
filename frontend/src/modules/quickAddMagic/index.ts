@@ -17,12 +17,15 @@ export {getActiveToken, formatTokenValue} from './activeToken'
 export type {ActiveToken} from './activeToken'
 export {PHRASES} from './phrases'
 export type {PhraseCompletion} from './phrases'
-export {RELATION_KEYWORDS, RELATION_WORDS, findRelations} from './relationParser'
-export type {RelationKeyword} from './relationParser'
+export {KEYWORD_WORDS} from './keywordParser'
+export type {RelationKeyword} from './keywordParser'
+export {RELATION_KEYWORDS, findRelations} from './relationParser'
+export {findPlaces} from './placeParser'
 export {getQuickAddTokens} from './tokens'
 export {getLabelsFromPrefix, getProjectFromPrefix} from './prefixParser'
 export {cleanupItemText} from './textCleanup'
 export type {
+	ParsedPlace,
 	ParsedRelation,
 	ParsedTaskText,
 	Prefixes,

@@ -12,10 +12,13 @@ import {
 	FILTER_OPERATORS_REGEX,
 	isMultiValueOperator,
 	LABEL_FIELDS,
+	PLACE_FIELDS,
+	placeToFilterValue,
 	PROJECT_FIELDS,
 } from '@/helpers/filters'
 
 import {useLabels} from '@/composables/useLabels'
+import {usePlaces} from '@/composables/usePlaces'
 import {useProjects} from '@/composables/useProjects'
 import {searchProjectUsers, searchUsers} from '@/client/queries/userSearch'
 import type {User as IUser} from '@/client/generated'
@@ -43,9 +46,11 @@ interface SuggestionItem {
 	title?: string
 	username?: string
 	name?: string
+	/** What goes into the text, if that is not the title. */
+	value?: string
 }
 
-export type AutocompleteField = 'labels' | 'users' | 'projects'
+export type AutocompleteField = 'labels' | 'users' | 'projects' | 'places'
 
 /**
  * Calculates the replacement range for autocomplete selection.
@@ -87,7 +92,8 @@ export function calculateReplacementRange(
 export interface AutocompleteItem {
 	id: number | string
 	title: string
-	item: Label | IUser | ProjectResponse
+	value: string
+	item: Label | IUser | ProjectResponse | SuggestionItem
 	fieldType: AutocompleteField
 	context: AutocompleteContext
 }
@@ -103,6 +109,7 @@ export default Extension.create<FilterAutocompleteOptions>({
 
 	addProseMirrorPlugins() {
 		const {filterLabelsByQuery} = useLabels()
+		const {filterPlacesByQuery, getPlacesByExactTitle} = usePlaces()
 		const projectList = useProjects()
 
 		let popupElement: HTMLElement | null = null
@@ -221,6 +228,18 @@ export default Extension.create<FilterAutocompleteOptions>({
 					return filterLabelsByQuery([], autocompleteContext.search) as SuggestionItem[]
 				}
 
+				if (fieldType === 'places') {
+					return filterPlacesByQuery([], autocompleteContext.search).map(place => {
+						const value = placeToFilterValue(place, getPlacesByExactTitle)
+						return {
+							id: place.id,
+							// The text will show the id, so it should not come as a surprise.
+							title: value === place.title ? place.title : `${place.title} #${place.id}`,
+							value,
+						}
+					})
+				}
+
 				if (fieldType === 'users') {
 
 					return new Promise((resolve) => {
@@ -315,7 +334,7 @@ export default Extension.create<FilterAutocompleteOptions>({
 
 					let search = keyword.trim()
 					const operator = match[0].match(new RegExp(FILTER_OPERATORS_REGEX))?.[0] || ''
-					if (operator === 'in' || operator === '?=') {
+					if (isMultiValueOperator(operator)) {
 						const keywords = keyword.split(',')
 						search = keywords[keywords.length - 1]?.trim() ?? ''
 					}
@@ -331,7 +350,8 @@ export default Extension.create<FilterAutocompleteOptions>({
 						search,
 						operator,
 						startPos: match.index + prefix.length,
-						endPos: match.index + prefix.length + keyword.length,
+						// A leading quote belongs to the range, so a picked value replaces it too.
+						endPos: match.index + prefix.length + quoteChar.length + keyword.length,
 						isComplete,
 						quoteChar,
 					}
@@ -342,6 +362,8 @@ export default Extension.create<FilterAutocompleteOptions>({
 						fieldType = 'users'
 					} else if (PROJECT_FIELDS.includes(field)) {
 						fieldType = 'projects'
+					} else if (PLACE_FIELDS.includes(field)) {
+						fieldType = 'places'
 					}
 					break
 				}
@@ -361,6 +383,7 @@ export default Extension.create<FilterAutocompleteOptions>({
 			const items = suggestions.map(item => ({
 				id: item.id,
 				title: fieldType === 'users' ? item.username : item.title,
+				value: (fieldType === 'users' ? item.username : item.value ?? item.title) ?? '',
 				description: fieldType === 'users' ? `${item.name || item.username}` : item.title,
 				item,
 				fieldType,
@@ -385,9 +408,6 @@ export default Extension.create<FilterAutocompleteOptions>({
 						items,
 						command: (item: AutocompleteItem) => {
 							// Handle selection
-							const newValue = item.fieldType === 'users'
-								? (item.item as IUser).username
-								: (item.item as ProjectResponse | Label).title
 							// Use currentAutocompleteContext (outer variable) for up-to-date positions
 							// The local autocompleteContext would be stale since this callback
 							// was created on first component render
@@ -402,7 +422,7 @@ export default Extension.create<FilterAutocompleteOptions>({
 							const charAfterKeyword = docText[context.endPos] || ''
 							const hasClosingQuote = context.quoteChar !== '' && charAfterKeyword === context.quoteChar
 
-							const insertValue: string = newValue ?? ''
+							const insertValue = item.value
 							const { replaceFrom, replaceTo } = calculateReplacementRange(context, operator, hasClosingQuote)
 
 							const tr = view.state.tr.replaceWith(

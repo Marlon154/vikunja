@@ -52,6 +52,12 @@ var subTableFilters = SubTableFilters{
 		FilterableField: "label_id",
 		AllowNullCheck:  true,
 	},
+	"places": {
+		Table:           "task_places",
+		BaseFilter:      "tasks.id = task_id",
+		FilterableField: "place_id",
+		AllowNullCheck:  true,
+	},
 	"reminders": {
 		Table:           "task_reminders",
 		BaseFilter:      "tasks.id = task_id",
@@ -128,6 +134,15 @@ func (sf *SubTableFilter) ToBaseSubQuery(taskAlias string) *builder.Builder {
 	}
 
 	return cond
+}
+
+// Ignores filter_include_nulls: with it, "!= null" would match every task.
+func (sf *SubTableFilter) nullCond(comparator taskFilterComparator, taskAlias string) builder.Cond {
+	anyRow := sf.ToBaseSubQuery(taskAlias)
+	if comparator == taskFilterComparatorNotEquals {
+		return builder.Exists(anyRow)
+	}
+	return builder.NotExists(anyRow)
 }
 
 func getOrderByDBStatement(opts *taskSearchOptions) (orderby string, err error) {
@@ -219,6 +234,12 @@ func convertFiltersToDBFilterCondWithAlias(rawFilters []*taskFilter, includeNull
 		subTableFilterParams, ok := subTableFilters[f.field]
 		if ok {
 			if (f.field == "assignees" || f.field == "created_by") && (f.comparator == taskFilterComparatorLike) {
+				continue
+			}
+
+			if f.isNull {
+				dbFilters = append(dbFilters, subTableFilterParams.nullCond(f.comparator, taskAlias))
+				dbFilterJoins = append(dbFilterJoins, f.join)
 				continue
 			}
 

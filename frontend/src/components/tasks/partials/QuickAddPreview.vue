@@ -48,6 +48,7 @@ import {namedTasksQuery} from '@/client/queries/tasks'
 import {projectUserSearchQuery} from '@/client/queries/userSearch'
 import UserAvatar from '@/components/misc/UserAvatar.vue'
 import {useLabels} from '@/composables/useLabels'
+import {usePlaces} from '@/composables/usePlaces'
 import {useProjects} from '@/composables/useProjects'
 import {useQuickAddPrefixes} from '@/composables/useQuickAddPrefixes'
 import {
@@ -57,6 +58,7 @@ import {
 	useRepeatDescription,
 } from '@/composables/useQuickAddSuggestions'
 import {matchQuickAddAssignee} from '@/helpers/task'
+import {findNamedPlaces} from '@/helpers/namedPlace'
 import {findNamedTask} from '@/helpers/namedTask'
 import {parseSubtasksViaIndention} from '@/helpers/parseSubtasksViaIndention'
 import {formatDateShort} from '@/helpers/time/formatDate'
@@ -162,6 +164,15 @@ const relations = computed(() => debouncedRelations.value.map((relation, index) 
 	}
 }))
 
+const {places: savedPlaces, isPending: placesPending} = usePlaces()
+const places = computed(() => placesPending.value
+	? []
+	: parsed.value.places.map(({name, raw}) => ({
+		name,
+		raw,
+		matches: findNamedPlaces(savedPlaces.value, name),
+	})))
+
 function relationLabel(kind: string) {
 	const keyword = (Object.keys(RELATION_KEYWORDS) as RelationKeyword[])
 		.find(candidate => RELATION_KEYWORDS[candidate] === kind) ?? 'related'
@@ -172,7 +183,8 @@ const title = computed(() => {
 	if (magicOnly.value) return line.value.trim()
 	const matched = assignees.value.filter(({user}) => user).map(({match}) => match)
 	const unknown = relations.value.filter(({pending, found}) => !pending && found === undefined).map(({raw}) => raw)
-	const text = [parsed.value.text, ...unknown].join(' ')
+	const unknownPlaces = places.value.filter(({matches}) => matches.length !== 1).map(({raw}) => raw)
+	const text = [parsed.value.text, ...unknown, ...unknownPlaces].join(' ')
 	return prefixes.value
 		? cleanupItemText(text, matched, prefixes.value.assignee).replace(/\s+/g, ' ').trim()
 		: text
@@ -187,9 +199,39 @@ const relationChips = computed<Chip[]>(() => relations.value
 		tone: found === undefined ? 'warn' : 'ok',
 	})))
 
+const placeChips = computed<Chip[]>(() => {
+	const chips = places.value.map(({name, raw, matches}): Chip => {
+		const kind = t('task.quickAddMagic.preview.place')
+		return matches.length === 1
+			? {
+				key: `place-${matches[0].id}`,
+				kind,
+				value: matches[0].title,
+				tone: 'ok',
+			}
+			: {
+				key: `place-${raw}`,
+				kind,
+				value: t(matches.length === 0
+					? 'task.quickAddMagic.preview.placeNotFound'
+					: 'task.quickAddMagic.preview.placeAmbiguous', {place: name}),
+				tone: 'warn',
+			}
+	})
+	return [...new Map(chips.map(chip => [chip.key, chip])).values()]
+})
+
 const hasMagic = computed(() => {
-	const {labels, project: projectName, priority, date, duration, relations: named} = parsed.value
-	return labels.length > 0 || named.length > 0 || Boolean(projectName || priority || date || duration)
+	const {
+		labels,
+		project: projectName,
+		priority,
+		date,
+		duration,
+		relations: named,
+		places: namedPlaces,
+	} = parsed.value
+	return [labels, named, namedPlaces].some(items => items.length > 0) || Boolean(projectName || priority || date || duration)
 })
 
 const chips = computed<Chip[]>(() => {
@@ -281,7 +323,7 @@ const chips = computed<Chip[]>(() => {
 			})
 	}
 
-	return [...result, ...relationChips.value]
+	return [...result, ...relationChips.value, ...placeChips.value]
 })
 </script>
 
