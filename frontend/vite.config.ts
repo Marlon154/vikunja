@@ -210,19 +210,14 @@ function getBuildConfig(env: Record<string, string>) {
 							url: '/',
 						},
 						{
-							name: 'Namespaces And Projects Overview',
-							short_name: 'Namespaces & Projects',
-							url: '/namespaces',
+							name: 'Projects Overview',
+							short_name: 'Projects',
+							url: '/projects',
 						},
 						{
-							name: 'Tasks Next Week',
-							short_name: 'Next Week',
-							url: '/tasks/by/week',
-						},
-						{
-							name: 'Tasks Next Month',
-							short_name: 'Next Month',
-							url: '/tasks/by/month',
+							name: 'Upcoming Tasks',
+							short_name: 'Upcoming',
+							url: '/tasks/by/upcoming',
 						},
 						{
 							name: 'Teams Overview',
