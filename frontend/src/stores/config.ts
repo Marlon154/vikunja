@@ -90,6 +90,7 @@ function defaultConfig(): ConfigState {
 		demo_mode_enabled: false,
 		webhooks_enabled: false,
 		integrations_enabled: false,
+		integration_providers: [],
 		auth: {
 			local: {
 				enabled: true,

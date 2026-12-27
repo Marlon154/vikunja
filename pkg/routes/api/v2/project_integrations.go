@@ -24,9 +24,11 @@ import (
 	"code.vikunja.io/api/pkg/config"
 	"code.vikunja.io/api/pkg/db"
 	"code.vikunja.io/api/pkg/models"
+	"code.vikunja.io/api/pkg/web"
 	"code.vikunja.io/api/pkg/web/handler"
 
 	"github.com/danielgtaylor/huma/v2"
+	"xorm.io/xorm"
 )
 
 type projectIntegrationListBody struct {
@@ -54,7 +56,7 @@ func RegisterProjectIntegrationRoutes(api huma.API) {
 	Register(api, huma.Operation{
 		OperationID: "project-integrations-create",
 		Summary:     "Create an integration in a project",
-		Description: "Imports tasks from an external service into the project and keeps them up to date, starting within a minute. The service is not contacted while saving, so a wrong credential or repository shows up as last_error after the first sync. Requires write access to the project, and link shares can't create integrations.\n\nThe only provider is github. Its credential is a personal access token, and its config has these keys: repository (required, owner/name or a url), labels (a list, issues need all of them), assignee (a username, none or *) and include_pull_requests (off by default).",
+		Description: "Imports tasks from an external service into the project and keeps them up to date, starting within a minute. The service is not contacted while saving, so a wrong credential or repository shows up as last_error after the first sync. Requires write access to the project, and link shares can't create integrations.\n\nThe available providers are listed as integration_providers in the info endpoint.\n\ngithub imports issues. Its credential is a personal access token, and its config has these keys: repository (required, owner/name or a url), labels (a list, issues need all of them), assignee (a username, none or *) and include_pull_requests (off by default).\n\noutlook imports the events of the user's main calendar. It has no credential, use the connect endpoint after creating it. Its config has these keys: days_ahead (1 to 90, defaults to 30) and include_private (off by default).",
 		Method:      http.MethodPost,
 		Path:        "/projects/{project}/integrations",
 		Tags:        tags,
@@ -87,9 +89,35 @@ func RegisterProjectIntegrationRoutes(api huma.API) {
 		Tags:          tags,
 		DefaultStatus: http.StatusAccepted,
 	}, projectIntegrationsSync)
+
+	Register(api, huma.Operation{
+		OperationID:   "project-integrations-connect",
+		Summary:       "Connect an integration by signing in",
+		Description:   "Returns the url where the user signs in to the external service. It sends them back to the frontend with a code and a state, which have to be passed to the callback endpoint by the same user within 10 minutes. Only for providers with a sign-in, like outlook.",
+		Method:        http.MethodPost,
+		Path:          "/projects/{project}/integrations/{integration}/connect",
+		Tags:          tags,
+		DefaultStatus: http.StatusOK,
+	}, projectIntegrationsConnect)
+
+	Register(api, huma.Operation{
+		OperationID:   "integrations-callback",
+		Summary:       "Finish connecting an integration",
+		Description:   "Saves the access the user granted while signing in, makes them the owner of the integration and starts a sync within a minute. Refuses with 400 if the state is expired, already used or belongs to another user, and with 502 if the external service doesn't accept the code.",
+		Method:        http.MethodPost,
+		Path:          "/integrations/callback",
+		Tags:          tags,
+		DefaultStatus: http.StatusOK,
+	}, integrationsCallback)
 }
 
 func init() { AddRouteRegistrar(RegisterProjectIntegrationRoutes) }
+
+type integrationConnectBody struct {
+	Body struct {
+		URL string `json:"url" doc:"Where the user signs in to the external service."`
+	}
+}
 
 func projectIntegrationsList(ctx context.Context, in *struct {
 	ProjectID int64 `path:"project"`
@@ -172,9 +200,23 @@ func projectIntegrationsSync(ctx context.Context, in *struct {
 	s := db.NewSession()
 	defer s.Close()
 
+	integration, err := changeableProjectIntegration(s, a, in.ProjectID, in.ID)
+	if err != nil {
+		return nil, err
+	}
+	if err := integration.SyncNow(s); err != nil {
+		return nil, translateDomainError(err)
+	}
+	if err := s.Commit(); err != nil {
+		return nil, translateDomainError(err)
+	}
+	return &singleBody[models.ProjectIntegration]{Body: integration}, nil
+}
+
+func changeableProjectIntegration(s *xorm.Session, a web.Auth, projectID int64, id int64) (*models.ProjectIntegration, error) {
 	integration := &models.ProjectIntegration{
-		ID:        in.ID,
-		ProjectID: in.ProjectID,
+		ID:        id,
+		ProjectID: projectID,
 	}
 	can, err := integration.CanUpdate(s, a)
 	if err != nil {
@@ -183,10 +225,46 @@ func projectIntegrationsSync(ctx context.Context, in *struct {
 	if !can {
 		return nil, huma.Error403Forbidden("forbidden")
 	}
-	if err := integration.SyncNow(s); err != nil {
+	return integration, nil
+}
+
+func projectIntegrationsConnect(ctx context.Context, in *struct {
+	ProjectID int64 `path:"project"`
+	ID        int64 `path:"integration"`
+}) (*integrationConnectBody, error) {
+	a, err := authFromCtx(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	s := db.NewSession()
+	defer s.Close()
+
+	integration, err := changeableProjectIntegration(s, a, in.ProjectID, in.ID)
+	if err != nil {
+		return nil, err
+	}
+	url, err := integration.StartConnect(s, a)
+	if err != nil {
 		return nil, translateDomainError(err)
 	}
-	if err := s.Commit(); err != nil {
+	response := &integrationConnectBody{}
+	response.Body.URL = url
+	return response, nil
+}
+
+func integrationsCallback(ctx context.Context, in *struct {
+	Body struct {
+		Code  string `json:"code" minLength:"1" doc:"The code the external service handed to the frontend."`
+		State string `json:"state" minLength:"1" doc:"The state the external service handed to the frontend. It is single-use."`
+	}
+}) (*singleBody[models.ProjectIntegration], error) {
+	a, err := authFromCtx(ctx)
+	if err != nil {
+		return nil, err
+	}
+	integration, err := models.FinishIntegrationConnect(ctx, a, in.Body.Code, in.Body.State)
+	if err != nil {
 		return nil, translateDomainError(err)
 	}
 	return &singleBody[models.ProjectIntegration]{Body: integration}, nil

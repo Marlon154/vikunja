@@ -17,7 +17,6 @@
 package github
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"net/url"
@@ -66,15 +65,9 @@ func (r *repository) apiURL() string {
 }
 
 func parseSettings(raw map[string]any) (*settings, *repository, error) {
-	encoded, err := json.Marshal(raw)
-	if err != nil {
-		return nil, nil, err
-	}
-	decoder := json.NewDecoder(strings.NewReader(string(encoded)))
-	decoder.DisallowUnknownFields()
 	parsed := &settings{}
-	if err := decoder.Decode(parsed); err != nil {
-		return nil, nil, models.InvalidFieldErrorWithMessage([]string{"config"}, "The GitHub settings are invalid: "+err.Error())
+	if err := models.DecodeIntegrationConfig(raw, parsed); err != nil {
+		return nil, nil, err
 	}
 
 	repo, err := parseRepository(parsed.Repository)

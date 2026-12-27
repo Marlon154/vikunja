@@ -50,7 +50,7 @@ type ProjectIntegration struct {
 	// The settings of the provider.
 	Config map[string]any `xorm:"JSON not null" json:"config" doc:"The settings of the provider, like the repository to import from. If someone other than the owner changes them, they become the owner and the saved credential is dropped."`
 	// The token or password for the external service.
-	Credential string `xorm:"-" json:"credential,omitempty" writeOnly:"true" doc:"The token or password for the external service. Write-only: never returned in responses. Leave it empty on update to keep the saved one. Whoever sets it becomes the owner."`
+	Credential string `xorm:"-" json:"credential,omitempty" writeOnly:"true" doc:"The token or password for the external service. Write-only: never returned in responses. Leave it empty on update to keep the saved one, and always for providers which need a sign-in. Whoever sets it becomes the owner."`
 	// Whether a credential is saved.
 	HasCredential       bool   `xorm:"-" json:"has_credential" readOnly:"true" doc:"Whether a credential is saved."`
 	EncryptedCredential string `xorm:"text null" json:"-"`
@@ -284,6 +284,9 @@ func (p *ProjectIntegration) validate(hasCredential bool) error {
 	provider, exists := integrationProviders[p.Provider]
 	if !exists {
 		return InvalidFieldErrorWithMessage([]string{"provider"}, "This integration provider does not exist.")
+	}
+	if _, is := provider.(IntegrationOAuthProvider); is && p.Credential != "" {
+		return InvalidFieldErrorWithMessage([]string{"credential"}, "This provider needs to be connected by signing in.")
 	}
 
 	if p.PollIntervalMinutes == 0 {

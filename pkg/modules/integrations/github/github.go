@@ -130,12 +130,7 @@ func (*Provider) ValidateConfig(raw map[string]any, hasCredential bool) error {
 		return models.InvalidFieldErrorWithMessage([]string{"credential"}, "A personal access token is required.")
 	}
 
-	encoded, err := json.Marshal(parsed)
-	if err != nil {
-		return err
-	}
-	clear(raw)
-	return json.Unmarshal(encoded, &raw)
+	return models.ReplaceIntegrationConfig(raw, parsed)
 }
 
 // Fetch returns the next page of changed issues
