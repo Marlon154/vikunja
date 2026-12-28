@@ -78,6 +78,18 @@ func (i *issue) hasLabels(names []string) bool {
 	return true
 }
 
+func (i *issue) externalTask(repo *repository) *models.ExternalTask {
+	task := i.Task(repo.owner + "/" + repo.name)
+	task.ID = externalID(repo.server, task.ID)
+	return task
+}
+
+// Issue ids are only unique per server. Without it, changing the server would overwrite the tasks of the old one.
+func externalID(server string, id string) string {
+	_, host, _ := strings.Cut(server, "://")
+	return host + "#" + id
+}
+
 // cursor walks through the issues by page number, because Gitea always returns the newest ones first and can't sort
 // them by the time they were changed.
 type cursor struct {
@@ -185,11 +197,7 @@ func (p *Provider) Fetch(ctx context.Context, req *models.IntegrationFetchReques
 		if i.ID == 0 || !i.hasLabels(parsed.Labels) || i.PullRequest != nil && !parsed.IncludePullRequests {
 			continue
 		}
-		task := i.Task(repo.owner + "/" + repo.name)
-		// Issue ids are only unique per server. Without it, changing the server would overwrite the tasks of the old one.
-		_, server, _ := strings.Cut(repo.server, "://")
-		task.ID = server + "#" + task.ID
-		result.Tasks = append(result.Tasks, task)
+		result.Tasks = append(result.Tasks, i.externalTask(repo))
 	}
 	return result, nil
 }
@@ -215,21 +223,33 @@ func (p *Provider) fetchPage(ctx context.Context, repo *repository, token string
 		query.Set("assigned_by", current.Settings.Assignee)
 	}
 
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, repo.apiURL()+"/issues?"+query.Encode(), nil)
+	client, req, err := p.newRequest(ctx, repo.apiURL()+"/issues?"+query.Encode(), token)
 	if err != nil {
 		return nil, err
+	}
+	page, err := issues.FetchPage[issue](client, req)
+	return page, explainBlockedHost(err)
+}
+
+func (p *Provider) newRequest(ctx context.Context, target string, token string) (*http.Client, *http.Request, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, target, nil)
+	if err != nil {
+		return nil, nil, err
 	}
 	req.Header.Set("Accept", "application/json")
 	req.Header.Set("Authorization", "token "+strings.TrimSpace(token))
 
 	client := *p.client
 	client.CheckRedirect = migration.RedirectPolicy(req.URL)
-	page, err := issues.FetchPage[issue](&client, req)
+	return &client, req, nil
+}
+
+func explainBlockedHost(err error) error {
 	if errors.Is(err, ssrf.ErrProhibitedIP) {
-		return nil, &models.IntegrationFetchError{
+		return &models.IntegrationFetchError{
 			Code: models.IntegrationErrorHostNotAllowed,
 			Err:  err,
 		}
 	}
-	return page, err
+	return err
 }

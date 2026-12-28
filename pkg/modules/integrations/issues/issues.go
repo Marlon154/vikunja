@@ -32,7 +32,13 @@ import (
 	"code.vikunja.io/api/pkg/version"
 )
 
-const maxResponseSize = 50 << 20
+const (
+	MaxPageSize = 50 << 20
+	// An import keeps many single issues in memory at once.
+	MaxIssueSize = 1 << 20
+	// The message of an error ends up in the log.
+	maxErrorSize = 4 << 10
+)
 
 // Settings are what users can configure for a repository.
 type Settings struct {
@@ -90,6 +96,18 @@ func (i *Issue) Task(repository string) *models.ExternalTask {
 	}
 }
 
+// Listed converts the issue to choose it from a list. The repository is in the form the config takes.
+func (i *Issue) Listed(repository string) *models.IntegrationIssue {
+	return &models.IntegrationIssue{
+		ID:         strconv.FormatInt(i.ID, 10),
+		Repository: repository,
+		Number:     i.Number,
+		Title:      i.Title,
+		URL:        i.HTMLURL,
+		Updated:    i.UpdatedAt,
+	}
+}
+
 // Page is one page of a list of issues. T is Issue, or embeds it to read more fields.
 type Page[T any] struct {
 	Issues []*T
@@ -100,9 +118,22 @@ type Page[T any] struct {
 	Total int64
 }
 
-// FetchPage sends the request, which already has to contain the credential. The client needs the SSRF guard if users
-// choose the server.
+// FetchPage returns one page of a list of issues.
 func FetchPage[T any](client *http.Client, req *http.Request) (*Page[T], error) {
+	page := &Page[T]{}
+	header, err := Fetch(client, req, MaxPageSize, &page.Issues)
+	if err != nil {
+		return nil, err
+	}
+	page.HasMore = strings.Contains(header.Get("Link"), `rel="next"`)
+	page.Total = Total(header)
+	page.FetchedAt, err = FetchedAt(header)
+	return page, err
+}
+
+// Fetch decodes the response into target. The request already has to contain the credential. The client needs the SSRF
+// guard if users choose the server.
+func Fetch(client *http.Client, req *http.Request, maxSize int64, target any) (http.Header, error) {
 	req.Header.Set("User-Agent", "Vikunja/"+version.Version)
 
 	resp, err := client.Do(req) //nolint:gosec // the providers choose a client which fits their urls
@@ -110,25 +141,31 @@ func FetchPage[T any](client *http.Client, req *http.Request) (*Page[T], error) 
 		return nil, unavailable(err)
 	}
 	defer resp.Body.Close()
-	body := json.NewDecoder(io.LimitReader(resp.Body, maxResponseSize))
 	if resp.StatusCode != http.StatusOK {
-		return nil, responseError(resp, body)
+		return nil, responseError(resp)
 	}
-
-	page := &Page[T]{
-		HasMore: strings.Contains(resp.Header.Get("Link"), `rel="next"`),
-	}
-	if err := body.Decode(&page.Issues); err != nil {
+	if err := json.NewDecoder(io.LimitReader(resp.Body, maxSize)).Decode(target); err != nil {
 		return nil, unavailable(fmt.Errorf("could not read the response: %w", err))
 	}
-	if total, err := strconv.ParseInt(resp.Header.Get("X-Total-Count"), 10, 64); err == nil {
-		page.Total = total
-	}
-	page.FetchedAt, err = http.ParseTime(resp.Header.Get("Date"))
+	return resp.Header, nil
+}
+
+// Total is how many issues match on all pages, or 0 if the service doesn't say so.
+func Total(header http.Header) int64 {
+	total, err := strconv.ParseInt(header.Get("X-Total-Count"), 10, 64)
 	if err != nil {
-		return nil, unavailable(fmt.Errorf("the response has no valid date: %w", err))
+		return 0
 	}
-	return page, nil
+	return total
+}
+
+// FetchedAt is the time of the service when it sent the response.
+func FetchedAt(header http.Header) (time.Time, error) {
+	date, err := http.ParseTime(header.Get("Date"))
+	if err != nil {
+		return time.Time{}, unavailable(fmt.Errorf("the response has no valid date: %w", err))
+	}
+	return date, nil
 }
 
 func unavailable(err error) error {
@@ -138,12 +175,12 @@ func unavailable(err error) error {
 	}
 }
 
-func responseError(resp *http.Response, body *json.Decoder) error {
+func responseError(resp *http.Response) error {
 	message := struct {
 		Message string `json:"message"`
 	}{}
 	// Only for the log. Proxies in front of the service don't answer with JSON.
-	if err := body.Decode(&message); err != nil {
+	if err := json.NewDecoder(io.LimitReader(resp.Body, maxErrorSize)).Decode(&message); err != nil {
 		message.Message = "no message"
 	}
 	fetchErr := &models.IntegrationFetchError{
@@ -161,7 +198,7 @@ func responseError(resp *http.Response, body *json.Decoder) error {
 	case resp.StatusCode == http.StatusForbidden || resp.StatusCode == http.StatusNotFound || resp.StatusCode == http.StatusGone:
 		// 403 also means a token is still waiting for approval by the organization, so it is worth to keep trying.
 		fetchErr.Code = models.IntegrationErrorNotFound
-	case resp.StatusCode == http.StatusUnprocessableEntity:
+	case resp.StatusCode == http.StatusBadRequest || resp.StatusCode == http.StatusUnprocessableEntity:
 		fetchErr.Code = models.IntegrationErrorConfig
 	}
 	return fetchErr

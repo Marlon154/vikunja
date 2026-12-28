@@ -160,12 +160,10 @@ func (p *Provider) Fetch(ctx context.Context, req *models.IntegrationFetchReques
 		query.Set("assignee", parsed.Assignee)
 	}
 
-	httpReq, err := http.NewRequestWithContext(ctx, http.MethodGet, repo.apiURL()+"/issues?"+query.Encode(), nil)
+	httpReq, err := newRequest(ctx, repo.apiURL()+"/issues?"+query.Encode(), req.Credential)
 	if err != nil {
 		return nil, err
 	}
-	httpReq.Header.Set("Accept", "application/vnd.github+json")
-	httpReq.Header.Set("Authorization", "Bearer "+strings.TrimSpace(req.Credential))
 	page, err := issues.FetchPage[issues.Issue](p.client, httpReq)
 	if err != nil {
 		return nil, err
@@ -194,4 +192,14 @@ func (p *Provider) Fetch(ctx context.Context, req *models.IntegrationFetchReques
 		result.Tasks = append(result.Tasks, i.Task(repo.owner+"/"+repo.name))
 	}
 	return result, nil
+}
+
+func newRequest(ctx context.Context, target string, credential string) (*http.Request, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, target, nil)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Accept", "application/vnd.github+json")
+	req.Header.Set("Authorization", "Bearer "+strings.TrimSpace(credential))
+	return req, nil
 }
