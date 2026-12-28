@@ -50,11 +50,14 @@ func (r *repository) String() string {
 }
 
 func (r *repository) apiURL() string {
-	base := "https://api.github.com"
-	if r.host != publicHost {
-		base = "https://" + r.host + "/api/v3"
+	return apiURL(r.host) + "/repos/" + r.owner + "/" + r.name
+}
+
+func apiURL(host string) string {
+	if host == publicHost {
+		return "https://api.github.com"
 	}
-	return base + "/repos/" + r.owner + "/" + r.name
+	return "https://" + host + "/api/v3"
 }
 
 // The repository is saved as owner/name on github.com, and as the full url on GitHub Enterprise.
@@ -87,8 +90,8 @@ func parseRepository(value string) (*repository, error) {
 		host = strings.ToLower(parsed.Host)
 		path = strings.Trim(parsed.Path, "/")
 	}
-	if host != publicHost && !slices.Contains(enterpriseHosts(), host) {
-		return nil, fmt.Errorf("the host %q is not allowed on this Vikunja instance", host)
+	if err := checkHost(host); err != nil {
+		return nil, err
 	}
 
 	parts := strings.Split(path, "/")
@@ -104,6 +107,13 @@ func parseRepository(value string) (*repository, error) {
 		return nil, errors.New("the repository must look like owner/name")
 	}
 	return repo, nil
+}
+
+func checkHost(host string) error {
+	if host != publicHost && !slices.Contains(enterpriseHosts(), host) {
+		return fmt.Errorf("the host %q is not allowed on this Vikunja instance", host)
+	}
+	return nil
 }
 
 func enterpriseHosts() []string {

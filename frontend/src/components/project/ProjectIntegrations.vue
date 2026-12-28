@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import {computed, ref, watch} from 'vue'
 import {useQuery} from '@tanstack/vue-query'
-import {useI18n} from 'vue-i18n'
 
 import type {ProjectIntegration} from '@/client/generated'
 import {
@@ -20,14 +19,16 @@ import User from '@/components/misc/User.vue'
 import ProjectIntegrationForm from '@/components/project/ProjectIntegrationForm.vue'
 import {useClampedPage} from '@/composables/useClampedPage'
 import {useDelayedLoading} from '@/composables/useDelayedLoading'
+import {integrationErrorText} from '@/helpers/integrationErrorText'
+import {useAuthStore} from '@/stores/auth'
 import {useConfigStore} from '@/stores/config'
 
 const props = defineProps<{projectId: number}>()
 
 defineOptions({name: 'ProjectIntegrations'})
 
-const {t, te} = useI18n({useScope: 'global'})
 const configStore = useConfigStore()
+const authStore = useAuthStore()
 
 const CREATE_BUTTONS: {provider: IntegrationProvider, label: string}[] = [
 	{
@@ -45,6 +46,7 @@ const CREATE_BUTTONS: {provider: IntegrationProvider, label: string}[] = [
 ]
 const createButtons = computed(() => CREATE_BUTTONS.filter(({provider}) =>
 	configStore.integration_providers?.includes(provider)))
+const hasIssueProviders = computed(() => createButtons.value.some(({provider}) => provider !== 'outlook'))
 
 const currentPage = ref(1)
 const {data, isPending, isPlaceholderData} = useQuery(computed(() =>
@@ -80,14 +82,9 @@ function repositoryUrl(integration: ProjectIntegration): string {
 	return repository.includes('://') ? repository : `https://github.com/${repository}`
 }
 
-function errorText(integration: ProjectIntegration): string {
-	const providerKey = `project.integrations.${integration.provider}.errors.${integration.last_error}`
-	if (te(providerKey)) {
-		return t(providerKey)
-	}
-	const key = `project.integrations.errors.${integration.last_error}`
-	// A newer API can report an error this version does not know.
-	return te(key) ? t(key) : t('project.integrations.errors.internal')
+// Only the owner has access to the account.
+function canChooseIssues({only_selected, account_id, owner}: ProjectIntegration): boolean {
+	return Boolean(only_selected && account_id) && owner?.id === authStore.info?.id
 }
 
 function sync(integration: ProjectIntegration) {
@@ -119,6 +116,19 @@ function doDelete() {
 	>
 		<p class="mbe-4">
 			{{ $t('project.integrations.description') }}
+		</p>
+		<p
+			v-if="hasIssueProviders"
+			class="mbe-4"
+		>
+			<BaseButton
+				:to="{
+					name: 'user.settings.integrations',
+					query: {project: projectId},
+				}"
+			>
+				{{ $t('project.integrations.chooseIssues') }}
+			</BaseButton>
 		</p>
 
 		<ProjectIntegrationForm
@@ -173,6 +183,22 @@ function doDelete() {
 							>
 								{{ repositoryOf(integration) }}
 							</BaseButton>
+							<p
+								v-if="integration.only_selected"
+								class="help"
+							>
+								{{ $t('project.integrations.onlySelected') }}
+								<BaseButton
+									v-if="canChooseIssues(integration)"
+									:to="{
+										name: 'user.settings.integrations.issues',
+										params: {accountId: integration.account_id},
+										query: {project: projectId},
+									}"
+								>
+									{{ $t('project.integrations.chooseMore') }}
+								</BaseButton>
+							</p>
 						</td>
 						<td>
 							<template v-if="integration.disabled">
@@ -182,7 +208,7 @@ function doDelete() {
 								{{ $t('project.integrations.status.syncing') }}
 							</template>
 							<template v-else-if="integration.last_error">
-								<span class="has-text-danger">{{ errorText(integration) }}</span>
+								<span class="has-text-danger">{{ integrationErrorText(integration.provider, integration.last_error) }}</span>
 								<i18n-t
 									v-if="integration.next_sync_at"
 									keypath="project.integrations.status.nextTry"

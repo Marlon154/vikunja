@@ -82,6 +82,7 @@ func GetTables() []interface{} {
 		&UserInviteLinkTeam{},
 		&ProjectIntegration{},
 		&ProjectIntegrationItem{},
+		&IntegrationAccount{},
 	}
 }
 

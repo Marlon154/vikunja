@@ -51,6 +51,61 @@ type IntegrationOAuthProvider interface {
 	ExchangeCode(ctx context.Context, code string, verifier string) (credential string, err error)
 }
 
+// IntegrationIssueProvider is a provider whose credential can be saved in an account, to choose from the issues of all
+// repositories it has access to.
+type IntegrationIssueProvider interface {
+	IntegrationProvider
+	// NormalizeServer checks where an account belongs to and brings it into the form it is stored in.
+	NormalizeServer(server string) (string, error)
+	// ServerOf returns the server which gets the credential of an integration with this config, in the same form.
+	ServerOf(config map[string]any) (string, error)
+	// ListRepositories returns the repositories to choose from, in the form the config takes. It returns nothing if
+	// the credential is only good for issues.
+	ListRepositories(ctx context.Context, access *IntegrationAccess) ([]string, error)
+	// ListIssues returns a page of open issues, the newest ones first.
+	ListIssues(ctx context.Context, access *IntegrationAccess, filter *IntegrationIssueFilter) (*IntegrationIssuePage, error)
+	// FetchIssue returns a single issue, and the time of the service when it did.
+	FetchIssue(ctx context.Context, access *IntegrationAccess, repository string, number int64) (*ExternalTask, time.Time, error)
+	// CursorSince returns the cursor for a sync which only looks for changes after an issue was fetched.
+	CursorSince(config map[string]any, fetchedAt time.Time) (string, error)
+}
+
+// IntegrationAccess is where to find an external service and how to sign in there.
+type IntegrationAccess struct {
+	Server     string
+	Credential string
+}
+
+// IntegrationIssueFilter narrows down a list of issues.
+type IntegrationIssueFilter struct {
+	// Repository in the form the config takes, empty for all of them.
+	Repository string
+	// Owner is the name of a user or an organization, empty for all of them. Not together with a repository.
+	Owner  string
+	Search string
+	// Page starts at 1.
+	Page int
+}
+
+// IntegrationIssuePage is one page of a list of issues.
+type IntegrationIssuePage struct {
+	Issues  []*IntegrationIssue
+	Total   int64
+	PerPage int
+}
+
+// IntegrationIssue is an issue which can be imported.
+type IntegrationIssue struct {
+	// The same id a sync uses for this issue.
+	ID         string    `json:"id" readOnly:"true" doc:"Identifies this issue on its server."`
+	Repository string    `json:"repository" required:"true" doc:"The repository in the form an integration has it in its config: owner/name on github.com, a url everywhere else."`
+	Number     int64     `json:"number" required:"true" doc:"The number of the issue in its repository."`
+	Title      string    `json:"title" readOnly:"true"`
+	URL        string    `json:"url" readOnly:"true" doc:"The page of this issue."`
+	Updated    time.Time `json:"updated" readOnly:"true" doc:"When this issue was last changed."`
+	Imported   bool      `json:"imported" readOnly:"true" doc:"Whether the project already has a task for this issue, or had one which was moved to another project. Always false without a project."`
+}
+
 // IntegrationFetchRequest is what a provider gets to fetch one page.
 type IntegrationFetchRequest struct {
 	Config     map[string]any
@@ -146,6 +201,14 @@ func RegisterIntegrationProvider(provider IntegrationProvider) error {
 	}
 	integrationProviders[name] = provider
 	return nil
+}
+
+func getIntegrationIssueProvider(name string) (IntegrationIssueProvider, error) {
+	provider, is := integrationProviders[name].(IntegrationIssueProvider)
+	if !is {
+		return nil, InvalidFieldErrorWithMessage([]string{"provider"}, "This provider does not exist or can't be used with an account.")
+	}
+	return provider, nil
 }
 
 // IntegrationProviderNames returns the available providers in alphabetical order

@@ -42,7 +42,8 @@ import (
 )
 
 const (
-	integrationsPerTick     = 5
+	// One import can create an integration for each of many repositories.
+	integrationsPerTick     = 50
 	integrationPagesPerSync = 10
 	integrationFetchTimeout = time.Minute
 	// Renewed with every page, so it only has to outlast a fetch and the import of one page.
@@ -218,15 +219,9 @@ func (p *ProjectIntegration) sync(ctx context.Context) (hasMore bool, err error)
 		return false, err
 	}
 
-	credential := ""
-	if p.EncryptedCredential != "" {
-		credential, err = utils.DecryptFromStorage(integrationCredentialPurpose, p.EncryptedCredential)
-		if err != nil {
-			return false, &integrationSyncFailure{
-				code: IntegrationErrorCredential,
-				err:  err,
-			}
-		}
+	credential, err := p.decryptCredential()
+	if err != nil {
+		return false, err
 	}
 
 	for range integrationPagesPerSync {
@@ -242,6 +237,37 @@ func (p *ProjectIntegration) sync(ctx context.Context) (hasMore bool, err error)
 		}
 	}
 	return true, nil
+}
+
+func (p *ProjectIntegration) decryptCredential() (string, error) {
+	if p.AccountID != 0 {
+		s := db.NewSession()
+		defer s.Close()
+
+		account, err := getIntegrationAccount(s, p.AccountID, p.OwnerID)
+		if IsErrIntegrationAccountDoesNotExist(err) {
+			return "", &integrationSyncFailure{
+				code: IntegrationErrorAuth,
+				err:  err,
+			}
+		}
+		if err != nil {
+			return "", err
+		}
+		return account.decryptCredential()
+	}
+	if p.EncryptedCredential == "" {
+		return "", nil
+	}
+
+	credential, err := utils.DecryptFromStorage(integrationCredentialPurpose, p.EncryptedCredential)
+	if err != nil {
+		return "", &integrationSyncFailure{
+			code: IntegrationErrorCredential,
+			err:  err,
+		}
+	}
+	return credential, nil
 }
 
 func (p *ProjectIntegration) fetchPage(ctx context.Context, credential *string, owner *user.User) (*IntegrationFetchResult, error) {
@@ -352,7 +378,7 @@ func (p *ProjectIntegration) importPage(ctx context.Context, page *IntegrationFe
 	if err != nil {
 		return err
 	}
-	if err := p.importTasks(s, owner, page.Tasks); err != nil {
+	if err := p.importTasks(s, owner, page.Tasks, !p.OnlySelected); err != nil {
 		return err
 	}
 	if page.Complete {
@@ -393,7 +419,7 @@ func (p *ProjectIntegration) renewClaim(s *xorm.Session, cursor string) error {
 	return nil
 }
 
-func (p *ProjectIntegration) importTasks(s *xorm.Session, owner *user.User, externalTasks []*ExternalTask) error {
+func (p *ProjectIntegration) importTasks(s *xorm.Session, owner *user.User, externalTasks []*ExternalTask, createNew bool) error {
 	byID := make(map[string]*ExternalTask, len(externalTasks))
 	ids := make([]string, 0, len(externalTasks))
 	for _, external := range externalTasks {
@@ -419,6 +445,12 @@ func (p *ProjectIntegration) importTasks(s *xorm.Session, owner *user.User, exte
 	items := make(map[string]*ProjectIntegrationItem, len(existing))
 	for _, item := range existing {
 		items[item.ExternalID] = item
+	}
+
+	if createNew && !p.OnlySelected {
+		if err := p.linkSelectedItems(s, items, ids); err != nil {
+			return err
+		}
 	}
 
 	newTasks := []*Task{}
@@ -447,7 +479,7 @@ func (p *ProjectIntegration) importTasks(s *xorm.Session, owner *user.User, exte
 			}
 			continue
 		}
-		if external.Done {
+		if external.Done || !createNew {
 			continue
 		}
 
@@ -478,6 +510,35 @@ func (p *ProjectIntegration) importTasks(s *xorm.Session, owner *user.User, exte
 	}
 	_, err = s.Insert(&newItems)
 	return err
+}
+
+// linkSelectedItems adds the items which already have a task from an import of selected issues. Both integrations
+// follow the same task then, so it stays up to date when the other one is turned off or deleted.
+func (p *ProjectIntegration) linkSelectedItems(s *xorm.Session, items map[string]*ProjectIntegrationItem, ids []string) error {
+	selected, err := getImportedItems(s, p.ProjectID, builder.Eq{
+		"provider":      p.Provider,
+		"only_selected": true,
+	}, ids)
+	if err != nil {
+		return err
+	}
+	for id, other := range selected {
+		if items[id] != nil {
+			continue
+		}
+		item := &ProjectIntegrationItem{
+			IntegrationID: p.ID,
+			ExternalID:    other.ExternalID,
+			ExternalURL:   other.ExternalURL,
+			TaskID:        other.TaskID,
+			Synced:        other.Synced,
+		}
+		if _, err := s.Insert(item); err != nil {
+			return err
+		}
+		items[id] = item
+	}
+	return nil
 }
 
 // completeMissingItems completes the tasks of all items which are not in the external service anymore.
@@ -605,8 +666,15 @@ func (p *ProjectIntegration) finishSync(hasMore bool, syncErr error) error {
 	s := db.NewSession()
 	defer s.Close()
 
+	accountRejected := p.LastError == IntegrationErrorAuth && p.AccountID != 0
+	if accountRejected {
+		if err := p.lockAccount(s); err != nil {
+			return err
+		}
+	}
+
 	// Does nothing if the claim was lost, whoever has it now sets the schedule.
-	_, err := s.Where("id = ? AND claim_id = ?", p.ID, p.ClaimID).
+	updated, err := s.Where("id = ? AND claim_id = ?", p.ID, p.ClaimID).
 		Cols(
 			"claim_id",
 			"claimed_until",
@@ -627,7 +695,30 @@ func (p *ProjectIntegration) finishSync(hasMore bool, syncErr error) error {
 	if err != nil {
 		return err
 	}
+	if accountRejected && updated > 0 {
+		// Otherwise each of them would try the same credential, until the service blocks us.
+		err = resetProjectIntegrations(s, builder.Eq{
+			"account_id": p.AccountID,
+			"disabled":   false,
+		}, &ProjectIntegration{LastError: IntegrationErrorAuth})
+		if err != nil {
+			return err
+		}
+	}
 	return s.Commit()
+}
+
+// lockAccount locks the account and its integrations in the same order as an import does. A new credential waits for
+// the lock, so it is not paused with the old one.
+func (p *ProjectIntegration) lockAccount(s *xorm.Session) error {
+	if _, err := lockingSession(s).ID(p.AccountID).Get(&IntegrationAccount{}); err != nil {
+		return err
+	}
+	return lockingSession(s).
+		Where("account_id = ?", p.AccountID).
+		OrderBy("id ASC").
+		Cols("id").
+		Find(&[]*ProjectIntegration{})
 }
 
 func (p *ProjectIntegration) setSyncResult(now time.Time, hasMore bool, syncErr error) {

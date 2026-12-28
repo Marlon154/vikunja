@@ -901,6 +901,52 @@ export type Info = {
     validated_at?: string;
 };
 
+export type IntegrationAccountsImportRequest = {
+    /**
+     * A URL to the JSON Schema for this object.
+     */
+    readonly $schema?: string;
+    /**
+     * The issues to import, only repository and number are used.
+     */
+    issues: Array<IntegrationIssue> | null;
+    /**
+     * The project to create the tasks in.
+     */
+    project_id: number;
+};
+
+export type IntegrationAccount = {
+    /**
+     * A URL to the JSON Schema for this object.
+     */
+    readonly $schema?: string;
+    /**
+     * A timestamp when this account was created. You cannot change this value.
+     */
+    readonly created?: string;
+    /**
+     * The unique, numeric id of this account.
+     */
+    readonly id?: number;
+    /**
+     * The kind of service, github or gitea. Can only be set on create; ignored on update.
+     */
+    provider: string;
+    /**
+     * Where the service runs, a url for gitea and a host for github. Defaults to github.com for github and is required for gitea. Can only be set on create; ignored on update, because the credential is only sent to this server.
+     */
+    server?: string;
+    /**
+     * Tells several accounts on the same server apart. Can be empty.
+     */
+    title?: string;
+    /**
+     * A timestamp when this account was last updated. You cannot change this value.
+     */
+    readonly updated?: string;
+};
+
 export type IntegrationConnectBodyBody = {
     /**
      * A URL to the JSON Schema for this object.
@@ -910,6 +956,60 @@ export type IntegrationConnectBodyBody = {
      * Where the user signs in to the external service.
      */
     url?: string;
+};
+
+export type IntegrationIssue = {
+    /**
+     * Identifies this issue on its server.
+     */
+    readonly id?: string;
+    /**
+     * Whether the project already has a task for this issue, or had one which was moved to another project. Always false without a project.
+     */
+    readonly imported?: boolean;
+    /**
+     * The number of the issue in its repository.
+     */
+    number: number;
+    /**
+     * The repository in the form an integration has it in its config: owner/name on github.com, a url everywhere else.
+     */
+    repository: string;
+    readonly title?: string;
+    /**
+     * When this issue was last changed.
+     */
+    readonly updated?: string;
+    /**
+     * The page of this issue.
+     */
+    readonly url?: string;
+};
+
+export type IntegrationIssueImport = {
+    /**
+     * A URL to the JSON Schema for this object.
+     */
+    readonly $schema?: string;
+    /**
+     * How many tasks were created.
+     */
+    imported?: number;
+    /**
+     * How many issues got no task, because they are closed or already imported.
+     */
+    skipped?: number;
+};
+
+export type IntegrationRepositoriesBodyBody = {
+    /**
+     * A URL to the JSON Schema for this object.
+     */
+    readonly $schema?: string;
+    /**
+     * In the form an integration has them in its config.
+     */
+    repositories?: Array<string> | null;
 };
 
 export type IntegrationsCallbackRequest = {
@@ -1543,6 +1643,30 @@ export type PaginatedImage = {
     total_pages?: number;
 };
 
+export type PaginatedIntegrationAccount = {
+    /**
+     * A URL to the JSON Schema for this object.
+     */
+    readonly $schema?: string;
+    items?: Array<IntegrationAccount> | null;
+    page?: number;
+    per_page?: number;
+    total?: number;
+    total_pages?: number;
+};
+
+export type PaginatedIntegrationIssue = {
+    /**
+     * A URL to the JSON Schema for this object.
+     */
+    readonly $schema?: string;
+    items?: Array<IntegrationIssue> | null;
+    page?: number;
+    per_page?: number;
+    total?: number;
+    total_pages?: number;
+};
+
 export type PaginatedInviteLinkTeam = {
     /**
      * A URL to the JSON Schema for this object.
@@ -2139,6 +2263,10 @@ export type ProjectIntegration = {
      */
     readonly $schema?: string;
     /**
+     * The account of the user to use instead of a credential, 0 if the integration has its own. It has to be on the server the settings point to. Leave it out on update to keep the saved access. Whoever sets it becomes the owner.
+     */
+    account_id?: number;
+    /**
      * The settings of the provider, like the repository to import from. If someone other than the owner changes them, they become the owner and the saved credential is dropped.
      */
     config?: {
@@ -2153,7 +2281,7 @@ export type ProjectIntegration = {
      */
     disabled?: boolean;
     /**
-     * Whether a credential is saved.
+     * Whether this integration has an account or a saved credential.
      */
     readonly has_credential?: boolean;
     /**
@@ -2176,6 +2304,10 @@ export type ProjectIntegration = {
      * When the next sync is due. Empty while the integration is disabled or paused by a rejected credential.
      */
     readonly next_sync_at?: string;
+    /**
+     * Whether this integration only keeps the issues up to date which a user selected. Its config can't be changed.
+     */
+    readonly only_selected?: boolean;
     /**
      * The user who saved the credential. The sync acts as this user and stops when they can no longer write to the project.
      */
@@ -5261,11 +5393,70 @@ export type ImageWritable = {
     url?: string;
 };
 
+export type IntegrationAccountsImportRequestWritable = {
+    /**
+     * The issues to import, only repository and number are used.
+     */
+    issues: Array<IntegrationIssueWritable> | null;
+    /**
+     * The project to create the tasks in.
+     */
+    project_id: number;
+};
+
+export type IntegrationAccountWritable = {
+    /**
+     * The access token for the external service. Write-only: never returned in responses. Required on create. Leave it empty on update to keep the saved one.
+     */
+    credential?: string;
+    /**
+     * The kind of service, github or gitea. Can only be set on create; ignored on update.
+     */
+    provider: string;
+    /**
+     * Where the service runs, a url for gitea and a host for github. Defaults to github.com for github and is required for gitea. Can only be set on create; ignored on update, because the credential is only sent to this server.
+     */
+    server?: string;
+    /**
+     * Tells several accounts on the same server apart. Can be empty.
+     */
+    title?: string;
+};
+
 export type IntegrationConnectBodyBodyWritable = {
     /**
      * Where the user signs in to the external service.
      */
     url?: string;
+};
+
+export type IntegrationIssueWritable = {
+    /**
+     * The number of the issue in its repository.
+     */
+    number: number;
+    /**
+     * The repository in the form an integration has it in its config: owner/name on github.com, a url everywhere else.
+     */
+    repository: string;
+};
+
+export type IntegrationIssueImportWritable = {
+    /**
+     * How many tasks were created.
+     */
+    imported?: number;
+    /**
+     * How many issues got no task, because they are closed or already imported.
+     */
+    skipped?: number;
+};
+
+export type IntegrationRepositoriesBodyBodyWritable = {
+    /**
+     * In the form an integration has them in its config.
+     */
+    repositories?: Array<string> | null;
 };
 
 export type IntegrationsCallbackRequestWritable = {
@@ -5508,6 +5699,22 @@ export type PaginatedDatabaseNotificationWritable = {
 
 export type PaginatedImageWritable = {
     items?: Array<ImageWritable> | null;
+    page?: number;
+    per_page?: number;
+    total?: number;
+    total_pages?: number;
+};
+
+export type PaginatedIntegrationAccountWritable = {
+    items?: Array<IntegrationAccountWritable> | null;
+    page?: number;
+    per_page?: number;
+    total?: number;
+    total_pages?: number;
+};
+
+export type PaginatedIntegrationIssueWritable = {
+    items?: Array<IntegrationIssueWritable> | null;
     page?: number;
     per_page?: number;
     total?: number;
@@ -5828,6 +6035,10 @@ export type ProjectDuplicateWritable = {
 };
 
 export type ProjectIntegrationWritable = {
+    /**
+     * The account of the user to use instead of a credential, 0 if the integration has its own. It has to be on the server the settings point to. Leave it out on update to keep the saved access. Whoever sets it becomes the owner.
+     */
+    account_id?: number;
     /**
      * The settings of the provider, like the repository to import from. If someone other than the owner changes them, they become the owner and the saved credential is dropped.
      */
@@ -14102,6 +14313,221 @@ export type UserExportRequestResponses = {
 };
 
 export type UserExportRequestResponse = UserExportRequestResponses[keyof UserExportRequestResponses];
+
+export type IntegrationAccountsListData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * 1-based page number.
+         */
+        page?: number;
+        /**
+         * Items per page. Defaults to the instance's configured maximum (service.maxitemsperpage, reported as max_items_per_page by /info) and is silently capped at it; asking for more is not an error.
+         */
+        per_page?: number;
+    };
+    url: '/user/integration-accounts';
+};
+
+export type IntegrationAccountsListErrors = {
+    /**
+     * Error
+     */
+    default: VikunjaErrorModel;
+};
+
+export type IntegrationAccountsListError = IntegrationAccountsListErrors[keyof IntegrationAccountsListErrors];
+
+export type IntegrationAccountsListResponses = {
+    /**
+     * OK
+     */
+    200: PaginatedIntegrationAccount;
+};
+
+export type IntegrationAccountsListResponse = IntegrationAccountsListResponses[keyof IntegrationAccountsListResponses];
+
+export type IntegrationAccountsCreateData = {
+    body: IntegrationAccountWritable;
+    path?: never;
+    query?: never;
+    url: '/user/integration-accounts';
+};
+
+export type IntegrationAccountsCreateErrors = {
+    /**
+     * Error
+     */
+    default: VikunjaErrorModel;
+};
+
+export type IntegrationAccountsCreateError = IntegrationAccountsCreateErrors[keyof IntegrationAccountsCreateErrors];
+
+export type IntegrationAccountsCreateResponses = {
+    /**
+     * Created
+     */
+    201: IntegrationAccount;
+};
+
+export type IntegrationAccountsCreateResponse = IntegrationAccountsCreateResponses[keyof IntegrationAccountsCreateResponses];
+
+export type IntegrationAccountsDeleteData = {
+    body?: never;
+    path: {
+        account: number;
+    };
+    query?: never;
+    url: '/user/integration-accounts/{account}';
+};
+
+export type IntegrationAccountsDeleteErrors = {
+    /**
+     * Error
+     */
+    default: VikunjaErrorModel;
+};
+
+export type IntegrationAccountsDeleteError = IntegrationAccountsDeleteErrors[keyof IntegrationAccountsDeleteErrors];
+
+export type IntegrationAccountsDeleteResponses = {
+    /**
+     * No Content
+     */
+    204: void;
+};
+
+export type IntegrationAccountsDeleteResponse = IntegrationAccountsDeleteResponses[keyof IntegrationAccountsDeleteResponses];
+
+export type IntegrationAccountsUpdateData = {
+    body: IntegrationAccountWritable;
+    path: {
+        account: number;
+    };
+    query?: never;
+    url: '/user/integration-accounts/{account}';
+};
+
+export type IntegrationAccountsUpdateErrors = {
+    /**
+     * Error
+     */
+    default: VikunjaErrorModel;
+};
+
+export type IntegrationAccountsUpdateError = IntegrationAccountsUpdateErrors[keyof IntegrationAccountsUpdateErrors];
+
+export type IntegrationAccountsUpdateResponses = {
+    /**
+     * OK
+     */
+    200: IntegrationAccount;
+};
+
+export type IntegrationAccountsUpdateResponse = IntegrationAccountsUpdateResponses[keyof IntegrationAccountsUpdateResponses];
+
+export type IntegrationAccountsImportData = {
+    body: IntegrationAccountsImportRequestWritable;
+    path: {
+        account: number;
+    };
+    query?: never;
+    url: '/user/integration-accounts/{account}/import';
+};
+
+export type IntegrationAccountsImportErrors = {
+    /**
+     * Error
+     */
+    default: VikunjaErrorModel;
+};
+
+export type IntegrationAccountsImportError = IntegrationAccountsImportErrors[keyof IntegrationAccountsImportErrors];
+
+export type IntegrationAccountsImportResponses = {
+    /**
+     * OK
+     */
+    200: IntegrationIssueImport;
+};
+
+export type IntegrationAccountsImportResponse = IntegrationAccountsImportResponses[keyof IntegrationAccountsImportResponses];
+
+export type IntegrationAccountsIssuesData = {
+    body?: never;
+    path: {
+        account: number;
+    };
+    query?: {
+        /**
+         * 1-based page number.
+         */
+        page?: number;
+        /**
+         * Only issues which contain these words.
+         */
+        q?: string;
+        /**
+         * Only issues of this repository, in the form an integration has it in its config.
+         */
+        repository?: string;
+        /**
+         * Only issues of repositories which belong to this user or organization. Ignored with a repository.
+         */
+        owner?: string;
+        /**
+         * The project to import to, to see which issues it already has. Requires write access to it.
+         */
+        project?: number;
+    };
+    url: '/user/integration-accounts/{account}/issues';
+};
+
+export type IntegrationAccountsIssuesErrors = {
+    /**
+     * Error
+     */
+    default: VikunjaErrorModel;
+};
+
+export type IntegrationAccountsIssuesError = IntegrationAccountsIssuesErrors[keyof IntegrationAccountsIssuesErrors];
+
+export type IntegrationAccountsIssuesResponses = {
+    /**
+     * OK
+     */
+    200: PaginatedIntegrationIssue;
+};
+
+export type IntegrationAccountsIssuesResponse = IntegrationAccountsIssuesResponses[keyof IntegrationAccountsIssuesResponses];
+
+export type IntegrationAccountsRepositoriesData = {
+    body?: never;
+    path: {
+        account: number;
+    };
+    query?: never;
+    url: '/user/integration-accounts/{account}/repositories';
+};
+
+export type IntegrationAccountsRepositoriesErrors = {
+    /**
+     * Error
+     */
+    default: VikunjaErrorModel;
+};
+
+export type IntegrationAccountsRepositoriesError = IntegrationAccountsRepositoriesErrors[keyof IntegrationAccountsRepositoriesErrors];
+
+export type IntegrationAccountsRepositoriesResponses = {
+    /**
+     * OK
+     */
+    200: IntegrationRepositoriesBodyBody;
+};
+
+export type IntegrationAccountsRepositoriesResponse = IntegrationAccountsRepositoriesResponses[keyof IntegrationAccountsRepositoriesResponses];
 
 export type UserChangePasswordData = {
     body: UserChangePasswordRequestWritable;

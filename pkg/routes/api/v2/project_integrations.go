@@ -56,7 +56,7 @@ func RegisterProjectIntegrationRoutes(api huma.API) {
 	Register(api, huma.Operation{
 		OperationID: "project-integrations-create",
 		Summary:     "Create an integration in a project",
-		Description: "Imports tasks from an external service into the project and keeps them up to date, starting within a minute. The service is not contacted while saving, so a wrong credential or repository shows up as last_error after the first sync. Requires write access to the project, and link shares can't create integrations.\n\nThe available providers are listed as integration_providers in the info endpoint.\n\ngithub and gitea import issues. Their credential is an access token, and their config has these keys: repository (required, a url, or owner/name on github.com), labels (a list, issues need all of them), assignee (a username, on github also none or *) and include_pull_requests (off by default).\n\noutlook imports the events of the user's main calendar. It has no credential, use the connect endpoint after creating it. Its config has these keys: days_ahead (1 to 90, defaults to 30) and include_private (off by default).",
+		Description: "Imports tasks from an external service into the project and keeps them up to date, starting within a minute. The service is not contacted while saving, so a wrong credential or repository shows up as last_error after the first sync. Requires write access to the project, and link shares can't create integrations.\n\nThe available providers are listed as integration_providers in the info endpoint.\n\ngithub and gitea import issues. They need an access token as credential, or the account_id of an integration account of the authenticated user on the same server. Their config has these keys: repository (required, a url, or owner/name on github.com), labels (a list, issues need all of them), assignee (a username, on github also none or *) and include_pull_requests (off by default).\n\noutlook imports the events of the user's main calendar. It has no credential, use the connect endpoint after creating it. Its config has these keys: days_ahead (1 to 90, defaults to 30) and include_private (off by default).",
 		Method:      http.MethodPost,
 		Path:        "/projects/{project}/integrations",
 		Tags:        tags,
@@ -65,7 +65,7 @@ func RegisterProjectIntegrationRoutes(api huma.API) {
 	Register(api, huma.Operation{
 		OperationID: "project-integrations-update",
 		Summary:     "Update an integration",
-		Description: "Replaces the settings and syncs again within a minute. The provider can't be changed. An empty credential keeps the saved one, except when someone other than the owner changes the config: they become the owner and have to send their own credential.",
+		Description: "Replaces the settings and syncs again within a minute. The provider can't be changed. Without a credential and account_id the saved access is kept, except when someone other than the owner changes the config: they become the owner and have to send their own credential or account_id. The config of an integration with only_selected can't be changed.",
 		Method:      http.MethodPut,
 		Path:        "/projects/{project}/integrations/{integration}",
 		Tags:        tags,

@@ -3688,6 +3688,71 @@ func (err ErrIntegrationNeedsNoSignIn) HTTPError() web.HTTPError {
 	}
 }
 
+// ErrIntegrationAccountDoesNotExist represents an error where an account doesn't exist or belongs to someone else.
+type ErrIntegrationAccountDoesNotExist struct {
+	ID int64
+}
+
+// IsErrIntegrationAccountDoesNotExist checks if an error is ErrIntegrationAccountDoesNotExist.
+func IsErrIntegrationAccountDoesNotExist(err error) bool {
+	_, ok := err.(ErrIntegrationAccountDoesNotExist)
+	return ok
+}
+
+func (err ErrIntegrationAccountDoesNotExist) Error() string {
+	return fmt.Sprintf("Integration account does not exist [ID: %d]", err.ID)
+}
+
+// ErrCodeIntegrationAccountDoesNotExist holds the unique world-error code of this error
+const ErrCodeIntegrationAccountDoesNotExist = 20005
+
+// HTTPError holds the http error description
+func (err ErrIntegrationAccountDoesNotExist) HTTPError() web.HTTPError {
+	return web.HTTPError{
+		HTTPCode: http.StatusNotFound,
+		Code:     ErrCodeIntegrationAccountDoesNotExist,
+		Message:  "This account does not exist.",
+	}
+}
+
+// ErrIntegrationRequestFailed represents an error where an external service did not answer a request made for a user.
+type ErrIntegrationRequestFailed struct {
+	Reason IntegrationSyncError
+}
+
+// IntegrationRequestFailedDetails is the data of ErrIntegrationRequestFailed for API clients.
+type IntegrationRequestFailedDetails struct {
+	Reason IntegrationSyncError `json:"reason"`
+}
+
+// IsErrIntegrationRequestFailed checks if an error is ErrIntegrationRequestFailed.
+func IsErrIntegrationRequestFailed(err error) bool {
+	_, ok := err.(ErrIntegrationRequestFailed)
+	return ok
+}
+
+func (err ErrIntegrationRequestFailed) Error() string {
+	return fmt.Sprintf("The request to the external service failed [Reason: %s]", err.Reason)
+}
+
+// ErrCodeIntegrationRequestFailed holds the unique world-error code of this error
+const ErrCodeIntegrationRequestFailed = 20006
+
+// HTTPError holds the http error description
+func (err ErrIntegrationRequestFailed) HTTPError() web.HTTPError {
+	// Proxies can replace the body of a 502, so it is only used if there is nothing the user could fix.
+	status := http.StatusBadRequest
+	if err.Reason == IntegrationErrorUnavailable {
+		status = http.StatusBadGateway
+	}
+	return web.HTTPError{
+		HTTPCode: status,
+		Code:     ErrCodeIntegrationRequestFailed,
+		Message:  "The external service could not be read.",
+		Details:  IntegrationRequestFailedDetails(err),
+	}
+}
+
 // ============
 // Place errors
 // ============

@@ -38,6 +38,7 @@ var (
 	// Pages of a repository whose url users are likely to copy.
 	repositoryPages = []string{"issues", "pulls", "src"}
 
+	errInvalidServer     = errors.New("the server must be a url like https://gitea.example.com")
 	errInvalidRepository = errors.New("the repository must be a url like https://gitea.example.com/owner/name")
 )
 
@@ -53,7 +54,11 @@ func (r *repository) String() string {
 }
 
 func (r *repository) apiURL() string {
-	return r.server + "/api/v1/repos/" + r.owner + "/" + r.name
+	return apiURL(r.server) + "/repos/" + r.owner + "/" + r.name
+}
+
+func apiURL(server string) string {
+	return server + "/api/v1"
 }
 
 // The repository is saved as its full url.
@@ -73,16 +78,11 @@ func parseSettings(raw map[string]any) (*issues.Settings, *repository, error) {
 // parseRepository accepts the url of the repository and of its most common pages. Everything before the owner is
 // taken as the path Gitea runs below.
 func parseRepository(value string) (*repository, error) {
-	value = strings.TrimSpace(value)
-	if !strings.Contains(value, "://") {
-		value = "https://" + value
-	}
-	parsed, err := url.Parse(value)
-	if err != nil || parsed.Host == "" || parsed.Scheme != "https" && parsed.Scheme != "http" {
+	parsed, path, ok := parseURL(value)
+	if !ok {
 		return nil, errInvalidRepository
 	}
 
-	path := strings.Split(strings.Trim(parsed.Path, "/"), "/")
 	for i := 2; i < len(path); i++ {
 		if slices.Contains(repositoryPages, path[i]) {
 			path = path[:i]
@@ -94,14 +94,11 @@ func parseRepository(value string) (*repository, error) {
 	}
 	last := len(path) - 1
 	path[last] = strings.TrimSuffix(path[last], ".git")
-	for _, segment := range path {
-		if !namePattern.MatchString(segment) || segment == "." || segment == ".." {
-			return nil, errInvalidRepository
-		}
+	if !validPath(path[last-1:]) {
+		return nil, errInvalidRepository
 	}
-
-	server := strings.Join(append([]string{parsed.Scheme + "://" + strings.ToLower(parsed.Host)}, path[:last-1]...), "/")
-	if len(server) > maxServerLength {
+	server, ok := joinServer(parsed, path[:last-1])
+	if !ok {
 		return nil, errInvalidRepository
 	}
 	return &repository{
@@ -109,4 +106,43 @@ func parseRepository(value string) (*repository, error) {
 		owner:  path[last-1],
 		name:   path[last],
 	}, nil
+}
+
+// parseServer accepts the url Gitea runs at.
+func parseServer(value string) (string, error) {
+	parsed, path, ok := parseURL(value)
+	if !ok {
+		return "", errInvalidServer
+	}
+	server, ok := joinServer(parsed, path)
+	if !ok {
+		return "", errInvalidServer
+	}
+	return server, nil
+}
+
+func parseURL(value string) (parsed *url.URL, path []string, ok bool) {
+	value = strings.TrimSpace(value)
+	if !strings.Contains(value, "://") {
+		value = "https://" + value
+	}
+	parsed, err := url.Parse(value)
+	if err != nil || parsed.Host == "" || parsed.Scheme != "https" && parsed.Scheme != "http" {
+		return nil, nil, false
+	}
+	if trimmed := strings.Trim(parsed.Path, "/"); trimmed != "" {
+		path = strings.Split(trimmed, "/")
+	}
+	return parsed, path, true
+}
+
+func joinServer(parsed *url.URL, path []string) (server string, ok bool) {
+	server = strings.Join(append([]string{parsed.Scheme + "://" + strings.ToLower(parsed.Host)}, path...), "/")
+	return server, validPath(path) && len(server) <= maxServerLength
+}
+
+func validPath(path []string) bool {
+	return !slices.ContainsFunc(path, func(segment string) bool {
+		return !namePattern.MatchString(segment) || segment == "." || segment == ".."
+	})
 }

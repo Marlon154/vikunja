@@ -52,8 +52,12 @@ type ProjectIntegration struct {
 	// The token or password for the external service.
 	Credential string `xorm:"-" json:"credential,omitempty" writeOnly:"true" doc:"The token or password for the external service. Write-only: never returned in responses. Leave it empty on update to keep the saved one, and always for providers which need a sign-in. Whoever sets it becomes the owner."`
 	// Whether a credential is saved.
-	HasCredential       bool   `xorm:"-" json:"has_credential" readOnly:"true" doc:"Whether a credential is saved."`
+	HasCredential       bool   `xorm:"-" json:"has_credential" readOnly:"true" doc:"Whether this integration has an account or a saved credential."`
 	EncryptedCredential string `xorm:"text null" json:"-"`
+	// The account to use instead of a credential.
+	AccountID int64 `xorm:"bigint not null default 0 INDEX" json:"account_id" doc:"The account of the user to use instead of a credential, 0 if the integration has its own. It has to be on the server the settings point to. Leave it out on update to keep the saved access. Whoever sets it becomes the owner."`
+	// Whether only the items a user chose are kept up to date.
+	OnlySelected bool `xorm:"not null default false" json:"only_selected" readOnly:"true" doc:"Whether this integration only keeps the issues up to date which a user selected. Its config can't be changed."`
 
 	// Whether syncing is turned off.
 	Disabled bool `xorm:"not null default false" json:"disabled" doc:"Whether syncing is turned off."`
@@ -112,8 +116,15 @@ func (*ProjectIntegrationItem) TableName() string {
 
 // Create saves a new integration. The first sync starts within a minute.
 func (p *ProjectIntegration) Create(s *xorm.Session, a web.Auth) (err error) {
+	p.OnlySelected = false
+	p.SyncCursor = ""
+	return p.create(s, a)
+}
+
+func (p *ProjectIntegration) create(s *xorm.Session, a web.Auth) (err error) {
 	p.EncryptedCredential = ""
-	if err := p.validate(p.Credential != ""); err != nil {
+	p.OwnerID = a.GetID()
+	if err := p.validate(s); err != nil {
 		return err
 	}
 	if err := p.encryptCredential(); err != nil {
@@ -121,9 +132,7 @@ func (p *ProjectIntegration) Create(s *xorm.Session, a web.Auth) (err error) {
 	}
 
 	p.ID = 0
-	p.OwnerID = a.GetID()
 	p.resetSync()
-	p.SyncCursor = ""
 	p.LastSyncedAt = time.Time{}
 	p.LastSuccessAt = time.Time{}
 
@@ -164,7 +173,7 @@ func (p *ProjectIntegration) ReadAll(s *xorm.Session, a web.Auth, _ string, page
 		return nil, 0, 0, err
 	}
 	for _, integration := range integrations {
-		integration.HasCredential = integration.EncryptedCredential != ""
+		integration.HasCredential = integration.hasAccess()
 		integration.Owner = owners[integration.OwnerID]
 	}
 
@@ -184,26 +193,42 @@ func (p *ProjectIntegration) Update(s *xorm.Session, a web.Auth) (err error) {
 	}
 
 	p.Provider = existing.Provider
+	p.OnlySelected = existing.OnlySelected
 	p.OwnerID = existing.OwnerID
-	p.EncryptedCredential = existing.EncryptedCredential
 	p.LastSyncedAt = existing.LastSyncedAt
 	p.LastSuccessAt = existing.LastSuccessAt
 	p.Created = existing.Created
 
-	if err := p.validate(p.Credential != "" || p.EncryptedCredential != ""); err != nil {
+	accessChanged := p.Credential != "" || p.AccountID != 0 && p.AccountID != existing.AccountID
+	switch {
+	case !accessChanged:
+		p.AccountID = existing.AccountID
+		p.EncryptedCredential = existing.EncryptedCredential
+	case p.AccountID == existing.AccountID:
+		// Only sent back as it was, so the new credential replaces it.
+		p.AccountID = 0
+	}
+	// Also normalizes the config, so it can be compared.
+	if err := p.validateSettings(); err != nil {
 		return err
 	}
 	configChanged, err := jsonDiffers(p.Config, existing.Config)
 	if err != nil {
 		return err
 	}
-	if p.OwnerID != a.GetID() && (configChanged || p.Credential != "") {
-		// Otherwise a member could point someone else's credential at another target and read it from there.
-		p.EncryptedCredential = ""
+	if configChanged && p.OnlySelected {
+		return InvalidFieldErrorWithMessage([]string{"config"}, "The settings of an integration for selected issues can't be changed.")
+	}
+	if p.OwnerID != a.GetID() && (configChanged || accessChanged) {
 		p.OwnerID = a.GetID()
-		if err := p.validate(p.Credential != ""); err != nil {
-			return err
+		if !accessChanged {
+			// Otherwise a member could point someone else's credential at another target and read it from there.
+			p.AccountID = 0
+			p.EncryptedCredential = ""
 		}
+	}
+	if err := p.validate(s); err != nil {
+		return err
 	}
 
 	if err := p.encryptCredential(); err != nil {
@@ -215,6 +240,7 @@ func (p *ProjectIntegration) Update(s *xorm.Session, a web.Auth) (err error) {
 		Cols(
 			"config",
 			"encrypted_credential",
+			"account_id",
 			"disabled",
 			"poll_interval_minutes",
 			"owner_id",
@@ -254,7 +280,7 @@ func (p *ProjectIntegration) SyncNow(s *xorm.Session) (err error) {
 		}
 	}
 
-	p.HasCredential = p.EncryptedCredential != ""
+	p.HasCredential = p.hasAccess()
 	p.Owner, err = user.GetUserByID(s, p.OwnerID)
 	return err
 }
@@ -280,7 +306,19 @@ func deleteProjectIntegrations(s *xorm.Session, cond builder.Cond) error {
 	return err
 }
 
-func (p *ProjectIntegration) validate(hasCredential bool) error {
+// hasAccess tells whether there is a credential to contact the external service with.
+func (p *ProjectIntegration) hasAccess() bool {
+	return p.Credential != "" || p.EncryptedCredential != "" || p.AccountID != 0
+}
+
+func (p *ProjectIntegration) validate(s *xorm.Session) error {
+	if err := p.validateSettings(); err != nil {
+		return err
+	}
+	return p.validateAccount(s)
+}
+
+func (p *ProjectIntegration) validateSettings() error {
 	provider, exists := integrationProviders[p.Provider]
 	if !exists {
 		return InvalidFieldErrorWithMessage([]string{"provider"}, "This integration provider does not exist.")
@@ -299,7 +337,40 @@ func (p *ProjectIntegration) validate(hasCredential bool) error {
 	if p.Config == nil {
 		p.Config = map[string]any{}
 	}
-	return provider.ValidateConfig(p.Config, hasCredential)
+	return provider.ValidateConfig(p.Config, p.hasAccess())
+}
+
+// validateAccount makes sure the credential of an account is only used by its user, and only sent to its server.
+func (p *ProjectIntegration) validateAccount(s *xorm.Session) error {
+	if p.AccountID == 0 {
+		return nil
+	}
+	if p.Credential != "" {
+		return InvalidFieldErrorWithMessage([]string{"account_id"}, "Use either an account or a credential.")
+	}
+
+	account, err := getIntegrationAccount(s, p.AccountID, p.OwnerID)
+	if IsErrIntegrationAccountDoesNotExist(err) {
+		return InvalidFieldErrorWithMessage([]string{"account_id"}, "This account does not exist.")
+	}
+	if err != nil {
+		return err
+	}
+	if account.Provider != p.Provider {
+		return InvalidFieldErrorWithMessage([]string{"account_id"}, "This account belongs to another kind of service.")
+	}
+	provider, err := getIntegrationIssueProvider(p.Provider)
+	if err != nil {
+		return err
+	}
+	server, err := provider.ServerOf(p.Config)
+	if err != nil {
+		return err
+	}
+	if server != account.Server {
+		return InvalidFieldErrorWithMessage([]string{"account_id"}, "This account is on another server than the repository.")
+	}
+	return nil
 }
 
 // encryptCredential moves a submitted credential to the encrypted column and drops the plain text.
@@ -314,7 +385,7 @@ func (p *ProjectIntegration) encryptCredential() (err error) {
 		}
 	}
 	p.Credential = ""
-	p.HasCredential = p.EncryptedCredential != ""
+	p.HasCredential = p.hasAccess()
 	return nil
 }
 
