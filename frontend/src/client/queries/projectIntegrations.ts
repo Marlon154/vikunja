@@ -46,6 +46,7 @@ export type OutlookConfig = {
 export type IntegrationProvider = 'github' | 'gitea' | 'outlook'
 
 export const projectIntegrationKeys = {
+	all: ['project-integrations'] as const,
 	project: (projectId: number) => ['project-integrations', 'list', projectId] as const,
 	list: (projectId: number, page: number) => [...projectIntegrationKeys.project(projectId), page] as const,
 }

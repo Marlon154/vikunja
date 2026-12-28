@@ -91,6 +91,13 @@ const navigationItems = computed(() => {
 			condition: configStore.webhooks_enabled,
 		},
 		{
+			title: t('project.integrations.title'),
+			routeName: 'user.settings.integrations',
+			activeRouteNames: ['user.settings.integrations.issues'],
+			condition: configStore.integrations_enabled &&
+				['github', 'gitea'].some(provider => configStore.integration_providers?.includes(provider)),
+		},
+		{
 			title: t('user.settings.bots.title'),
 			routeName: 'user.settings.bots',
 		},

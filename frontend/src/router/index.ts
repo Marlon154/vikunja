@@ -198,6 +198,17 @@ const router = createRouter({
 					component: () => import('@/views/user/settings/Webhooks.vue'),
 				},
 				{
+					path: '/user/settings/integrations',
+					name: 'user.settings.integrations',
+					component: () => import('@/views/user/settings/Integrations.vue'),
+				},
+				{
+					path: '/user/settings/integrations/:accountId(\\d+)/issues',
+					name: 'user.settings.integrations.issues',
+					component: () => import('@/views/user/settings/IntegrationIssues.vue'),
+					props: route => ({accountId: Number(route.params.accountId)}),
+				},
+				{
 					path: '/user/settings/bots',
 					name: 'user.settings.bots',
 					component: () => import('@/views/user/settings/BotUsers.vue'),
