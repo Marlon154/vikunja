@@ -12,6 +12,7 @@ import {
 	useSyncProjectIntegrationMutation,
 	type IntegrationProvider,
 	type IssuesConfig,
+	type MealieConfig,
 } from '@/client/queries/projectIntegrations'
 import BaseButton from '@/components/base/BaseButton.vue'
 import PaginationEmit from '@/components/misc/PaginationEmit.vue'
@@ -37,6 +38,10 @@ const CREATE_BUTTONS: {provider: IntegrationProvider, label: string}[] = [
 	{
 		provider: 'gitea',
 		label: 'project.integrations.gitea.create',
+	},
+	{
+		provider: 'mealie',
+		label: 'project.integrations.mealie.create',
 	},
 	{
 		provider: 'outlook',
@@ -71,13 +76,15 @@ watch(integrations, (current, previous) => {
 const editing = ref<{provider: IntegrationProvider, integration?: ProjectIntegration}>()
 const integrationToDelete = ref<ProjectIntegration>()
 
-function repositoryOf(integration: ProjectIntegration): string {
-	return (integration.config as IssuesConfig).repository
+function sourceOf(integration: ProjectIntegration): string {
+	return integration.provider === 'mealie'
+		? (integration.config as MealieConfig).shopping_list
+		: (integration.config as IssuesConfig).repository
 }
 
-function repositoryUrl(integration: ProjectIntegration): string {
-	const repository = repositoryOf(integration)
-	return repository.includes('://') ? repository : `https://github.com/${repository}`
+function sourceUrl(integration: ProjectIntegration): string {
+	const source = sourceOf(integration)
+	return source.includes('://') ? source : `https://github.com/${source}`
 }
 
 function errorText(integration: ProjectIntegration): string {
@@ -169,9 +176,9 @@ function doDelete() {
 							</template>
 							<BaseButton
 								v-else
-								:href="repositoryUrl(integration)"
+								:href="sourceUrl(integration)"
 							>
-								{{ repositoryOf(integration) }}
+								{{ sourceOf(integration) }}
 							</BaseButton>
 						</td>
 						<td>

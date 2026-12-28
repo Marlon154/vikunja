@@ -8,6 +8,7 @@ import {
 	useSaveProjectIntegrationMutation,
 	type IntegrationProvider,
 	type IssuesConfig,
+	type MealieConfig,
 	type OutlookConfig,
 } from '@/client/queries/projectIntegrations'
 import BaseButton from '@/components/base/BaseButton.vue'
@@ -41,9 +42,10 @@ const isSaving = computed(() =>
 	saveMutation.isPending.value || connectMutation.isPending.value || isLeaving.value)
 
 function createDraft() {
-	const config = props.integration?.config as (IssuesConfig & OutlookConfig) | undefined
+	const config = props.integration?.config as Partial<IssuesConfig & MealieConfig & OutlookConfig> | undefined
 	return {
 		repository: config?.repository ?? '',
+		shoppingList: config?.shopping_list ?? '',
 		token: '',
 		labels: config?.labels?.join(', ') ?? '',
 		assignee: config?.assignee ?? '',
@@ -64,31 +66,58 @@ const needsSignIn = computed(() => props.provider === 'outlook' && (
 	['auth_failed', 'credential_unreadable'].includes(props.integration.last_error ?? '')
 ))
 
-const PROVIDER_TEXTS = {
+const TOKEN_TEXTS = {
+	github: {
+		ownerHint: 'project.integrations.ownerHint',
+		label: 'project.integrations.token',
+		required: 'project.integrations.tokenRequired',
+		hint: 'project.integrations.tokenHint',
+	},
+	gitea: {
+		ownerHint: 'project.integrations.ownerHint',
+		label: 'project.integrations.token',
+		required: 'project.integrations.tokenRequired',
+		hint: 'project.integrations.gitea.tokenHint',
+	},
+	mealie: {
+		ownerHint: 'project.integrations.mealie.ownerHint',
+		label: 'project.integrations.mealie.token',
+		required: 'project.integrations.mealie.tokenRequired',
+		hint: 'project.integrations.mealie.tokenHint',
+	},
+}
+// Outlook has no token, users sign in instead.
+const tokenTexts = computed(() => props.provider === 'outlook' ? undefined : TOKEN_TEXTS[props.provider])
+
+const ISSUE_TEXTS = {
 	github: {
 		repositoryPlaceholder: 'project.integrations.repositoryPlaceholder',
 		repositoryInvalid: 'project.integrations.repositoryInvalid',
-		tokenHint: 'project.integrations.tokenHint',
 		assigneeHint: 'project.integrations.assigneeHint',
 	},
 	gitea: {
 		repositoryPlaceholder: 'project.integrations.gitea.repositoryPlaceholder',
 		repositoryInvalid: 'project.integrations.gitea.repositoryInvalid',
-		tokenHint: 'project.integrations.gitea.tokenHint',
 		assigneeHint: 'project.integrations.gitea.assigneeHint',
 	},
-} satisfies Record<Exclude<IntegrationProvider, 'outlook'>, Record<string, string>>
-const texts = computed(() => PROVIDER_TEXTS[props.provider === 'gitea' ? 'gitea' : 'github'])
+}
+// Only set for issue trackers.
+const issueTexts = computed(() =>
+	props.provider === 'github' || props.provider === 'gitea' ? ISSUE_TEXTS[props.provider] : undefined)
 
 const fieldErrors = computed<Record<string, string>>(() => ({
+	...(issueTexts.value ? {'config.repository': issueTexts.value.repositoryInvalid} : {}),
+	...(tokenTexts.value ? {credential: tokenTexts.value.required} : {}),
 	'config.days_ahead': 'project.integrations.outlook.daysAheadInvalid',
-	'config.repository': texts.value.repositoryInvalid,
-	credential: 'project.integrations.tokenRequired',
+	'config.shopping_list': 'project.integrations.mealie.shoppingListInvalid',
 	poll_interval_minutes: 'project.integrations.pollIntervalInvalid',
 }))
 const errors = ref<Record<string, string>>({})
 
-function buildConfig(): IssuesConfig | OutlookConfig {
+function buildConfig(): IssuesConfig | MealieConfig | OutlookConfig {
+	if (props.provider === 'mealie') {
+		return {shopping_list: draft.value.shoppingList}
+	}
 	if (props.provider === 'outlook') {
 		return {
 			days_ahead: Number(draft.value.daysAhead),
@@ -163,7 +192,7 @@ async function save() {
 			class="mbe-4"
 		>
 			{{ $t(
-				provider === 'outlook' ? 'project.integrations.outlook.ownerHint' : 'project.integrations.ownerHint',
+				tokenTexts?.ownerHint ?? 'project.integrations.outlook.ownerHint',
 				{owner: integration?.owner?.name || integration?.owner?.username},
 			) }}
 		</Message>
@@ -190,12 +219,12 @@ async function save() {
 				{{ $t('project.integrations.outlook.daysAheadHint') }}
 			</p>
 		</template>
-		<template v-else>
+		<template v-else-if="issueTexts">
 			<FormField
 				id="integration-repository"
 				v-model="draft.repository"
 				:label="$t('project.integrations.repository')"
-				:placeholder="$t(texts.repositoryPlaceholder)"
+				:placeholder="$t(issueTexts.repositoryPlaceholder)"
 				:error="errors['config.repository']"
 				aria-describedby="integration-repository-help"
 				type="text"
@@ -208,10 +237,34 @@ async function save() {
 			>
 				{{ $t('project.integrations.visibilityHint') }}
 			</p>
+		</template>
+		<template v-else>
+			<p class="mbe-4">
+				{{ $t('project.integrations.mealie.description') }}
+			</p>
+			<FormField
+				id="integration-shopping-list"
+				v-model="draft.shoppingList"
+				:label="$t('project.integrations.mealie.shoppingList')"
+				placeholder="https://mealie.example.com/shopping-lists/…"
+				:error="errors['config.shopping_list']"
+				aria-describedby="integration-shopping-list-help"
+				type="text"
+				autocomplete="off"
+				required
+			/>
+			<p
+				id="integration-shopping-list-help"
+				class="help"
+			>
+				{{ $t('project.integrations.mealie.shoppingListHint') }}
+			</p>
+		</template>
+		<template v-if="tokenTexts">
 			<FormField
 				id="integration-token"
 				v-model="draft.token"
-				:label="$t('project.integrations.token')"
+				:label="$t(tokenTexts.label)"
 				:placeholder="integration?.has_credential ? $t('project.integrations.tokenKeep') : undefined"
 				:error="errors.credential"
 				aria-describedby="integration-token-help"
@@ -223,7 +276,7 @@ async function save() {
 				id="integration-token-help"
 				class="help"
 			>
-				{{ $t(texts.tokenHint) }}
+				{{ $t(tokenTexts.hint) }}
 				<BaseButton
 					v-if="provider === 'github'"
 					href="https://github.com/settings/personal-access-tokens/new"
@@ -231,6 +284,8 @@ async function save() {
 					{{ $t('project.integrations.tokenCreate') }}
 				</BaseButton>
 			</p>
+		</template>
+		<template v-if="issueTexts">
 			<FormField
 				id="integration-labels"
 				v-model="draft.labels"
@@ -257,7 +312,7 @@ async function save() {
 				id="integration-assignee-help"
 				class="help"
 			>
-				{{ $t(texts.assigneeHint) }}
+				{{ $t(issueTexts.assigneeHint) }}
 			</p>
 		</template>
 		<FormField
@@ -276,7 +331,7 @@ async function save() {
 			:label="$t('project.integrations.outlook.includePrivate')"
 		/>
 		<FormCheckbox
-			v-else
+			v-else-if="issueTexts"
 			v-model="draft.includePullRequests"
 			:label="$t('project.integrations.includePullRequests')"
 		/>

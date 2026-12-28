@@ -794,7 +794,7 @@
     },
     "integrations": {
       "title": "Integrations",
-      "description": "Import issues or calendar events from other services as tasks. When they change there, their task follows. Vikunja never changes anything in the other service.",
+      "description": "Import issues, calendar events or shopping lists from other services as tasks. When something changes there, its task follows. Vikunja never changes anything in the other service.",
       "source": "Source",
       "create": "Add GitHub repository",
       "repository": "Repository",
@@ -851,6 +851,7 @@
         "rate_limited": "GitHub's request limit is reached.",
         "invalid_config": "GitHub rejected the settings. Check that the assignee exists.",
         "unavailable": "GitHub could not be reached.",
+        "host_not_allowed": "The server has a private or local address, which Vikunja blocks by default. Your administrator can allow such addresses with outgoingrequests.allownonroutableips.",
         "credential_unreadable": "The saved token can't be read anymore because the server's secret changed. Enter the token again.",
         "owner_lost_access": "The owner of this integration can't write to this project anymore.",
         "internal": "The sync failed because of an error in Vikunja. Your administrator can find details in the log."
@@ -866,8 +867,25 @@
           "not_found": "The repository or the assignee was not found, or the token can't read the issues.",
           "rate_limited": "Gitea's request limit is reached.",
           "invalid_config": "Gitea rejected the settings. Check the repository and the filters.",
-          "host_not_allowed": "The server has a private or local address, which Vikunja blocks by default. Your administrator can allow such addresses with outgoingrequests.allownonroutableips.",
           "unavailable": "Gitea could not be reached."
+        }
+      },
+      "mealie": {
+        "create": "Add Mealie shopping list",
+        "description": "Imports the open items of a shopping list. A task is completed when its item is checked off or removed in Mealie. If you complete a task in Vikunja, its item stays open in Mealie.",
+        "shoppingList": "Shopping list",
+        "shoppingListInvalid": "Open the shopping list in Mealie and copy its URL here, like https://mealie.example.com/shopping-lists/3ebf75ae-9e4c-4dd9-991e-44361488978d.",
+        "shoppingListHint": "The URL of the list in Mealie. Everyone with access to this project will see its items.",
+        "token": "API token",
+        "tokenRequired": "Enter your API token.",
+        "tokenHint": "Create one in Mealie on your profile page. If you don't see the API tokens there, turn on the advanced features in your user settings.",
+        "ownerHint": "This integration uses the token of {owner}. If you change the shopping list or the token, it will use your token instead, so you have to enter one.",
+        "errors": {
+          "auth_failed": "Mealie rejected the token. Enter a new one to continue.",
+          "not_found": "The shopping list was not found, or it belongs to another household than the token.",
+          "rate_limited": "The server's request limit is reached.",
+          "invalid_config": "Mealie rejected the URL of the shopping list, or the list has more than 1000 items.",
+          "unavailable": "Mealie could not be reached."
         }
       },
       "delete": "Delete this integration",

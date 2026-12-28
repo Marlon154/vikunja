@@ -30,6 +30,7 @@ import (
 	"code.vikunja.io/api/pkg/models"
 	"code.vikunja.io/api/pkg/modules/integrations/gitea"
 	"code.vikunja.io/api/pkg/modules/integrations/github"
+	"code.vikunja.io/api/pkg/modules/integrations/mealie"
 	"code.vikunja.io/api/pkg/modules/integrations/outlook"
 
 	"code.vikunja.io/api/pkg/user"
@@ -43,6 +44,7 @@ func init() {
 	for _, provider := range []models.IntegrationProvider{
 		gitea.NewProvider(),
 		github.NewProvider(),
+		mealie.NewProvider(),
 		outlook.NewProvider(),
 	} {
 		if err := models.RegisterIntegrationProvider(provider); err != nil {
@@ -124,6 +126,13 @@ func TestHumaProjectIntegration(t *testing.T) {
 			assert.Contains(t, rec.Body.String(), `"config":{"labels":["bug"],"repository":"https://gitea.example.com/owner/repo"}`)
 			assert.NotContains(t, rec.Body.String(), "secret-token")
 		})
+		t.Run("Mealie", func(t *testing.T) {
+			rec, err := owned.testCreateWithUser(nil, nil, `{"provider":"mealie","config":{"shopping_list":"mealie.example.com/shopping-lists/3ebf75ae-9e4c-4dd9-991e-44361488978d"},"credential":"secret-token"}`)
+			require.NoError(t, err)
+			assert.Contains(t, rec.Body.String(), `"provider":"mealie"`)
+			assert.Contains(t, rec.Body.String(), `"config":{"shopping_list":"https://mealie.example.com/shopping-lists/3ebf75ae-9e4c-4dd9-991e-44361488978d"}`)
+			assert.NotContains(t, rec.Body.String(), "secret-token")
+		})
 		t.Run("Write share", func(t *testing.T) {
 			_, err := on("10").testCreateWithUser(nil, nil, validBody)
 			require.NoError(t, err)
@@ -137,10 +146,11 @@ func TestHumaProjectIntegration(t *testing.T) {
 			assert.Equal(t, http.StatusForbidden, getHTTPErrorCode(err))
 		})
 		for name, body := range map[string]string{
-			"Missing token":        `{"provider":"github","config":{"repository":"owner/repo"}}`,
-			"Invalid repository":   `{"provider":"github","config":{"repository":"https://evil.example.com/owner/repo"},"credential":"token"}`,
-			"Gitea without a host": `{"provider":"gitea","config":{"repository":"owner/repo"},"credential":"token"}`,
-			"Unknown provider":     `{"provider":"unknown","config":{"repository":"owner/repo"},"credential":"token"}`,
+			"Missing token":         `{"provider":"github","config":{"repository":"owner/repo"}}`,
+			"Invalid repository":    `{"provider":"github","config":{"repository":"https://evil.example.com/owner/repo"},"credential":"token"}`,
+			"Gitea without a host":  `{"provider":"gitea","config":{"repository":"owner/repo"},"credential":"token"}`,
+			"Mealie without a list": `{"provider":"mealie","config":{"shopping_list":"https://mealie.example.com"},"credential":"token"}`,
+			"Unknown provider":      `{"provider":"unknown","config":{"repository":"owner/repo"},"credential":"token"}`,
 		} {
 			t.Run(name, func(t *testing.T) {
 				_, err := owned.testCreateWithUser(nil, nil, body)

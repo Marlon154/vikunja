@@ -38,12 +38,16 @@ export type IssuesConfig = {
 	include_pull_requests?: boolean,
 }
 
+export type MealieConfig = {
+	shopping_list: string,
+}
+
 export type OutlookConfig = {
 	days_ahead?: number,
 	include_private?: boolean,
 }
 
-export type IntegrationProvider = 'github' | 'gitea' | 'outlook'
+export type IntegrationProvider = 'github' | 'gitea' | 'mealie' | 'outlook'
 
 export const projectIntegrationKeys = {
 	project: (projectId: number) => ['project-integrations', 'list', projectId] as const,

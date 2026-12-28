@@ -794,7 +794,8 @@
 		},
 		"integrations": {
 			"title": "Integrationen",
-			"description": "Importiere Issues von GitHub oder Gitea als Aufgaben. Wird ein Issue geändert, geschlossen oder wieder geöffnet, zieht die Aufgabe nach. Vikunja ändert dort nie etwas.",
+			"description": "Importiere Issues, Kalendertermine oder Einkaufslisten aus anderen Diensten als Aufgaben. Ändert sich dort etwas, zieht die Aufgabe nach. Vikunja ändert nie etwas in dem anderen Dienst.",
+			"source": "Quelle",
 			"create": "GitHub-Repository hinzufügen",
 			"repository": "Repository",
 			"repositoryPlaceholder": "owner/name",
@@ -826,6 +827,7 @@
 				"rate_limited": "Das Anfragelimit von GitHub ist erreicht.",
 				"invalid_config": "GitHub hat die Einstellungen abgelehnt. Prüfe, ob es den Account der zugewiesenen Person gibt.",
 				"unavailable": "GitHub konnte nicht erreicht werden.",
+				"host_not_allowed": "Der Server hat eine private oder lokale Adresse, die Vikunja standardmäßig blockiert. Die Administration kann solche Adressen mit outgoingrequests.allownonroutableips erlauben.",
 				"credential_unreadable": "Das gespeicherte Token kann nicht mehr gelesen werden, weil sich das Secret des Servers geändert hat. Gib das Token erneut ein.",
 				"owner_lost_access": "Der:die Eigentümer:in dieser Integration kann nicht mehr in dieses Projekt schreiben.",
 				"internal": "Die Synchronisierung ist wegen eines Fehlers in Vikunja fehlgeschlagen. Die Administration findet Details im Log."
@@ -841,12 +843,29 @@
 					"not_found": "Das Repository oder die zugewiesene Person wurde nicht gefunden oder das Token darf die Issues nicht lesen.",
 					"rate_limited": "Das Anfragelimit von Gitea ist erreicht.",
 					"invalid_config": "Gitea hat die Einstellungen abgelehnt. Prüfe das Repository und die Filter.",
-					"host_not_allowed": "Der Server hat eine private oder lokale Adresse, die Vikunja standardmäßig blockiert. Die Administration kann solche Adressen mit outgoingrequests.allownonroutableips erlauben.",
 					"unavailable": "Gitea konnte nicht erreicht werden."
 				}
 			},
+			"mealie": {
+				"create": "Mealie-Einkaufsliste hinzufügen",
+				"description": "Importiert die offenen Einträge einer Einkaufsliste. Wird ein Eintrag in Mealie abgehakt oder entfernt, wird seine Aufgabe erledigt. Erledigst du eine Aufgabe in Vikunja, bleibt ihr Eintrag in Mealie offen.",
+				"shoppingList": "Einkaufsliste",
+				"shoppingListInvalid": "Öffne die Einkaufsliste in Mealie und kopiere ihre URL hierher, zum Beispiel https://mealie.example.com/shopping-lists/3ebf75ae-9e4c-4dd9-991e-44361488978d.",
+				"shoppingListHint": "Die URL der Liste in Mealie. Alle mit Zugriff auf dieses Projekt sehen die Einträge der Liste.",
+				"token": "API-Token",
+				"tokenRequired": "Gib dein API-Token ein.",
+				"tokenHint": "Erstelle es in Mealie auf deiner Profilseite. Wenn du dort keine API-Token siehst, schalte in deinen Benutzereinstellungen die erweiterten Funktionen ein.",
+				"ownerHint": "Diese Integration verwendet das Token von {owner}. Wenn du die Einkaufsliste oder das Token änderst, verwendet sie stattdessen dein Token. Deshalb musst du dann eins eingeben.",
+				"errors": {
+					"auth_failed": "Mealie hat das Token abgelehnt. Gib ein neues ein, um fortzufahren.",
+					"not_found": "Die Einkaufsliste wurde nicht gefunden oder gehört zu einem anderen Haushalt als das Token.",
+					"rate_limited": "Das Anfragelimit des Servers ist erreicht.",
+					"invalid_config": "Mealie hat die URL der Einkaufsliste abgelehnt oder die Liste hat mehr als 1000 Einträge.",
+					"unavailable": "Mealie konnte nicht erreicht werden."
+				}
+			},
 			"delete": "Diese Integration löschen",
-			"deleteText": "Issues werden nicht mehr importiert und das gespeicherte Token wird gelöscht. Importierte Aufgaben bleiben in diesem Projekt. Wenn du das Repository später wieder hinzufügst, werden seine offenen Issues als neue Aufgaben importiert.",
+			"deleteText": "Es wird nichts mehr importiert und der gespeicherte Zugang wird gelöscht. Importierte Aufgaben bleiben in diesem Projekt. Wenn du dieselbe Quelle später wieder hinzufügst, wird alles als neue Aufgaben importiert.",
 			"deleteSuccess": "Die Integration wurde gelöscht."
 		},
 		"views": {

@@ -18,10 +18,7 @@
 package issues
 
 import (
-	"encoding/json"
-	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"slices"
 	"strconv"
@@ -29,10 +26,8 @@ import (
 	"time"
 
 	"code.vikunja.io/api/pkg/models"
-	"code.vikunja.io/api/pkg/version"
+	"code.vikunja.io/api/pkg/modules/integrations/remote"
 )
-
-const maxResponseSize = 50 << 20
 
 // Settings are what users can configure for a repository.
 type Settings struct {
@@ -100,79 +95,21 @@ type Page[T any] struct {
 	Total int64
 }
 
-// FetchPage sends the request, which already has to contain the credential. The client needs the SSRF guard if users
-// choose the server.
+// FetchPage reads one page through remote.GetJSON.
 func FetchPage[T any](client *http.Client, req *http.Request) (*Page[T], error) {
-	req.Header.Set("User-Agent", "Vikunja/"+version.Version)
-
-	resp, err := client.Do(req) //nolint:gosec // the providers choose a client which fits their urls
+	page := &Page[T]{}
+	header, err := remote.GetJSON(client, req, &page.Issues)
 	if err != nil {
-		return nil, unavailable(err)
-	}
-	defer resp.Body.Close()
-	body := json.NewDecoder(io.LimitReader(resp.Body, maxResponseSize))
-	if resp.StatusCode != http.StatusOK {
-		return nil, responseError(resp, body)
+		return nil, err
 	}
 
-	page := &Page[T]{
-		HasMore: strings.Contains(resp.Header.Get("Link"), `rel="next"`),
-	}
-	if err := body.Decode(&page.Issues); err != nil {
-		return nil, unavailable(fmt.Errorf("could not read the response: %w", err))
-	}
-	if total, err := strconv.ParseInt(resp.Header.Get("X-Total-Count"), 10, 64); err == nil {
+	page.HasMore = strings.Contains(header.Get("Link"), `rel="next"`)
+	if total, err := strconv.ParseInt(header.Get("X-Total-Count"), 10, 64); err == nil {
 		page.Total = total
 	}
-	page.FetchedAt, err = http.ParseTime(resp.Header.Get("Date"))
+	page.FetchedAt, err = http.ParseTime(header.Get("Date"))
 	if err != nil {
-		return nil, unavailable(fmt.Errorf("the response has no valid date: %w", err))
+		return nil, remote.Unavailable(fmt.Errorf("the response has no valid date: %w", err))
 	}
 	return page, nil
-}
-
-func unavailable(err error) error {
-	return &models.IntegrationFetchError{
-		Code: models.IntegrationErrorUnavailable,
-		Err:  err,
-	}
-}
-
-func responseError(resp *http.Response, body *json.Decoder) error {
-	message := struct {
-		Message string `json:"message"`
-	}{}
-	// Only for the log. Proxies in front of the service don't answer with JSON.
-	if err := body.Decode(&message); err != nil {
-		message.Message = "no message"
-	}
-	fetchErr := &models.IntegrationFetchError{
-		Code: models.IntegrationErrorUnavailable,
-		Err:  errors.New("the service answered with status " + strconv.Itoa(resp.StatusCode) + ": " + message.Message),
-	}
-
-	limited := resp.Header.Get("Retry-After") != "" || resp.Header.Get("X-RateLimit-Remaining") == "0"
-	switch {
-	case resp.StatusCode == http.StatusTooManyRequests || resp.StatusCode == http.StatusForbidden && limited:
-		fetchErr.Code = models.IntegrationErrorRateLimited
-		fetchErr.RetryAt = retryAt(resp.Header)
-	case resp.StatusCode == http.StatusUnauthorized:
-		fetchErr.Code = models.IntegrationErrorAuth
-	case resp.StatusCode == http.StatusForbidden || resp.StatusCode == http.StatusNotFound || resp.StatusCode == http.StatusGone:
-		// 403 also means a token is still waiting for approval by the organization, so it is worth to keep trying.
-		fetchErr.Code = models.IntegrationErrorNotFound
-	case resp.StatusCode == http.StatusUnprocessableEntity:
-		fetchErr.Code = models.IntegrationErrorConfig
-	}
-	return fetchErr
-}
-
-func retryAt(header http.Header) time.Time {
-	if seconds, err := strconv.ParseInt(header.Get("Retry-After"), 10, 64); err == nil {
-		return time.Now().Add(time.Duration(seconds) * time.Second)
-	}
-	if reset, err := strconv.ParseInt(header.Get("X-RateLimit-Reset"), 10, 64); err == nil {
-		return time.Unix(reset, 0)
-	}
-	return time.Time{}
 }
