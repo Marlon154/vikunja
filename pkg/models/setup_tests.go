@@ -91,6 +91,7 @@ func SetupTests() {
 		"webhooks",
 		"project_integrations",
 		"project_integration_items",
+		"integration_accounts",
 		"totp",
 		"oauth_codes",
 		"user_identities",

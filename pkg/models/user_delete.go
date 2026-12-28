@@ -208,6 +208,7 @@ func deleteUserInViews(s *xorm.Session, u *user.User, views []*ProjectView) (err
 		{"owner_id", &APIToken{}},
 		{"owner_id", &Webhook{}},
 		{"user_id", &user.Identity{}},
+		{"user_id", &IntegrationAccount{}},
 	}
 
 	for _, entity := range relatedEntities {
