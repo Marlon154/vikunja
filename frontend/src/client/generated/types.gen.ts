@@ -4852,6 +4852,10 @@ export type VikunjaInfos = {
      */
     enabled_pro_features?: Array<string> | null;
     /**
+     * The features this server has on top of upstream Vikunja, so clients know which task fields and routes they can use: calendar_repeats, task_duration, planner_views, places.
+     */
+    fork_features?: Array<string> | null;
+    /**
      * The publicly configured frontend URL of this instance.
      */
     frontend_url?: string;
@@ -7105,6 +7109,10 @@ export type VikunjaInfosWritable = {
      * The licensed pro features enabled on this instance.
      */
     enabled_pro_features?: Array<string> | null;
+    /**
+     * The features this server has on top of upstream Vikunja, so clients know which task fields and routes they can use: calendar_repeats, task_duration, planner_views, places.
+     */
+    fork_features?: Array<string> | null;
     /**
      * The publicly configured frontend URL of this instance.
      */

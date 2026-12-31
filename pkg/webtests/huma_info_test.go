@@ -46,6 +46,25 @@ func TestHumaInfo(t *testing.T) {
 	assert.Equal(t, config.DatabaseType.GetString() != "sqlite", body["concurrent_writes"])
 }
 
+// TestInfoForkFeatures pins the names, because the mobile app looks for them.
+func TestInfoForkFeatures(t *testing.T) {
+	e, err := setupTestEnv()
+	require.NoError(t, err)
+
+	for _, path := range []string{"/api/v1/info", "/api/v2/info"} {
+		t.Run(path, func(t *testing.T) {
+			rec := humaRequest(t, e, http.MethodGet, path, "", "", "")
+			require.Equal(t, http.StatusOK, rec.Code, "body: %s", rec.Body.String())
+
+			var body struct {
+				ForkFeatures []string `json:"fork_features"`
+			}
+			require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &body))
+			assert.ElementsMatch(t, []string{"calendar_repeats", "task_duration", "planner_views", "places"}, body.ForkFeatures)
+		})
+	}
+}
+
 func TestHumaInfoLegalLinks(t *testing.T) {
 	e, err := setupTestEnv()
 	require.NoError(t, err)
