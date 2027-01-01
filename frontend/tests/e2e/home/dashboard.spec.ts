@@ -100,31 +100,39 @@ test.describe('Dashboard', () => {
 		await expect(page.getByTestId('dashboardSummary')).toContainText('1 done today')
 	})
 
-	test('starts a quick timer and keeps it running across the tabs', async ({
-		authenticatedPage: page,
-		apiContext,
-		currentUser,
-		userToken,
-	}) => {
-		await seedProject(currentUser.id)
-		await LicenseFactory.enable(['time_tracking'])
-
-		await page.goto('/')
-		const read = page.getByTestId('quickTimers').getByRole('button', {name: 'Read'})
-		await read.click()
-		await expect(read).toHaveAttribute('aria-pressed', 'true')
-		await page.getByRole('tab', {name: 'Day plan'}).click()
-		await page.reload()
-		await expect(read).toHaveAttribute('aria-pressed', 'true')
-
-		const response = await apiContext.get('/api/v2/time-entries', {
-			headers: {Authorization: `Bearer ${userToken}`},
+	test.describe('with time tracking', () => {
+		test.beforeEach(async () => {
+			await LicenseFactory.enable(['time_tracking'])
 		})
-		expect((await response.json()).items).toMatchObject([{
-			comment: 'Read',
-			end_time: null,
-		}])
-		await LicenseFactory.disable()
+
+		test.afterEach(async () => {
+			await LicenseFactory.disable()
+		})
+
+		test('starts a quick timer and keeps it running across the tabs', async ({
+			authenticatedPage: page,
+			apiContext,
+			currentUser,
+			userToken,
+		}) => {
+			await seedProject(currentUser.id)
+
+			await page.goto('/')
+			const read = page.getByTestId('quickTimers').getByRole('button', {name: 'Read'})
+			await read.click()
+			await expect(read).toHaveAttribute('aria-pressed', 'true')
+			await page.getByRole('tab', {name: 'Day plan'}).click()
+			await page.reload()
+			await expect(read).toHaveAttribute('aria-pressed', 'true')
+
+			const response = await apiContext.get('/api/v2/time-entries', {
+				headers: {Authorization: `Bearer ${userToken}`},
+			})
+			expect((await response.json()).items).toMatchObject([{
+				comment: 'Read',
+				end_time: null,
+			}])
+		})
 	})
 
 	test('keeps the chosen tab across reloads', async ({authenticatedPage: page, currentUser}) => {
