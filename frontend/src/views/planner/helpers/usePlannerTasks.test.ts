@@ -228,6 +228,40 @@ describe('usePlannerTasks quick done', () => {
 		expect(sdk.patchTasksRead).toHaveBeenCalledTimes(2)
 	})
 
+	it('sends a done toggle and an undo one after the other when a move is still being saved', async () => {
+		const api = mountPlanner()
+		await flushPromises()
+		const answers: (() => void)[] = []
+		const answer = sdk.patchTasksRead.getMockImplementation()!
+		sdk.patchTasksRead.mockImplementation(async options => {
+			await new Promise<void>(resolve => answers.push(resolve))
+			return answer(options)
+		})
+		const sent = () => sdk.patchTasksRead.mock.calls.map(([{body}]) => body[0].path)
+
+		const moving = api.updateTask({id: 7, start_date: new Date('2026-12-07T15:00:00Z'), end_date: new Date('2026-12-07T17:00:00Z')})
+		const toggling = api.toggleDone(api.gridTasks.value.get(7)!)
+		await flushPromises()
+		expect(sent()).toEqual(['/start_date'])
+
+		answers[0]()
+		await moving
+		expect(sent()).toEqual(['/start_date', '/done'])
+
+		// The undo of the move, while the toggle is on its way.
+		message.success.mock.lastCall![1][0].callback()
+		await flushPromises()
+		expect(sent()).toHaveLength(2)
+
+		answers[1]()
+		await toggling
+		await flushPromises()
+		expect(sent()).toEqual(['/start_date', '/done', '/start_date'])
+		answers[2]()
+		await flushPromises()
+		expect(server.get(7)).toMatchObject({done: true, start_date: scheduled.start_date, end_date: scheduled.end_date})
+	})
+
 	it('re-opens a done task without the pop sound', async () => {
 		server.set(7, {...scheduled, done: true})
 		const api = mountPlanner()

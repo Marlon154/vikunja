@@ -1,5 +1,5 @@
 import {test, expect} from '../../support/fixtures'
-import type {APIRequestContext, Locator, Page} from '@playwright/test'
+import type {APIRequestContext, Locator, Page, Request} from '@playwright/test'
 import dayjs from 'dayjs'
 
 import {TaskFactory} from '../../factories/task'
@@ -20,6 +20,7 @@ async function storedTask(apiContext: APIRequestContext, token: string, id: numb
 		end: task.end_date.startsWith('0001') ? null : dayjs(task.end_date).format('YYYY-MM-DD HH:mm'),
 		due: task.due_date.startsWith('0001') ? null : dayjs(task.due_date).format('YYYY-MM-DD HH:mm'),
 		duration: task.duration,
+		done: task.done,
 	}
 }
 
@@ -103,6 +104,22 @@ test.describe('Planner with the keyboard', () => {
 
 		await expect(page).toHaveURL(/\/tasks\/902/)
 		await expect.poll(async () => (await storedTask(apiContext, userToken, 902)).start).toBe('2027-03-10 10:30')
+	})
+
+	test('a move and marking the task done right after it are both kept', async ({authenticatedPage: page, apiContext, userToken}) => {
+		await TaskFactory.create(1, {id: 913, title: 'Return the books', project_id: 1, start_date: at('10:00'), end_date: at('11:00')}, false)
+		await page.goto(`/planner?date=${DAY}&mode=week`)
+		await blockOn(page, 'Return the books').focus()
+		const isPatch = (request: Request) => request.method() === 'PATCH' && request.url().includes('/tasks/913')
+		const order: string[] = []
+		page.on('request', request => isPatch(request) && order.push('sent'))
+		page.on('requestfinished', request => isPatch(request) && order.push('answered'))
+
+		await press(page, 'ArrowDown', 't')
+
+		// The server writes the whole task back, so two at once would undo each other.
+		await expect.poll(() => order).toEqual(['sent', 'answered', 'sent', 'answered'])
+		expect((await storedTask(apiContext, userToken, 913))).toMatchObject({start: '2027-03-10 10:30', done: true})
 	})
 
 	test('delete unschedules a block, keeps its deadline and moves the focus to its sidebar row', async ({authenticatedPage: page, apiContext, userToken}) => {

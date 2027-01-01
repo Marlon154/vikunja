@@ -140,15 +140,32 @@ export function createTaskMutationOptions() {
 	})
 }
 
+// The server reads the whole task, applies the patch and writes the task back, so of two patches at
+// the same time one is lost. The next one for a task waits for the answer to the one before.
+const updatesInFlight = new Map<number, Promise<unknown>>()
+
+async function afterUpdateInFlight<T>(taskId: number, send: () => Promise<T>): Promise<T> {
+	// Whether the one before was saved or failed, its own caller hears about it.
+	const sent = updatesInFlight.get(taskId)?.then(send, send) ?? send()
+	updatesInFlight.set(taskId, sent)
+	try {
+		return await sent
+	} finally {
+		if (updatesInFlight.get(taskId) === sent) updatesInFlight.delete(taskId)
+	}
+}
+
 export function updateTaskMutationOptions(optimistic = false) {
 	return contextMutationOptions({
-		mutationFn: async (task: Task & Required<Pick<Task, 'id'>>, {client}): Promise<Task> => {
-			if (isBrowserOffline()) return queueTaskUpdate(task, client)
-			return (await patchTasksRead({
-				path: {task: await sendQueuedChangesFirst(task.id, client)},
-				body: taskPatchBody(task),
-			})).data
-		},
+		mutationFn: (task: Task & Required<Pick<Task, 'id'>>, {client, request}): Promise<Task> =>
+			afterUpdateInFlight(task.id, async () => {
+				assertClientRequestContext(request)
+				if (isBrowserOffline()) return queueTaskUpdate(task, client)
+				return (await patchTasksRead({
+					path: {task: await sendQueuedChangesFirst(task.id, client)},
+					body: taskPatchBody(task),
+				})).data
+			}),
 		optimistic: optimistic ? {
 			queryKeys: ({id}, client) => taskQueryKeys(client, id),
 			// Offline the queue answers at once, and it diffs the edit against the cache it would overwrite.
