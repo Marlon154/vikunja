@@ -102,6 +102,9 @@ func validateTaskLimits(t, old *Task) error {
 	if (old == nil || t.Duration != old.Duration) && (t.Duration < 0 || t.Duration > MaxTaskDurationSeconds) {
 		return InvalidFieldErrorWithMessage([]string{"duration"}, fmt.Sprintf("The task duration must be between 0 and %d seconds.", MaxTaskDurationSeconds))
 	}
+	if (old == nil || t.PercentDone != old.PercentDone) && (t.PercentDone < 0 || t.PercentDone > 1) {
+		return InvalidFieldErrorWithMessage([]string{"percent_done"}, "The task percent_done must be between 0 and 1.")
+	}
 	if (old == nil || len(t.Reminders) > len(old.Reminders)) && len(t.Reminders) > MaxRemindersPerTask {
 		return InvalidFieldErrorWithMessage([]string{"reminders"}, fmt.Sprintf("A task may have at most %d reminders.", MaxRemindersPerTask))
 	}
