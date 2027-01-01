@@ -29,27 +29,43 @@ export function dayStep(key: string): 1 | -1 | 0 {
 	return (key === 'ArrowRight') === (document.dir !== 'rtl') ? 1 : -1
 }
 
+// The start one slot up or down inside its own day, null when there is none.
+function startBySlot({start, slotMinutes}: BlockKeyContext, dir: 1 | -1): dayjs.Dayjs | null {
+	let minutes = minutesOfDay(start)
+	for (;;) {
+		const clamped = Math.min(Math.max(minutes + dir * slotMinutes, 0), MINUTES_PER_DAY - slotMinutes)
+		// The clamp must never push the block against the arrow's direction
+		// (a start in the last slot of the day would otherwise move up on ↓).
+		if ((clamped - minutes) * dir <= 0) {
+			return null
+		}
+		const moved = atMinutesOfDay(start, clamped)
+		// A time the clock change skips or repeats can be on the wrong side of the
+		// start (02:30 turns into 03:30), so go on to the slot beyond it.
+		if (moved.diff(start) * dir > 0) {
+			return moved
+		}
+		minutes = clamped
+	}
+}
+
 // Plain move by one slot, keeping the start inside its own day like the pointer
 // move does (day changes are what left/right are for).
 function moveBySlot(ctx: BlockKeyContext, dir: 1 | -1): BlockKeyAction {
-	const minutes = minutesOfDay(ctx.start)
-	const clamped = Math.min(Math.max(minutes + dir * ctx.slotMinutes, 0), MINUTES_PER_DAY - ctx.slotMinutes)
-	// The clamp must never push the block against the arrow's direction
-	// (a start in the last slot of the day would otherwise move up on ↓).
-	return (clamped - minutes) * dir <= 0 ? {type: 'none'} : moveTo(ctx, atMinutesOfDay(ctx.start, clamped))
+	const start = startBySlot(ctx, dir)
+	return start ? moveTo(ctx, start) : {type: 'none'}
 }
 
 // Grow the edge the arrow points at: down extends the end later (past midnight is
 // fine, like the pointer resize), up extends the start earlier but stops at its
 // day's midnight.
-function grow({start, end, slotMinutes}: BlockKeyContext, dir: 1 | -1): BlockKeyAction {
+function grow(ctx: BlockKeyContext, dir: 1 | -1): BlockKeyAction {
+	const {start, end, slotMinutes} = ctx
 	if (dir > 0) {
 		return {type: 'update', start, end: dayjs(end).add(slotMinutes, 'minute').toDate()}
 	}
-	const minutes = minutesOfDay(start)
-	return minutes === 0
-		? {type: 'none'}
-		: {type: 'update', start: atMinutesOfDay(start, Math.max(minutes - slotMinutes, 0)).toDate(), end}
+	const earlier = startBySlot(ctx, dir)
+	return earlier ? {type: 'update', start: earlier.toDate(), end} : {type: 'none'}
 }
 
 // Shrink from the edge the arrow points at, keeping at least one slot.
