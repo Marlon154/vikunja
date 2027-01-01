@@ -201,8 +201,13 @@ export function usePlannerGridActions({
 		})
 	}
 
-	function onUpdateBlock({taskId, start, end}: {taskId: number, start: Date | null, end: Date | null}) {
-		if (!canEditId(taskId)) {
+	// `known` is the task for when no list holds it any more, as it was before the change.
+	function onUpdateBlock(
+		{taskId, start, end}: {taskId: number, start: Date | null, end: Date | null},
+		known?: TaskResponse,
+	) {
+		const task = findTask(taskId) ?? known
+		if (!task || !canEdit(task)) {
 			return
 		}
 		// Blocks only emit null dates when dropped on the sidebar → unschedule.
@@ -216,8 +221,8 @@ export function usePlannerGridActions({
 			id: taskId,
 			start_date: start,
 			end_date: end,
-			duration: plannedBlockSeconds({start_date: start, end_date: end}) ?? durationToKeep(findTask(taskId)),
-		})
+			duration: plannedBlockSeconds({start_date: start, end_date: end}) ?? durationToKeep(task),
+		}, task)
 	}
 
 	function onDropAllDay({taskId, day, fromDay}: {taskId: number, day: Date, fromDay?: Date}) {

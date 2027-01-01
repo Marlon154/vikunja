@@ -84,7 +84,7 @@ export function usePlannerKeyboard({
 			})
 	}
 
-	// Where a block was moved to, until that is saved.
+	// Where a block was moved to, until that is saved. The task is the one from before the move.
 	const moved = ref<Reschedule | null>(null)
 	let saveTimer: ReturnType<typeof setTimeout> | undefined
 
@@ -95,7 +95,8 @@ export function usePlannerKeyboard({
 		}
 		clearTimeout(saveTimer)
 		saveTimer = undefined
-		await onUpdateBlock({taskId: change.task.id, start: change.start, end: change.end})
+		// The view may have moved on to days which the task is not on.
+		await onUpdateBlock({taskId: change.task.id, start: change.start, end: change.end}, change.task)
 		if (moved.value === change) {
 			moved.value = null
 		}
@@ -116,7 +117,7 @@ export function usePlannerKeyboard({
 			saveMoved()
 		}
 		clearTimeout(saveTimer)
-		moved.value = {task, start, end}
+		moved.value = {task: findTask(task.id) ?? task, start, end}
 		saveTimer = setTimeout(saveMoved, SAVE_DELAY_MS)
 		announceScheduled(task, start, end)
 		keepFocus(task.id, ['.calendar-block', '.all-day-chip'])
