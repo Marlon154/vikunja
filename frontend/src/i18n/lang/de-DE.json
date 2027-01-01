@@ -836,7 +836,8 @@
 		},
 		"integrations": {
 			"title": "Integrationen",
-			"description": "Importiere Issues von GitHub oder Gitea als Aufgaben. Wird ein Issue geändert, geschlossen oder wieder geöffnet, zieht die Aufgabe nach. Vikunja ändert dort nie etwas.",
+			"description": "Importiere Issues oder Kalendertermine aus anderen Diensten als Aufgaben. Ändert sich dort etwas, zieht die Aufgabe nach. Vikunja ändert nie etwas in dem anderen Dienst.",
+			"source": "Quelle",
 			"create": "GitHub-Repository hinzufügen",
 			"repository": "Repository",
 			"repositoryPlaceholder": "owner/name",
@@ -863,6 +864,34 @@
 			"accountOf": "Account von {owner}",
 			"accountInvalid": "Dieser Account gehört zu einem anderen Server als das Repository.",
 			"ownToken": "Anderes Token",
+			"caldav": {
+				"create": "CalDAV-Kalender hinzufügen",
+				"url": "Kalenderadresse",
+				"urlHint": "Der CalDAV-Link eines einzelnen Kalenders oder einer Aufgabenliste, nicht der des ganzen Servers.",
+				"urlInvalid": "Gib die vollständige Adresse ein. Sie muss mit https:// beginnen und darf weder Passwort noch Parameter enthalten. Projekte dieses Vikunja-Servers können nicht importiert werden.",
+				"visibilityHint": "Alle mit Zugriff auf dieses Projekt sehen diese Adresse, den Anmeldenamen und alles, was importiert wird, auch Beschreibungen und Orte.",
+				"usernameInvalid": "Gib einen Anmeldenamen ohne Doppelpunkt ein.",
+				"passwordKeep": "Leer lassen, um es zu behalten",
+				"passwordRequired": "Gib dein Passwort ein.",
+				"passwordHint": "Wenn dein Server App-Passwörter unterstützt, erstelle eins nur für Vikunja.",
+				"whatToImport": "Was importiert wird",
+				"importTasks": "Offene Aufgaben",
+				"importEvents": "Kommende Termine. Ihre Aufgabe wird erledigt, wenn der Termin vorbei ist.",
+				"nothingToImport": "Wähle Aufgaben, Termine oder beides.",
+				"daysAhead": "Tage, für die Termine importiert werden",
+				"daysAheadInvalid": "Gib eine Zahl von 1 bis 90 ein.",
+				"includePrivate": "Auch importieren, was als privat oder vertraulich markiert ist",
+				"ownerHint": "Diese Integration verwendet das Passwort von {owner}. Wenn du den Kalender, das Passwort oder die Auswahl änderst, verwendet sie stattdessen dein Passwort. Deshalb musst du es dann eingeben.",
+				"errors": {
+					"auth_failed": "Der Server hat den Anmeldenamen oder das Passwort abgelehnt. Gib das Passwort erneut ein, um fortzufahren.",
+					"not_found": "Unter dieser Adresse gibt es keinen Kalender oder dieser Account darf ihn nicht lesen.",
+					"rate_limited": "Das Anfragelimit des Servers ist erreicht.",
+					"invalid_config": "Dieser Kalender kann nicht importiert werden. Er hat mehr als 1000 passende Einträge, enthält nicht, was du ausgewählt hast, oder sein Server kann wiederkehrende Termine nicht einzeln auflisten.",
+					"host_not_allowed": "Der Server hat eine private oder lokale Adresse, die Vikunja standardmäßig blockiert. Die Administration kann solche Adressen mit outgoingrequests.allownonroutableips erlauben.",
+					"unavailable": "Der Server konnte nicht erreicht werden oder hat eine ungültige Antwort geschickt.",
+					"credential_unreadable": "Das gespeicherte Passwort kann nicht mehr gelesen werden, weil sich das Secret des Servers geändert hat. Gib das Passwort erneut ein."
+				}
+			},
 			"syncNow": "Jetzt synchronisieren",
 			"status": {
 				"syncing": "Wird synchronisiert…",
@@ -896,7 +925,7 @@
 				}
 			},
 			"delete": "Diese Integration löschen",
-			"deleteText": "Issues werden nicht mehr importiert und das gespeicherte Token wird gelöscht. Importierte Aufgaben bleiben in diesem Projekt. Wenn du das Repository später wieder hinzufügst, werden seine offenen Issues als neue Aufgaben importiert.",
+			"deleteText": "Es wird nichts mehr importiert und der gespeicherte Zugang wird gelöscht. Importierte Aufgaben bleiben in diesem Projekt. Wenn du dieselbe Quelle später wieder hinzufügst, wird alles als neue Aufgaben importiert.",
 			"deleteSuccess": "Die Integration wurde gelöscht."
 		},
 		"views": {

@@ -38,12 +38,21 @@ export type IssuesConfig = {
 	include_pull_requests?: boolean,
 }
 
+export type CaldavConfig = {
+	url: string,
+	username: string,
+	import_events: boolean,
+	import_tasks: boolean,
+	days_ahead?: number,
+	include_private?: boolean,
+}
+
 export type OutlookConfig = {
 	days_ahead?: number,
 	include_private?: boolean,
 }
 
-export type IntegrationProvider = 'github' | 'gitea' | 'outlook'
+export type IntegrationProvider = 'github' | 'gitea' | 'outlook' | 'caldav'
 
 export const projectIntegrationKeys = {
 	all: ['project-integrations'] as const,

@@ -157,7 +157,7 @@ func encodeToken(token *oauth2.Token) (string, error) {
 }
 
 // Fetch returns all events from now until the configured number of days. Microsoft could also send only changes,
-// but for a fixed time range, and people report that it misses deleted series.
+// but for a fixed time range, and people report that it misses deleted series. So the cursor only holds the settings.
 func (p *Provider) Fetch(ctx context.Context, req *models.IntegrationFetchRequest) (*models.IntegrationFetchResult, error) {
 	parsed, err := parseSettings(req.Config)
 	if err != nil {
@@ -165,6 +165,11 @@ func (p *Provider) Fetch(ctx context.Context, req *models.IntegrationFetchReques
 			Code: models.IntegrationErrorConfig,
 			Err:  err,
 		}
+	}
+
+	cursor, err := json.Marshal(parsed)
+	if err != nil {
+		return nil, err
 	}
 
 	token := &oauth2.Token{}
@@ -193,8 +198,10 @@ func (p *Provider) Fetch(ctx context.Context, req *models.IntegrationFetchReques
 	}
 
 	result := &models.IntegrationFetchResult{
-		Tasks:    []*models.ExternalTask{},
-		Complete: true,
+		Tasks:           []*models.ExternalTask{},
+		Cursor:          string(cursor),
+		Complete:        true,
+		SettingsChanged: req.Cursor != "" && req.Cursor != string(cursor),
 	}
 	for _, e := range events {
 		// Anything Microsoft doesn't explicitly call normal stays private.

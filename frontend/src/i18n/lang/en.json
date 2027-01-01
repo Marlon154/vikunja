@@ -888,6 +888,34 @@
           "credential_unreadable": "The saved access can't be read anymore because the server's secret changed. Edit this integration to sign in again."
         }
       },
+      "caldav": {
+        "create": "Add CalDAV calendar",
+        "url": "Calendar address",
+        "urlHint": "The CalDAV link of a single calendar or task list, not of the whole server.",
+        "urlInvalid": "Enter the full address, starting with https:// and without a password or parameters in it. Projects of this Vikunja server can't be imported.",
+        "visibilityHint": "Everyone with access to this project will see this address, the username and what is imported, including descriptions and places.",
+        "usernameInvalid": "Enter a username without a colon.",
+        "passwordKeep": "Leave empty to keep the saved password",
+        "passwordRequired": "Enter your password.",
+        "passwordHint": "If your server supports app passwords, create one just for Vikunja.",
+        "whatToImport": "What to import",
+        "importTasks": "Open tasks",
+        "importEvents": "Upcoming events. Their task is completed when the event is over.",
+        "nothingToImport": "Choose tasks, events or both.",
+        "daysAhead": "Days to import events for",
+        "daysAheadInvalid": "Enter a number from 1 to 90.",
+        "includePrivate": "Also import what is marked as private or confidential",
+        "ownerHint": "This integration uses the password of {owner}. If you change the calendar, the password or what is imported, it will use your password instead, so you have to enter it.",
+        "errors": {
+          "auth_failed": "The server rejected the username or password. Enter the password again to continue.",
+          "not_found": "There is no calendar at this address, or this user can't read it.",
+          "rate_limited": "The server's request limit is reached.",
+          "invalid_config": "This calendar can't be imported. It has more than 1000 matching entries, does not contain what you chose, or its server can't list recurring events.",
+          "host_not_allowed": "The server has a private or local address, which Vikunja blocks by default. Your administrator can allow such addresses with outgoingrequests.allownonroutableips.",
+          "unavailable": "The server could not be reached or sent an invalid answer.",
+          "credential_unreadable": "The saved password can't be read anymore because the server's secret changed. Enter the password again."
+        }
+      },
       "syncNow": "Sync now",
       "status": {
         "syncing": "Syncing…",
