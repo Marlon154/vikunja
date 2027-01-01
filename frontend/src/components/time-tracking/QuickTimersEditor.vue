@@ -162,6 +162,11 @@ async function save() {
 		&:hover {
 			color: var(--danger);
 		}
+
+		@media (pointer: coarse) {
+			min-block-size: 2.75rem;
+			min-inline-size: 2.75rem;
+		}
 	}
 }
 
@@ -171,6 +176,11 @@ async function save() {
 	justify-content: space-between;
 	gap: .5rem;
 	margin-block-start: 1rem;
+}
+
+// The modal spreads header, content and footer over the screen on phones, but there is no footer here.
+:deep(.card-content) {
+	flex: 1 1 auto;
 }
 
 // The hint is transparent but still reserves its width in the narrow column.

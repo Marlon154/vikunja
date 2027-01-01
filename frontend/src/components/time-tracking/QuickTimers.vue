@@ -81,4 +81,15 @@ const timers = computed(() => quickTimers.value.flatMap(timer => {
 		color: var(--primary);
 	}
 }
+
+@media (pointer: coarse) {
+	.quick-timers :deep(.quick-timer) {
+		min-block-size: 2.75rem;
+	}
+
+	.quick-timers__edit {
+		block-size: 2.75rem;
+		inline-size: 2.75rem;
+	}
+}
 </style>

@@ -4,6 +4,7 @@ import dayjs from 'dayjs'
 import {ProjectFactory} from '../../factories/project'
 import {TaskFactory} from '../../factories/task'
 import {BucketFactory} from '../../factories/bucket'
+import {LicenseFactory} from '../../factories/license'
 import {createDefaultViews} from '../project/prepareProjects'
 import {updateUserSettings} from '../../support/updateUserSettings'
 
@@ -97,6 +98,33 @@ test.describe('Dashboard', () => {
 		await expect(page.getByTestId('focusNeedsNow')).toHaveCount(0)
 		await expect(page.getByText('Nothing needs you right now.')).toBeVisible()
 		await expect(page.getByTestId('dashboardSummary')).toContainText('1 done today')
+	})
+
+	test('starts a quick timer and keeps it running across the tabs', async ({
+		authenticatedPage: page,
+		apiContext,
+		currentUser,
+		userToken,
+	}) => {
+		await seedProject(currentUser.id)
+		await LicenseFactory.enable(['time_tracking'])
+
+		await page.goto('/')
+		const read = page.getByTestId('quickTimers').getByRole('button', {name: 'Read'})
+		await read.click()
+		await expect(read).toHaveAttribute('aria-pressed', 'true')
+		await page.getByRole('tab', {name: 'Day plan'}).click()
+		await page.reload()
+		await expect(read).toHaveAttribute('aria-pressed', 'true')
+
+		const response = await apiContext.get('/api/v2/time-entries', {
+			headers: {Authorization: `Bearer ${userToken}`},
+		})
+		expect((await response.json()).items).toMatchObject([{
+			comment: 'Read',
+			end_time: null,
+		}])
+		await LicenseFactory.disable()
 	})
 
 	test('keeps the chosen tab across reloads', async ({authenticatedPage: page, currentUser}) => {

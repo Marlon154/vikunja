@@ -42,13 +42,14 @@
 					</RouterLink>
 				</p>
 			</div>
-			<AddTask
-				class="dashboard-add"
-				@tasksAdded="onTasksAdded"
-			/>
+			<div class="dashboard-actions">
+				<AddTask
+					class="dashboard-add"
+					@tasksAdded="onTasksAdded"
+				/>
+				<QuickTimers />
+			</div>
 		</header>
-
-		<QuickTimers />
 
 		<Message
 			v-if="deletionScheduledAt !== null"
@@ -324,9 +325,15 @@ watchEffect(() => {
 	color: var(--text-light);
 }
 
-.dashboard-add {
+.dashboard-actions {
 	flex: 1 1 22rem;
 	min-inline-size: 0;
+	display: flex;
+	flex-direction: column;
+	gap: .75rem;
+}
+
+.dashboard-add {
 	margin-block-end: 0;
 }
 
