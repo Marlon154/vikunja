@@ -50,6 +50,10 @@ the Day plan too.
   access checks come in as `canEdit` and `canCreate` options, `onDropTask` returns the update's promise and the grid
   actions also return `startDrag`. The handlers were first moved out of `PlannerView.vue`. The project view work moved
   that page into `PlannerBoard.vue` with access checks added; after merging it, the board calls the composable too.
+- Since 2027-01-01: one rule for overdue, missed plans and planned tasks in "Coming up"
+  ([0026](0026-deadline-and-plan.md)); progress of the last viewed projects, tasks done today and the Tomorrow card
+  ([0027](0027-project-progress.md)); quick timers in the header ([0023](0023-quick-timers.md)). A passed time slot no
+  longer ranks as overdue.
 - Since 2026-12-21, tasks that wait for another one rank last in both tabs, see [0014](0014-task-relations.md).
 
 ## Alternatives
@@ -58,7 +62,7 @@ the Day plan too.
 - Dropping the old list: not done, so links with `?labels=` and users who want everything in one list keep it.
 - The ranking is fixed; there are no user-set weights.
 - Open follow-ups: the Day plan uses the planner's task hook, which sends the account time zone, so it refetches once
-  when that loads. "Coming up" looks at due dates only, not start dates. The gap suggestion only looks at the next
+  when that loads. The gap suggestion only looks at the next
   free gap that fits.
 
 ## Upstream impact

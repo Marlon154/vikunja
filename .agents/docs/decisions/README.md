@@ -46,14 +46,17 @@ What to watch for when syncing upstream into prod.
 
 ## Diff to upstream
 
-As of 2026-12-28: `prod` is based on upstream `main` at `12ff9fa` (2026-12-25, 20 non-merge commits after the previous
+As of 2027-01-01: `prod` is based on upstream `main` at `12ff9fa` (2026-12-25, 20 non-merge commits after the previous
 base `69a5f97`, v2.9.1); upstream had nothing beyond it at the sync on 2026-12-25.
 `prod` carries the 275 non-merge commits counted on 2026-12-18 plus the post-sync fix-up `5785a06`, the five
 commits of [0014](0014-task-relations.md), the ten commits of [0015](0015-github-issue-import.md), the eight commits
 of [0016](0016-quick-add-languages.md), the six commits of [0017](0017-outlook-calendar-import.md), the three of
 [0018](0018-gitea-issue-import.md), the 17 of [0019](0019-places.md), `b2c1d1e` ([0016](0016-quick-add-languages.md)) and `bb718fe`
 ([0014](0014-task-relations.md)), `91ba488` ([0013](0013-dashboard-focus-day-plan.md)), the two of [0020](0020-collapse-subtasks.md), the four of
-[0021](0021-integration-accounts.md), the 2026-12-25 sync's fix-ups `ce7387b` and `f0b1675`, and this log's commits (not
+[0021](0021-integration-accounts.md), the 2026-12-25 sync's fix-ups `ce7387b` and `f0b1675`,
+the 71 commits of 2027-01-01 ([0023](0023-quick-timers.md) to [0028](0028-caldav-calendar-import.md), with additions to
+[0001](0001-planner-view.md), [0013](0013-dashboard-focus-day-plan.md), [0017](0017-outlook-calendar-import.md) and
+[0020](0020-collapse-subtasks.md)), and this log's commits (not
 re-counted: the clone used for the 2026-12-21 sync was shallow).
 All fork features are listed in the records below.
 
@@ -80,12 +83,19 @@ All fork features are listed in the records below.
 | [0019](0019-places.md) | Places on tasks, filter by place, open tasks nearby | Candidate | **Migration** `20261223220115` (two new tables), config `places.*`, routes `/places` and `/tasks/{task}/places`, task and filter field `places`, `places` in `/info`, error codes 21001 to 21005 |
 | [0020](0020-collapse-subtasks.md) | Collapse subtasks in the list and Kanban; hide done subtasks where done tasks are hidden | Candidate | `expand=subtasks` leaves out done subtasks when the filter only matches open tasks |
 | [0021](0021-integration-accounts.md) | One token per GitHub or Gitea account in the user settings; import only selected issues | Candidate | **Migration** `20261228072833` (new table `integration_accounts`, two columns in `project_integrations`), routes `/user/integration-accounts`, error codes 20005 and 20006 |
+| [0023](0023-quick-timers.md) | Named timers that start with one click | Candidate | Frontend only, `frontend_settings.quick_timers` |
+| [0024](0024-task-link-button.md) | Open the link of a task with one click | Candidate | Frontend only |
+| [0025](0025-kanban-cards.md) | Calmer Kanban cards with a completion circle and a timer | Candidate | Frontend only |
+| [0026](0026-deadline-and-plan.md) | The due date is the deadline, start and end are the plan; one overdue rule | Candidate | Frontend, and the TickTick import |
+| [0027](0027-project-progress.md) | Progress of projects on Focus and project cards; how full tomorrow is | Candidate | Route `/projects/progress`; `percent_done` outside 0 to 1 is refused |
+| [0028](0028-caldav-calendar-import.md) | Import CalDAV calendars into projects; narrowing an import completes nothing | Candidate | `caldav` in `integration_providers` |
 
 Branches with fork work that is **not** in `prod`:
 
 | Branch | What | Note |
 |---|---|---|
-| `feat-planner-keyboard` | `dccd4d8` feat(planner): add keyboard support | 2026-08-06, not merged |
+| `claude/vigilant-johnson-lgqmv6` | Fork features in `/info` for the Android app | 2026-12-31, in progress. Record number 0022 is reserved for it |
+| `feature/mealie-shopping-lists` | Import Mealie shopping lists | Marlon154/vikunja#5, waits for the owner's review |
 | `claude/wonderful-maxwell-9xh0yz` | `7f528a3` fix(frontend): update @intlify/unplugin-vue-i18n to 11.2.9 | 2026-12-07, not merged |
 
 ### Reproduce the diff
