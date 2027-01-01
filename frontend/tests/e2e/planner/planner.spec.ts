@@ -511,6 +511,32 @@ test.describe('Planner', () => {
 	})
 
 	test.describe('deadlines', () => {
+		test('a passed deadline is overdue and a passed slot is a missed plan', async ({authenticatedPage: page, apiContext, userToken}) => {
+			await seedPlannerSettings(apiContext, userToken, {show_overdue: true})
+			const seed = (id: number, title: string, dates: Record<string, string>) =>
+				TaskFactory.create(1, {id, title, project_id: projects[0].id, ...dates}, false)
+			const tomorrowAt = (hour: number) => dayjs(todayAt(hour)).add(1, 'day').toISOString()
+			await seed(952, 'Deadline passed', {due_date: yesterdayAt(11)})
+			await seed(953, 'Slot passed', {
+				start_date: yesterdayAt(9),
+				end_date: yesterdayAt(10),
+				due_date: tomorrowAt(12),
+			})
+			await seed(954, 'Planned too late', {
+				start_date: tomorrowAt(9),
+				end_date: tomorrowAt(10),
+				due_date: yesterdayAt(12),
+			})
+			await seed(955, 'Due some time today', {due_date: todayAt(0)})
+			await page.goto('/planner')
+
+			const rows = (list: string) => page.locator(`.${list}-list .sidebar-task .task-title`)
+			await expect(rows('overdue')).toHaveText(['Deadline passed', 'Planned too late'])
+			await expect(rows('missed')).toHaveText(['Slot passed'])
+			await expect(page.locator('.sidebar-task', {hasText: 'Due some time today'})).toHaveCount(1)
+			await expect(page.locator('.sidebar-task', {hasText: 'Deadline passed'})).toHaveCount(1)
+		})
+
 		test('planning an overdue task keeps its deadline, which the toast offers to move along', async ({authenticatedPage: page, apiContext}) => {
 			await TaskFactory.create(1, {
 				id: 950,
@@ -732,7 +758,7 @@ test.describe('Planner', () => {
 
 		const todayCell = (page: Page) => page.locator('.month-cell.is-today')
 
-		test('an overdue task dragged onto a day keeps its time and length', async ({authenticatedPage: page, apiContext, userToken}) => {
+		test('a missed plan dragged onto a day keeps its time and length', async ({authenticatedPage: page, apiContext, userToken}) => {
 			await seedPlannerSettings(apiContext, userToken, {show_overdue: true})
 			await TaskFactory.create(1, {
 				id: 912,
@@ -743,7 +769,7 @@ test.describe('Planner', () => {
 			}, false)
 			await openMonth(page)
 
-			await page.locator('.overdue-list .sidebar-task', {hasText: 'Missed meeting'}).dragTo(todayCell(page))
+			await page.locator('.missed-list .sidebar-task', {hasText: 'Missed meeting'}).dragTo(todayCell(page))
 
 			await expect(todayCell(page).locator('.month-chip')).toContainText('Missed meeting')
 			await expect.poll(() => datesOf(page, apiContext, 912)).toEqual([todayAt(14), todayAt(16), null])

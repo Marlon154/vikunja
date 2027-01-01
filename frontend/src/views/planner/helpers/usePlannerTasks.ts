@@ -8,10 +8,10 @@ import {useUpdateTaskMutation} from '@/client/queries/taskMutations'
 
 import {useAuthStore} from '@/stores/auth'
 import {parseDateOrNull} from '@/helpers/parseDateOrNull'
-import {deadlineForPlan, planEndsAfterDeadline} from '@/helpers/taskDates'
+import {deadlineForPlan, isOverdue, isPlanMissed, planEndsAfterDeadline, plannedUntil} from '@/helpers/taskDates'
 import {success, type Action} from '@/message'
 import {i18n} from '@/i18n'
-import {isOverdue, overdueAnchor, overdueCutoff} from './overdue'
+import {useGlobalNow} from '@/composables/useGlobalNow'
 import {useQuickDoneToggle} from './useQuickDoneToggle'
 import {busyTasksFrom} from './plannerAccess'
 import {
@@ -203,17 +203,20 @@ export function usePlannerTasks(
 		}))
 	}))
 
+	const {now} = useGlobalNow()
+
 	const overdueQuery = useQuery(computed(() => {
-		// Superset fetch: any not-done task dated before today. The precise
-		// "overdue" definition (a schedule reaching into today or later isn't
-		// overdue) mixes the three date fields, which the filter grammar can't
-		// express, so it is applied client-side via isOverdue below.
-		// An instant, not a date: a bare date would be read in the account's time
-		// zone, while isOverdue below judges by this browser's day.
-		const cutoff = overdueCutoff().toISOString()
+		// Superset fetch: any not-done task due until the end of today or with a
+		// plan that began or ended before today. What is overdue or missed, the
+		// helpers below decide client-side, as the filter grammar can't express it.
+		// Instants, not dates: a bare date would be read in the account's time
+		// zone, while the helpers judge by this browser's day.
+		const today = dayjs(now.value).startOf('day')
+		const tomorrow = today.add(1, 'day').toISOString()
+		const cutoff = today.toISOString()
 		return {
 			...allTasksQuery(plannerTaskScope(scope.value, {
-				filter: `(due_date < "${cutoff}" || end_date < "${cutoff}" || start_date < "${cutoff}") && done = false`,
+				filter: `(due_date < "${tomorrow}" || end_date <= "${cutoff}" || start_date < "${cutoff}") && done = false`,
 				filter_include_nulls: false,
 				filter_timezone: timezone.value,
 				q: '',
@@ -298,16 +301,29 @@ export function usePlannerTasks(
 		return [...unscheduledTasks.value].sort((a, b) => compare(a, b) || b.id - a.id)
 	})
 
-	// Additive listing of grid tasks whose anchor already passed, not an
-	// alternative to being on the grid.
-	const overdueTasks = computed<TaskResponse[]>(() => {
-		if (!overdueEnabled.value) {
-			return []
+	// Additive listings of grid tasks, not an alternative to being on the grid.
+	// A task is in one of them only: a deadline that passed matters more than a plan that did.
+	const pastTasks = computed(() => {
+		const overdue: TaskResponse[] = []
+		const missed: TaskResponse[] = []
+		if (overdueEnabled.value) {
+			for (const task of tasksById.value.values()) {
+				const open = isLingering(task.id) ? {...task, done: false} : task
+				if (isOverdue(open, now.value)) {
+					overdue.push(task)
+				} else if (isPlanMissed(open, now.value)) {
+					missed.push(task)
+				}
+			}
 		}
-		return [...tasksById.value.values()]
-			.filter(task => isOverdue(isLingering(task.id) ? {...task, done: false} : task))
-			.sort((a, b) => (overdueAnchor(a)?.getTime() ?? 0) - (overdueAnchor(b)?.getTime() ?? 0))
+		const time = (date: Date | null) => date?.getTime() ?? 0
+		return {
+			overdue: overdue.sort((a, b) => time(parseDateOrNull(a.due_date)) - time(parseDateOrNull(b.due_date))),
+			missed: missed.sort((a, b) => time(plannedUntil(a)) - time(plannedUntil(b))),
+		}
 	})
+	const overdueTasks = computed(() => pastTasks.value.overdue)
+	const missedPlanTasks = computed(() => pastTasks.value.missed)
 
 	// Busy time: the user's other scheduled tasks, drawn read-only next to the view's own.
 	const busyTasks = computed<TaskResponse[]>(() => {
@@ -456,6 +472,7 @@ export function usePlannerTasks(
 		busyTasks,
 		sidebarTasks,
 		overdueTasks,
+		missedPlanTasks,
 		isLoading,
 		loadError,
 		updateTask,

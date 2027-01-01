@@ -58,6 +58,52 @@ function planEnd(task: TaskDates): PlanEnd | null {
 	}
 }
 
+/** The last day of the task's plan. */
+export function plannedUntil(task: TaskDates): Date | null {
+	return planEnd(task)?.last.toDate() ?? null
+}
+
+/** Only the deadline makes a task overdue, whatever it is planned for. */
+export function isOverdue(task: TaskDates, now = new Date()): boolean {
+	const due = parseDateOrNull(task.due_date)
+	return !task.done && due !== null && dueDeadline(due).isBefore(now)
+}
+
+/** The days the task was planned for are over, and it is not done. Says nothing about its deadline. */
+export function isPlanMissed(task: TaskDates, now = new Date()): boolean {
+	return !task.done && (planEnd(task)?.last.isBefore(dayjs(now).startOf('day')) ?? false)
+}
+
+export interface MovedDates {
+	start_date?: Date
+	end_date?: Date
+	due_date?: Date
+}
+
+/** Moves the whole task, plan and deadline, by calendar days. Every date keeps its time of day. */
+export function moveTask(task: TaskDates, days: number): MovedDates {
+	const moved: MovedDates = {}
+	for (const field of ['start_date', 'end_date', 'due_date'] as const) {
+		const date = parseDateOrNull(task[field])
+		if (date) {
+			moved[field] = dayjs(date).add(days, 'day').toDate()
+		}
+	}
+	return moved
+}
+
+/** Moves the whole task so that it is due at `due`, for the api. A task without a deadline only gets one. */
+export function moveTaskTo(task: TaskDates, due: Date) {
+	const current = parseDateOrNull(task.due_date)
+	const days = current ? dayjs(due).startOf('day').diff(dayjs(current).startOf('day'), 'day') : 0
+	const {start_date, end_date} = days === 0 ? {} as MovedDates : moveTask(task, days)
+	return {
+		...(start_date && {start_date: start_date.toISOString()}),
+		...(end_date && {end_date: end_date.toISOString()}),
+		due_date: due.toISOString(),
+	}
+}
+
 /** Whether the task is planned to end after it is due. */
 export function planEndsAfterDeadline(task: TaskDates): boolean {
 	const due = parseDateOrNull(task.due_date)

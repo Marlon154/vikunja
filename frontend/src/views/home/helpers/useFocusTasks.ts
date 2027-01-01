@@ -58,6 +58,8 @@ export function useFocusTasks(now: Ref<Date>) {
 				'done = false && (' +
 				`due_date < "${bounds.value.tomorrow}" || ` +
 				'priority >= 5 || ' +
+				// A plan that passed; those which still go on are left out below.
+				`end_date <= "${bounds.value.today}" || start_date < "${bounds.value.today}" || ` +
 				`(start_date >= "${bounds.value.today}" && start_date < "${bounds.value.tomorrow}")` +
 				')',
 			),
@@ -124,13 +126,9 @@ export function useFocusTasks(now: Ref<Date>) {
 	})
 
 	const laterCount = computed(() => {
-		const open = new Set<number>()
-		for (const task of [...(todayQuery.data.value ?? []), ...(upcomingQuery.data.value ?? [])]) {
-			if (!task.done) {
-				open.add(task.id)
-			}
-		}
-		return Math.max((openQuery.data.value?.total ?? 0) - open.size, 0)
+		const shown = [...needsNow.value, ...upcoming.value.flatMap(({tasks}) => tasks)]
+			.filter(({task}) => !task.done)
+		return Math.max((openQuery.data.value?.total ?? 0) - shown.length, 0)
 	})
 
 	const isLoading = computed(() => todayQuery.isPending.value || upcomingQuery.isPending.value)

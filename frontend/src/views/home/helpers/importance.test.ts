@@ -6,7 +6,6 @@ import {PRIORITIES} from '@/constants/priorities'
 import {
 	IMPORTANCE_TIER,
 	groupByDueDay,
-	hasTimeOfDay,
 	importanceOf,
 	rankByImportance,
 } from './importance'
@@ -27,14 +26,6 @@ function task(fields: Task = {}): TaskResponse {
 		...fields,
 	})
 }
-
-describe('hasTimeOfDay', () => {
-	it('treats midnight and 23:59 as a whole day', () => {
-		expect(hasTimeOfDay(new Date(2026, 11, 16, 0, 0))).toBe(false)
-		expect(hasTimeOfDay(new Date(2026, 11, 16, 23, 59))).toBe(false)
-		expect(hasTimeOfDay(new Date(2026, 11, 16, 14, 0))).toBe(true)
-	})
-})
 
 describe('importanceOf', () => {
 	it('counts the days a task is overdue by calendar day', () => {
@@ -59,10 +50,18 @@ describe('importanceOf', () => {
 		expect(result.reasons).toEqual([{kind: 'dueToday', at: new Date(at(16, 14))}])
 	})
 
-	it('makes a time slot that ended before today overdue', () => {
-		const result = importanceOf(task({start_date: at(14, 9), end_date: at(14, 10)}), NOW)
+	it('ranks a plan that passed with today, not with what is overdue', () => {
+		const slot = {start_date: at(14, 9), end_date: at(14, 10)}
+		const result = importanceOf(task({...slot, due_date: at(28, 12)}), NOW)
+		expect(result.tier).toBe(IMPORTANCE_TIER.TODAY)
+		expect(result.reasons).toEqual([{kind: 'planMissed', since: new Date(new Date(at(14, 10)).getTime() - 1), days: 2}])
+
+		expect(importanceOf(task({...slot, due_date: at(15, 9)}), NOW).reasons.map(({kind}) => kind)).toEqual(['overdue'])
+	})
+
+	it('keeps a task overdue which is planned for later', () => {
+		const result = importanceOf(task({start_date: at(17, 9), end_date: at(17, 10), due_date: at(14, 9)}), NOW)
 		expect(result.tier).toBe(IMPORTANCE_TIER.OVERDUE)
-		expect(result.reasons).toEqual([{kind: 'overdue', since: new Date(at(14, 10)), days: 2}])
 	})
 
 	it('puts a task with a time slot today into today', () => {

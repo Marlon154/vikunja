@@ -174,6 +174,7 @@ describe('a sidebar task the user can only read', () => {
 			props: {
 				tasks: [unscheduled],
 				overdueTasks: [],
+				missedPlanTasks: [],
 				filter: {filter: '', q: '', filter_include_nulls: false},
 				sort: 'none',
 			},

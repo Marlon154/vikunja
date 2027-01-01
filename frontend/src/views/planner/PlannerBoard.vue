@@ -71,9 +71,9 @@
 					>
 						<Icon icon="table-columns" />
 						<span
-							v-if="isMobile && sidebarTasks.length + overdueTasks.length > 0"
+							v-if="isMobile && sidebarCount > 0"
 							class="sidebar-count"
-						>{{ sidebarTasks.length + overdueTasks.length }}</span>
+						>{{ sidebarCount }}</span>
 					</BaseButton>
 
 					<div
@@ -147,6 +147,7 @@
 				:show-saved-filters="!scope"
 				:tasks="sidebarTasks"
 				:overdue-tasks="overdueTasks"
+				:missed-plan-tasks="missedPlanTasks"
 				:sheet="isMobile"
 				@openTask="openTask"
 				@unschedule="unscheduleTask"
@@ -496,6 +497,7 @@ const {
 	gridTasks,
 	busyTasks,
 	overdueTasks,
+	missedPlanTasks,
 	isLoading,
 	loadError,
 	updateTask,
@@ -505,6 +507,8 @@ const {
 	isLingering,
 	refresh,
 } = usePlannerTasks(range, sidebarFilter, sidebarSort, overdueEnabled, {scope: taskScope, busyOwnProjects})
+
+const sidebarCount = computed(() => sidebarTasks.value.length + overdueTasks.value.length + missedPlanTasks.value.length)
 
 const findTask = (taskId: number) => tasksById.value.get(taskId)
 

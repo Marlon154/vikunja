@@ -1,8 +1,71 @@
+import {readFileSync} from 'node:fs'
+import {resolve} from 'node:path'
 import {describe, expect, it} from 'vitest'
 
-import {deadlineForPlan, isAllDayPlan, planEndsAfterDeadline} from './taskDates'
+import {
+	deadlineForPlan,
+	isAllDayPlan,
+	isOverdue,
+	isPlanMissed,
+	moveTask,
+	moveTaskTo,
+	planEndsAfterDeadline,
+} from './taskDates'
+
+interface VectorDates {
+	start?: string
+	end?: string
+	due?: string
+}
+
+// Times without a zone, so they are read as local times wherever the tests run.
+const vectors: {
+	state: (VectorDates & {name: string, now: string, done?: boolean, overdue: boolean, plan_missed: boolean})[]
+	move: (VectorDates & {name: string, days: number, expected: VectorDates})[]
+} = JSON.parse(readFileSync(
+	resolve(__dirname, '../../../pkg/models/testdata/task_date_vectors.json'),
+	'utf8',
+))
+
+const fromVector = ({start, end, due}: VectorDates) => ({
+	...(start && {start_date: new Date(start)}),
+	...(end && {end_date: new Date(end)}),
+	...(due && {due_date: new Date(due)}),
+})
 
 const at = (day: number, hour = 0, minute = 0) => new Date(2026, 11, day, hour, minute)
+
+describe('isOverdue and isPlanMissed', () => {
+	it.each(vectors.state)('$name', vector => {
+		const task = {...fromVector(vector), done: vector.done}
+		const now = new Date(vector.now)
+		expect(isOverdue(task, now)).toBe(vector.overdue)
+		expect(isPlanMissed(task, now)).toBe(vector.plan_missed)
+	})
+})
+
+describe('moveTask', () => {
+	it.each(vectors.move)('$name', vector => {
+		expect(moveTask(fromVector(vector), vector.days)).toEqual(fromVector(vector.expected))
+	})
+})
+
+describe('moveTaskTo', () => {
+	const plan = {start_date: at(14, 9), end_date: at(14, 10)}
+
+	it('moves the plan by as many days as the deadline', () => {
+		expect(moveTaskTo({...plan, due_date: at(15, 17)}, at(18, 8))).toEqual({
+			start_date: at(17, 9).toISOString(),
+			end_date: at(17, 10).toISOString(),
+			due_date: at(18, 8).toISOString(),
+		})
+	})
+
+	it('leaves the plan alone when only the time changes or there was no deadline', () => {
+		expect(moveTaskTo({...plan, due_date: at(15, 17)}, at(15, 8))).toEqual({due_date: at(15, 8).toISOString()})
+		expect(moveTaskTo(plan, at(15, 8))).toEqual({due_date: at(15, 8).toISOString()})
+	})
+})
 
 describe('isAllDayPlan', () => {
 	it('reads the planner\'s and the Gantt chart\'s way to store whole days', () => {

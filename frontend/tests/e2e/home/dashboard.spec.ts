@@ -73,6 +73,35 @@ test.describe('Dashboard', () => {
 		await expect(page.getByTestId('dashboardSummary')).toContainText('about 1h of work')
 	})
 
+	test('ranks a missed plan below what is overdue', async ({authenticatedPage: page, currentUser}) => {
+		const project = await seedProject(currentUser.id)
+		const yesterday = dayjs().subtract(1, 'day').hour(9).minute(0).second(0)
+		await TaskFactory.seed(TaskFactory.table, [
+			task(1, project.id, currentUser.id, {
+				title: 'Did not get to it',
+				start_date: yesterday.toISOString(),
+				end_date: yesterday.add(1, 'hour').toISOString(),
+				priority: 4,
+			}),
+			task(2, project.id, currentUser.id, {
+				title: 'Overdue invoice',
+				due_date: dayjs().subtract(2, 'day').toISOString(),
+			}),
+		])
+
+		await page.goto('/')
+
+		const rows = page.getByTestId('focusNeedsNow').locator('.focus-task')
+		await expect(rows).toHaveCount(2)
+		await expect(rows.nth(0)).toContainText('Overdue invoice')
+		await expect(rows.nth(1)).toContainText(`Planned for ${yesterday.format('dddd')}, not done`)
+		await expect(page.getByTestId('dashboardSummary')).toContainText('1 overdue')
+
+		// It waits for a new time slot on the day plan.
+		await page.getByRole('tab', {name: 'Day plan'}).click()
+		await expect(page.getByTestId('dayPlanQueue')).toContainText('Did not get to it')
+	})
+
 	test('marks a task done from the focus list', async ({authenticatedPage: page, currentUser}) => {
 		const project = await seedProject(currentUser.id)
 		await TaskFactory.seed(TaskFactory.table, [

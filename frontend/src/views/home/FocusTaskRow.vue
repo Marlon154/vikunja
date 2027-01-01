@@ -75,6 +75,7 @@ import ColorBubble from '@/components/misc/ColorBubble.vue'
 import {PRIORITIES} from '@/constants/priorities'
 import {PERMISSIONS} from '@/constants/permissions'
 import {useProjects} from '@/composables/useProjects'
+import {formatDate} from '@/helpers/time/formatDate'
 import {formatDuration} from '@/helpers/time/taskDuration'
 import {usePlannerTimeFormatter} from '@/views/planner/helpers/usePlannerTimeFormatter'
 import type {ImportanceReason} from './helpers/importance'
@@ -138,6 +139,11 @@ function reasonChip(reason: ImportanceReason): {label: string, tone: ChipTone} |
 			}
 		case 'plannedToday':
 			return {label: t('home.focus.plannedAt', {time: formatTime.value(reason.at)}), tone: 'neutral'}
+		case 'planMissed':
+			return {
+				label: t('home.focus.planMissed', {day: formatDate(reason.since, reason.days < 7 ? 'dddd' : 'll')}),
+				tone: 'warning',
+			}
 		case 'waiting':
 			return {label: t('task.relation.waitingFor', {task: reason.for}), tone: 'neutral'}
 		default:

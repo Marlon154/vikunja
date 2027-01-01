@@ -111,6 +111,16 @@ describe('monthItemsByDay', () => {
 		expect(daysWithTask(monthItemsByDay([task], days), 1)).toEqual(['2026-11-03', '2026-11-04'])
 	})
 
+	it('shows a day planned in the Gantt chart, until 23:59, in the all-day row and not as a block', () => {
+		const days = [new Date(2026, 6, 6), new Date(2026, 6, 7)]
+		const task = makeTask({
+			start_date: new Date(2026, 6, 6).toISOString(),
+			end_date: new Date(2026, 6, 6, 23, 59, 59).toISOString(),
+		})
+		expect([...allDayItemsByDay([task], days).values()].map(items => items.length)).toEqual([1, 0])
+		expect([...timedBlocksByDay([task], days).values()].flat()).toEqual([])
+	})
+
 	it('shows a zero-length timed task on its day', () => {
 		const task = makeTask({
 			start_date: new Date('2026-11-03T10:00:00').toISOString(),

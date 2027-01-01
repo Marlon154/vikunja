@@ -2,6 +2,7 @@ import dayjs from 'dayjs'
 
 import type {TaskResponse} from '@/client/queries/tasks'
 import {parseDateOrNull} from '@/helpers/parseDateOrNull'
+import {dueDeadline, hasTimeOfDay, isOverdue, isPlanMissed, plannedUntil} from '@/helpers/taskDates'
 import {isWaiting, openPrerequisites} from '@/helpers/taskRelations'
 import {PRIORITIES} from '@/constants/priorities'
 
@@ -9,6 +10,7 @@ export type ImportanceReason =
 	| {kind: 'overdue', since: Date, days: number}
 	| {kind: 'dueToday', at: Date | null}
 	| {kind: 'plannedToday', at: Date}
+	| {kind: 'planMissed', since: Date, days: number}
 	| {kind: 'dueSoon', at: Date}
 	| {kind: 'waiting', for: string}
 
@@ -33,20 +35,6 @@ export interface RankedTask {
 	importance: Importance
 }
 
-const LAST_MINUTE_OF_DAY = 23 * 60 + 59
-
-// A due date at midnight or at 23:59 names a day, not a time of day.
-export function hasTimeOfDay(date: Date): boolean {
-	const day = dayjs(date)
-	const minutes = day.hour() * 60 + day.minute()
-	return minutes !== 0 && minutes !== LAST_MINUTE_OF_DAY
-}
-
-// A due date that names a whole day passes when that day ends.
-export function dueDeadline(due: Date): dayjs.Dayjs {
-	return hasTimeOfDay(due) ? dayjs(due) : dayjs(due).endOf('day')
-}
-
 export function importanceOf(task: TaskResponse, now: Date): Importance {
 	const today = dayjs(now).startOf('day')
 	const tomorrow = today.add(1, 'day')
@@ -56,7 +44,7 @@ export function importanceOf(task: TaskResponse, now: Date): Importance {
 	const due = parseDateOrNull(task.due_date)
 	if (due) {
 		const deadline = dueDeadline(due)
-		if (deadline.isBefore(now)) {
+		if (isOverdue({due_date: due}, now)) {
 			reasons.push({kind: 'overdue', since: due, days: today.diff(dayjs(due).startOf('day'), 'day')})
 			tier = IMPORTANCE_TIER.OVERDUE
 		} else if (deadline.isBefore(tomorrow)) {
@@ -71,11 +59,11 @@ export function importanceOf(task: TaskResponse, now: Date): Importance {
 		}
 	}
 
-	// A time slot that ended before today without the task being done is overdue too, as in the planner.
-	const end = parseDateOrNull(task.end_date)
-	if (tier !== IMPORTANCE_TIER.OVERDUE && end && dayjs(end).isBefore(today)) {
-		reasons.unshift({kind: 'overdue', since: end, days: today.diff(dayjs(end).startOf('day'), 'day')})
-		tier = IMPORTANCE_TIER.OVERDUE
+	// A plan that passed needs a new day today, but missed no deadline.
+	const planned = plannedUntil(task)
+	if (tier !== IMPORTANCE_TIER.OVERDUE && planned && isPlanMissed({...task, done: false}, now)) {
+		reasons.push({kind: 'planMissed', since: planned, days: today.diff(dayjs(planned).startOf('day'), 'day')})
+		tier = IMPORTANCE_TIER.TODAY
 	}
 
 	const start = parseDateOrNull(task.start_date)

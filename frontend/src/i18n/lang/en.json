@@ -67,6 +67,7 @@
       "dueToday": "Due today",
       "dueAt": "Due {time}",
       "plannedAt": "Planned {time}",
+      "planMissed": "Planned for {day}, not done",
       "yourDay": "Your day",
       "leftToday": "left today",
       "doneTime": "{duration} done",
@@ -1291,6 +1292,7 @@
     "unscheduled": "Unscheduled tasks",
     "noUnscheduled": "No unscheduled tasks. Everything has a time slot!",
     "overdue": "Overdue",
+    "missedPlan": "Missed plan",
     "allDay": "All day",
     "showMore": "+{count} more",
     "hideSidebar": "Hide the sidebar",
@@ -1336,7 +1338,7 @@
       },
       "daysToShow": "Days to show",
       "showDone": "Show done tasks",
-      "showOverdue": "Show overdue tasks in the sidebar",
+      "showOverdue": "Show overdue tasks and missed plans in the sidebar",
       "showBusy": "Show my other tasks as busy time",
       "showBusyFromView": "This view sets whether busy time shows.",
       "moreInSettings": "Working hours and more in the settings"
@@ -1784,7 +1786,8 @@
       "title": "Defer due date",
       "1day": "1 day",
       "3days": "3 days",
-      "1week": "1 week"
+      "1week": "1 week",
+      "movesPlan": "The start and end date move by the same number of days."
     },
     "description": {
       "placeholder": "Enter a description, hit '/' for more options…"

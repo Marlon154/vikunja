@@ -71,6 +71,7 @@
 			"dueToday": "Heute fällig",
 			"dueAt": "Fällig um {time}",
 			"plannedAt": "Geplant für {time}",
+			"planMissed": "Geplant für {day}, nicht erledigt",
 			"yourDay": "Dein Tag",
 			"leftToday": "noch offen",
 			"doneTime": "{duration} erledigt",
@@ -1266,6 +1267,7 @@
 		"unscheduled": "Nicht eingeplante Aufgaben",
 		"noUnscheduled": "Alle Aufgaben sind eingeplant!",
 		"overdue": "Überfällig",
+		"missedPlan": "Verpasster Plan",
 		"allDay": "Ganzer Tag",
 		"showMore": "+{count} weitere",
 		"hideSidebar": "Seitenleiste ausblenden",
@@ -1311,7 +1313,7 @@
 			},
 			"daysToShow": "Angezeigte Tage",
 			"showDone": "Erledigte Aufgaben anzeigen",
-			"showOverdue": "Überfällige Aufgaben in der Seitenleiste anzeigen",
+			"showOverdue": "Überfällige Aufgaben und verpasste Pläne in der Seitenleiste anzeigen",
 			"showBusy": "Meine anderen Aufgaben als belegte Zeit anzeigen",
 			"showBusyFromView": "Diese Ansicht legt fest, ob belegte Zeit angezeigt wird.",
 			"moreInSettings": "Arbeitszeiten und mehr in den Einstellungen"
@@ -1759,7 +1761,8 @@
 			"title": "Fälligkeitsdatum verschieben",
 			"1day": "1 Tag",
 			"3days": "3 Tage",
-			"1week": "1 Woche"
+			"1week": "1 Woche",
+			"movesPlan": "Start- und Enddatum verschieben sich um genauso viele Tage."
 		},
 		"description": {
 			"placeholder": "Gib eine Beschreibung ein, drücke „/“ für mehr Optionen…"

@@ -15,14 +15,23 @@
 			<Icon icon="times" />
 		</BaseButton>
 
-		<template v-if="overdueTasks.length > 0">
-			<h3 class="sidebar-title is-overdue">
-				{{ $t('planner.overdue') }}
-				<span class="overdue-count">{{ overdueTasks.length }}</span>
+		<template
+			v-for="group in pastGroups"
+			:key="group.kind"
+		>
+			<h3
+				class="sidebar-title"
+				:class="`is-${group.kind}`"
+			>
+				{{ group.title }}
+				<span class="past-count">{{ group.tasks.length }}</span>
 			</h3>
-			<ul class="task-list overdue-list">
+			<ul
+				class="task-list past-list"
+				:class="`${group.kind}-list`"
+			>
 				<li
-					v-for="task in overdueTasks"
+					v-for="task in group.tasks"
 					:key="task.id"
 					class="sidebar-task"
 					:class="{'is-completing': quickDone?.isLeaving(task, 'sidebar'), 'is-readonly': !access.canEdit(task), 'is-linked-task': relations?.isLinked(task)}"
@@ -47,7 +56,10 @@
 						class="sidebar-check"
 					/>
 					<span class="task-meta">
-						<span class="task-overdue-date">{{ overdueDateLabel(task) }}</span>
+						<span
+							class="task-past-date"
+							:class="`is-${group.kind}`"
+						>{{ formatDate(group.dateOf(task), 'll') }}</span>
 						<span
 							v-if="task.duration > 0"
 							class="task-duration"
@@ -221,6 +233,7 @@ import type {TaskResponse} from '@/client/queries/tasks'
 import type {TaskFilterParams} from '@/client/queries/tasks'
 import type {ProjectView} from '@/client/generated'
 import {parseDateOrNull} from '@/helpers/parseDateOrNull'
+import {plannedUntil} from '@/helpers/taskDates'
 import {formatDate} from '@/helpers/time/formatDate'
 import {formatDuration} from '@/helpers/time/taskDuration'
 import {PLANNER_SIDEBAR_SORTS, type PlannerSidebarSort} from './helpers/usePlannerTasks'
@@ -232,7 +245,6 @@ import {useProjects} from '@/composables/useProjects'
 import {plannerTaskColor} from './helpers/taskColor'
 import {getDraggedTaskId, setDraggedTask} from './helpers/dragData'
 import {groupSubtasks} from '@/helpers/kanbanSubtasks'
-import {overdueAnchor} from './helpers/overdue'
 import {PLANNER_DRAG_FROM_SIDEBAR, PLANNER_PLACEMENT, PLANNER_QUICK_DONE, PLANNER_RELATIONS} from './helpers/types'
 import PlannerDoneCheck from './PlannerDoneCheck.vue'
 import PlannerRelationMarks from './PlannerRelationMarks.vue'
@@ -241,6 +253,7 @@ import {usePlannerAccess} from './helpers/usePlannerAccess'
 const props = defineProps<{
 	tasks: TaskResponse[]
 	overdueTasks: TaskResponse[]
+	missedPlanTasks: TaskResponse[]
 	// Shown as a sheet over the grid, as on a phone, instead of next to it.
 	sheet?: boolean
 	// A project view's planner: its filter popup works as in the project's other views.
@@ -263,6 +276,21 @@ const quickDone = inject(PLANNER_QUICK_DONE, null)
 const placement = inject(PLANNER_PLACEMENT, null)
 const relations = inject(PLANNER_RELATIONS, null)
 const access = usePlannerAccess()
+
+const pastGroups = computed(() => [
+	{
+		kind: 'overdue',
+		title: t('planner.overdue'),
+		tasks: props.overdueTasks,
+		dateOf: (task: TaskResponse) => parseDateOrNull(task.due_date),
+	},
+	{
+		kind: 'missed',
+		title: t('planner.missedPlan'),
+		tasks: props.missedPlanTasks,
+		dateOf: plannedUntil,
+	},
+].filter(({tasks}) => tasks.length > 0))
 
 // Subtasks go right below their parent when that is not planned either.
 const {isCollapsed} = useCollapsedSubtasks()
@@ -306,8 +334,8 @@ function onDragLeave(event: DragEvent) {
 	isDropTarget.value = false
 }
 
-// The sidebar's own rows are no drop for it: an overdue row released a few
-// pixels from where it was picked up would otherwise lose all its dates.
+// The sidebar's own rows are no drop for it: a row of a missed plan released a few
+// pixels from where it was picked up would otherwise lose its dates.
 function isOwnDrag(event: DragEvent): boolean {
 	return event.dataTransfer?.types.includes(PLANNER_DRAG_FROM_SIDEBAR) ?? false
 }
@@ -339,11 +367,6 @@ function taskColor(task: TaskResponse): string {
 
 function projectName(task: TaskResponse): string {
 	return projectList.projects[task.project_id]?.title ?? ''
-}
-
-function overdueDateLabel(task: TaskResponse): string {
-	const anchor = overdueAnchor(task)
-	return anchor ? formatDate(anchor, 'll') : ''
 }
 
 function onDragStart(event: DragEvent, task: TaskResponse) {
@@ -429,6 +452,10 @@ function onDragStart(event: DragEvent, task: TaskResponse) {
 	&.is-overdue {
 		color: var(--danger);
 	}
+
+	&.is-missed {
+		color: var(--warning-text);
+	}
 }
 
 .sidebar-total {
@@ -438,7 +465,7 @@ function onDragStart(event: DragEvent, task: TaskResponse) {
 	font-variant-numeric: tabular-nums;
 }
 
-.overdue-count {
+.past-count {
 	display: inline-block;
 	min-inline-size: 1.3em;
 	padding: 0 .3em;
@@ -447,12 +474,21 @@ function onDragStart(event: DragEvent, task: TaskResponse) {
 	color: var(--white);
 	font-size: .75rem;
 	text-align: center;
+
+	.is-missed & {
+		background: hsla(var(--warning-h), var(--warning-s), var(--warning-l), .18);
+		color: var(--warning-text);
+	}
 }
 
-.task-overdue-date {
+.task-past-date {
 	color: var(--danger);
 	font-size: .75rem;
 	white-space: nowrap;
+
+	&.is-missed {
+		color: var(--warning-text);
+	}
 }
 
 .task-due-date {
@@ -481,7 +517,7 @@ function onDragStart(event: DragEvent, task: TaskResponse) {
 	color: var(--grey-500);
 }
 
-.overdue-list {
+.past-list {
 	margin-block-end: 1.5rem;
 }
 

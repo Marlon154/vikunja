@@ -305,6 +305,23 @@ describe('usePlannerTasks and deadlines', () => {
 		expect(api.sidebarTasks.value).toEqual([])
 	})
 
+	it('lists a passed deadline as overdue and a passed plan as missed, each task once', async () => {
+		const past = {start_date: '2020-01-07T09:00:00Z', end_date: '2020-01-07T10:00:00Z'}
+		server = new Map<number, Task>([
+			[1, {id: 1, title: 'Deadline passed', due_date: '2020-01-08T09:00:00Z'}],
+			[2, {id: 2, title: 'Both passed', ...past, due_date: '2020-01-06T09:00:00Z'}],
+			[3, {id: 3, title: 'Plan passed', ...past, due_date: '2999-01-08T09:00:00Z'}],
+			[4, {id: 4, title: 'Overdue but planned', start_date: '2999-01-01T09:00:00Z', due_date: '2020-01-09T09:00:00Z'}],
+			[5, {id: 5, title: 'No dates'}],
+		])
+		const api = mountPlanner({}, true)
+		await flushPromises()
+
+		expect(api.overdueTasks.value.map(({id}) => id)).toEqual([2, 1, 4])
+		expect(api.missedPlanTasks.value.map(({id}) => id)).toEqual([3])
+		expect(api.sidebarTasks.value.map(({id}) => id)).toEqual([5])
+	})
+
 	it('only offers an undo while the plan ends before the deadline', async () => {
 		const api = mountPlanner()
 		await flushPromises()
