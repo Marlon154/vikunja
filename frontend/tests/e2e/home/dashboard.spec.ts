@@ -99,6 +99,43 @@ test.describe('Dashboard', () => {
 		await expect(page.getByTestId('dashboardSummary')).toContainText('1 done today')
 	})
 
+	test('lists the tasks done today and opens one again', async ({authenticatedPage: page, apiContext, currentUser, userToken}) => {
+		const project = await seedProject(currentUser.id)
+		await TaskFactory.seed(TaskFactory.table, [
+			task(1, project.id, currentUser.id, {
+				title: 'Call the landlord',
+				due_date: dayjs().subtract(1, 'day').toISOString(),
+				done: true,
+				done_at: dayjs().startOf('day').add(1, 'second').toISOString(),
+			}),
+			task(2, project.id, currentUser.id, {
+				title: 'Finished last week',
+				done: true,
+				done_at: dayjs().subtract(7, 'day').toISOString(),
+			}),
+		])
+
+		await page.goto('/')
+		const list = page.getByTestId('focusDoneToday')
+		await expect(page.getByTestId('dashboardSummary')).toContainText('1 done today')
+		await expect(list).toBeHidden()
+
+		await page.getByRole('button', {name: 'Show done tasks'}).click()
+		await expect(list.locator('.focus-task')).toHaveCount(1)
+		await expect(list).toContainText('Call the landlord')
+
+		await page.getByRole('button', {name: 'Hide done tasks'}).click()
+		await expect(list).toBeHidden()
+
+		await page.getByRole('button', {name: 'Show done tasks'}).click()
+		await list.locator('.fancy-checkbox').click()
+		await expect(page.getByTestId('focusNeedsNow')).toContainText('Call the landlord')
+		await expect(list).toHaveCount(0)
+
+		const stored = await apiContext.get('tasks/1', {headers: {Authorization: `Bearer ${userToken}`}})
+		expect((await stored.json()).done).toBe(false)
+	})
+
 	test('shows how far the last viewed projects are', async ({authenticatedPage: page, currentUser}) => {
 		const project = await seedProject(currentUser.id)
 		await ProjectFactory.create(1, {

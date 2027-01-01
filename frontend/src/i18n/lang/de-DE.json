@@ -79,7 +79,8 @@
 			"tooMuch": "{duration} mehr, als heute noch an Arbeitszeit übrig ist.",
 			"noEstimates": "Gib Aufgaben beim Hinzufügen eine Dauer mit, zum Beispiel „für 1h“. Dann siehst du, ob heute alles passt.",
 			"unestimated": "{count} Aufgabe hat keine Dauer. | {count} Aufgaben haben keine Dauer.",
-			"newForYou": "Neu für dich"
+			"newForYou": "Neu für dich",
+			"hideDone": "Erledigte Aufgaben ausblenden"
 		},
 		"dayPlan": {
 			"planned": "{planned} von {workday} geplant",

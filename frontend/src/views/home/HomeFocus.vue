@@ -60,7 +60,31 @@
 					>
 						{{ $t('home.focus.showMore', {count: hiddenNeedsNow}) }}
 					</BaseButton>
+					<BaseButton
+						v-if="focus.doneToday.value.length > 0"
+						class="focus-link"
+						:aria-expanded="showDone"
+						aria-controls="focus-done-list"
+						@click="showDone = !showDone"
+					>
+						{{ showDone ? $t('home.focus.hideDone') : $t('planner.settings.showDone') }}
+					</BaseButton>
 				</footer>
+				<ul
+					v-if="focus.doneToday.value.length > 0"
+					v-show="showDone"
+					id="focus-done-list"
+					v-cy="'focusDoneToday'"
+					class="focus-list"
+				>
+					<FocusTaskRow
+						v-for="task in focus.doneToday.value"
+						:key="task.id"
+						:task="task"
+						:at="parseDateOrNull(task.done_at)"
+						@toggleDone="focus.reopen(task)"
+					/>
+				</ul>
 			</section>
 
 			<section
@@ -295,6 +319,7 @@ const authStore = useAuthStore()
 const projectList = useProjects()
 const {settings: calendarSettings} = useCalendarSettings()
 
+const showDone = ref(false)
 const showAllNeedsNow = ref(false)
 const shownNeedsNow = computed(() => showAllNeedsNow.value
 	? props.focus.needsNow.value
@@ -451,6 +476,14 @@ function openNotification(n: typeof unread.value[number]) {
 	font-weight: 600;
 	font-size: .9rem;
 	color: var(--primary);
+}
+
+.focus-card-footer .focus-link {
+	@media screen and (max-width: $tablet) {
+		display: inline-flex;
+		align-items: center;
+		min-block-size: 2.75rem;
+	}
 }
 
 .focus-done {

@@ -75,7 +75,8 @@
       "tooMuch": "{duration} more than the working hours left today.",
       "noEstimates": "Give tasks a duration, like “for 1h” when you add them, to see whether today fits.",
       "unestimated": "{count} task has no duration. | {count} tasks have no duration.",
-      "newForYou": "New for you"
+      "newForYou": "New for you",
+      "hideDone": "Hide done tasks"
     },
     "dayPlan": {
       "planned": "{planned} planned of {workday}",

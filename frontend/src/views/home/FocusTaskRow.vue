@@ -4,6 +4,7 @@
 		:class="{
 			'is-urgent': urgent,
 			'is-leaving': leaving,
+			'is-done': finished,
 		}"
 	>
 		<div
@@ -114,6 +115,9 @@ const detailRoute = computed(() => ({
 	state: {backdropView: route.fullPath},
 }))
 
+// A row in a list of done tasks, as opposed to one fading out of a list of open ones.
+const finished = computed(() => props.task.done && !props.leaving)
+
 const PRIORITY_KEYS: Record<number, string> = {
 	[PRIORITIES.HIGH]: 'task.priority.high',
 	[PRIORITIES.URGENT]: 'task.priority.urgent',
@@ -146,6 +150,9 @@ function reasonChip(reason: ImportanceReason): {label: string, tone: ChipTone} |
 }
 
 const chips = computed(() => {
+	if (finished.value) {
+		return []
+	}
 	const result: Array<{label: string, tone: ChipTone}> = []
 	const priorityKey = PRIORITY_KEYS[props.task.priority]
 	if (priorityKey) {
@@ -163,8 +170,8 @@ const chips = computed(() => {
 	return result
 })
 
-const urgent = computed(() => props.task.priority >= PRIORITIES.DO_NOW
-	|| props.reasons.some(reason => reason.kind === 'overdue'))
+const urgent = computed(() => !finished.value && (props.task.priority >= PRIORITIES.DO_NOW
+	|| props.reasons.some(reason => reason.kind === 'overdue')))
 </script>
 
 <style lang="scss" scoped>
@@ -180,6 +187,12 @@ const urgent = computed(() => props.task.priority >= PRIORITIES.DO_NOW
 
 	&.is-leaving {
 		opacity: 0;
+	}
+
+	&.is-done .focus-task-title {
+		font-weight: 400;
+		color: var(--text-muted);
+		text-decoration: line-through;
 	}
 }
 
