@@ -142,12 +142,20 @@ function actionsWidth(container: HTMLElement): number {
 	return children.reduce((width, child) => width + child.offsetWidth + gap, 0) - flexible
 }
 
+// The switcher's own width is no measure: while hidden it is as wide as the whole header.
+function viewButtonsWidth(switchView: Element): number {
+	const style = getComputedStyle(switchView)
+	const rects = Array.from(switchView.children, button => button.getBoundingClientRect())
+	return Math.max(...rects.map(rect => rect.right)) - Math.min(...rects.map(rect => rect.left))
+		+ parseFloat(style.paddingInlineStart) + parseFloat(style.paddingInlineEnd)
+}
+
 function checkOverflow() {
 	const switchView = unrefElement(switchViewRef)
 	if (!switchView || !switchViewContainerRef.value) {
 		return
 	}
-	const buttonsWidth = switchView.scrollWidth
+	const buttonsWidth = viewButtonsWidth(switchView)
 	const containerWidth = switchViewContainerRef.value.clientWidth - actionsWidth(switchViewContainerRef.value)
 	isOverflowing.value = buttonsWidth > containerWidth
 	overflowChecked.value = true
@@ -157,7 +165,8 @@ onMounted(() => {
 	checkOverflow()
 })
 
-useResizeObserver(switchViewContainerRef, () => {
+// The actions grow past their share when the timers show up after the first check.
+useResizeObserver([switchViewContainerRef, actionsRef], () => {
 	requestAnimationFrame(() => checkOverflow())
 })
 

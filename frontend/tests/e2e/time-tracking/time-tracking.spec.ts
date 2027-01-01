@@ -2,6 +2,7 @@ import {test, expect} from '../../support/fixtures'
 import type {APIRequestContext, Page, Locator} from '@playwright/test'
 
 import {ProjectFactory} from '../../factories/project'
+import {ProjectViewFactory} from '../../factories/project_view'
 import {TaskFactory} from '../../factories/task'
 import {TimeEntryFactory} from '../../factories/time_entry'
 import {LicenseFactory} from '../../factories/license'
@@ -643,6 +644,34 @@ test.describe('Time tracking', () => {
 					return box!.x + box!.width - (container!.x + container!.width)
 				}, `at ${width}px`).toBeLessThanOrEqual(1)
 			}
+		})
+
+		test('shows the views as buttons as long as they fit beside the timers', async ({authenticatedPage: page}) => {
+			await ProjectFactory.create(1)
+			await ProjectViewFactory.create(4, {
+				project_id: 1,
+				title: (i: number) => ['List', 'Gantt', 'Table', 'Kanban'][i - 1],
+			})
+			await page.setViewportSize({
+				width: 1280,
+				height: 800,
+			})
+			await page.goto('/projects/1/1')
+			await expect(page.locator('[data-cy="projectTimerMenu"]')).toBeVisible()
+			const gantt = page.locator('.switch-view-container').getByRole('link', {name: 'Gantt'})
+			await expect(gantt).toBeVisible()
+
+			await page.setViewportSize({
+				width: 800,
+				height: 800,
+			})
+			await expect(gantt).not.toBeVisible()
+
+			await page.setViewportSize({
+				width: 1280,
+				height: 800,
+			})
+			await expect(gantt).toBeVisible()
 		})
 
 		test('keeps edited timers and books one on its project', async ({
