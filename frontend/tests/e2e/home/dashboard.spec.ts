@@ -161,4 +161,24 @@ test.describe('Dashboard', () => {
 		await expect(page.getByTestId('dayPlanQueue')).toHaveCount(0)
 		await expect(page.getByTestId('dayPlanCapacity')).toContainText('1h planned')
 	})
+
+	test('plans a waiting task by dragging it onto the schedule', async ({authenticatedPage: page, currentUser}) => {
+		const project = await seedProject(currentUser.id)
+		await TaskFactory.seed(TaskFactory.table, [
+			task(1, project.id, currentUser.id, {
+				title: 'Draft the blog post',
+				duration: HOUR,
+				priority: 3,
+			}),
+		])
+		await page.goto('/')
+		await page.getByRole('tab', {name: 'Day plan'}).click()
+
+		const update = page.waitForResponse(response =>
+			response.url().includes('/tasks/1') && response.request().method() === 'PATCH')
+		await page.getByTestId('dayPlanQueue').locator('.plan-queue-row').dragTo(page.locator('.home-day-plan .day-column'))
+		expect((await update).ok()).toBe(true)
+
+		await expect(page.locator('.calendar-block')).toContainText('Draft the blog post')
+	})
 })

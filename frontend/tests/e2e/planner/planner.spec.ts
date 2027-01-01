@@ -521,6 +521,42 @@ test.describe('Planner', () => {
 			.toHaveText('2h 30m')
 	})
 
+	test('text dragged in from elsewhere is not taken for a task', async ({authenticatedPage: page}) => {
+		await TaskFactory.create(1, {
+			id: 948,
+			title: 'Not what was dragged',
+			project_id: projects[0].id,
+			start_date: todayAt(10),
+			end_date: todayAt(11),
+		}, false)
+		let changes = 0
+		page.on('request', request => {
+			if (request.method() === 'PATCH' && request.url().includes('/tasks/948')) {
+				changes++
+			}
+		})
+		async function dropText(selector: string) {
+			const dataTransfer = await page.evaluateHandle(() => {
+				const data = new DataTransfer()
+				data.setData('text/plain', '948')
+				return data
+			})
+			await page.locator(selector).first().dispatchEvent('drop', {dataTransfer})
+		}
+
+		await page.goto('/planner')
+		await expect(page.locator('.calendar-block', {hasText: 'Not what was dragged'})).toBeVisible()
+		for (const target of ['.day-column', '.all-day-cell', '.planner-sidebar']) {
+			await dropText(target)
+		}
+		await page.getByRole('button', {name: 'Month', exact: true}).click()
+		await expect(page.locator('.month-chip', {hasText: 'Not what was dragged'})).toBeVisible()
+		await dropText('.month-cell')
+
+		await page.waitForTimeout(500)
+		expect(changes).toBe(0)
+	})
+
 	test.describe('month view', () => {
 		// Anchored to the middle of the current month so these days are always on
 		// the grid, whichever day of the month the suite happens to run on.

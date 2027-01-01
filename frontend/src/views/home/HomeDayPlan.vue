@@ -295,6 +295,7 @@ import {usePlannerRelations} from '@/views/planner/helpers/usePlannerRelations'
 import {workDayMask} from '@/views/planner/helpers/workWeek'
 import {canCreateInPlanner, canEditPlannerTask, type PlannerAccessContext} from '@/views/planner/helpers/plannerAccess'
 import {PLANNER_TASK_ACCESS} from '@/views/planner/helpers/types'
+import {setDraggedTask} from '@/views/planner/helpers/dragData'
 import {useProjects} from '@/composables/useProjects'
 import {useAuthStore} from '@/stores/auth'
 import {usePlannerTimeFormatter} from '@/views/planner/helpers/usePlannerTimeFormatter'
@@ -514,10 +515,7 @@ const shownQueue = computed(() => queue.value.slice(0, QUEUE_LIMIT))
 
 function onDragStart(event: DragEvent, task: TaskResponse) {
 	startDrag(task)
-	event.dataTransfer?.setData('text/plain', String(task.id))
-	if (event.dataTransfer) {
-		event.dataTransfer.effectAllowed = 'move'
-	}
+	setDraggedTask(event, task.id)
 }
 
 const dismissedGaps = ref(new Set<string>())

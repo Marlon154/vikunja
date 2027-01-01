@@ -220,6 +220,7 @@ import {
 	PLANNER_RELATIONS,
 } from '../helpers/types'
 import {plannerTaskColor} from '../helpers/taskColor'
+import {getDraggedTaskId, setDraggedTask} from '../helpers/dragData'
 import {useHoverOpen} from '../helpers/useHoverOpen'
 import {useLongPress} from '../helpers/useLongPress'
 import {weekColumns} from '../helpers/workWeek'
@@ -283,8 +284,8 @@ watch(() => placement?.picked.value, picked => {
 
 function onAllDayDrop(event: DragEvent, day: Date) {
 	allDayDropDay.value = null
-	const taskId = Number(event.dataTransfer?.getData('text/plain'))
-	if (taskId) {
+	const taskId = getDraggedTaskId(event)
+	if (taskId !== null) {
 		const fromDay = event.dataTransfer?.getData(PLANNER_DRAG_FROM_DAY)
 		emit('dropAllDay', {taskId, day, fromDay: fromDay ? dayjs(fromDay).toDate() : undefined})
 	}
@@ -310,11 +311,8 @@ function onChipDragStart(event: DragEvent, task: TaskResponse, day: Date) {
 		return
 	}
 	placement?.startDrag(task)
-	event.dataTransfer?.setData('text/plain', String(task.id))
+	setDraggedTask(event, task.id)
 	event.dataTransfer?.setData(PLANNER_DRAG_FROM_DAY, formatDayKey(day))
-	if (event.dataTransfer) {
-		event.dataTransfer.effectAllowed = 'move'
-	}
 }
 
 // A task picked in the sidebar becomes an all-day task of the day that is clicked or tapped,

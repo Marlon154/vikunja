@@ -225,6 +225,7 @@ import {useProjects} from '@/composables/useProjects'
 import {plannerTaskColor} from './helpers/taskColor'
 import {groupSubtasks} from '@/helpers/kanbanSubtasks'
 import {overdueAnchor} from './helpers/overdue'
+import {getDraggedTaskId, setDraggedTask} from './helpers/dragData'
 import {PLANNER_DRAG_FROM_SIDEBAR, PLANNER_PLACEMENT, PLANNER_QUICK_DONE, PLANNER_RELATIONS} from './helpers/types'
 import PlannerDoneCheck from './PlannerDoneCheck.vue'
 import PlannerRelationMarks from './PlannerRelationMarks.vue'
@@ -315,8 +316,8 @@ function onDrop(event: DragEvent) {
 	if (isOwnDrag(event)) {
 		return
 	}
-	const taskId = Number(event.dataTransfer?.getData('text/plain'))
-	if (taskId) {
+	const taskId = getDraggedTaskId(event)
+	if (taskId !== null) {
 		emit('unschedule', taskId)
 	}
 }
@@ -342,11 +343,8 @@ function onDragStart(event: DragEvent, task: TaskResponse) {
 		return
 	}
 	placement?.startDrag(task)
-	event.dataTransfer?.setData('text/plain', String(task.id))
+	setDraggedTask(event, task.id)
 	event.dataTransfer?.setData(PLANNER_DRAG_FROM_SIDEBAR, '1')
-	if (event.dataTransfer) {
-		event.dataTransfer.effectAllowed = 'move'
-	}
 }
 </script>
 

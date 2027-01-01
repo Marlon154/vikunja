@@ -77,6 +77,7 @@ import dayjs from 'dayjs'
 import CalendarBlock from './CalendarBlock.vue'
 import type {TimedBlock} from '../helpers/dayLayout'
 import {useLongPress} from '../helpers/useLongPress'
+import {getDraggedTaskId} from '../helpers/dragData'
 import {atMinutesOfDay, minutesOfDay} from '../helpers/plannerDates'
 import {PLANNER_PLACEMENT} from '../helpers/types'
 import {usePlannerTimeFormatter} from '../helpers/usePlannerTimeFormatter'
@@ -204,8 +205,8 @@ function onDragLeave(event: DragEvent) {
 function onDrop(event: DragEvent) {
 	isDropTarget.value = false
 	dropMinutes.value = null
-	const taskId = Number(event.dataTransfer?.getData('text/plain'))
-	if (!taskId || !columnEl.value) {
+	const taskId = getDraggedTaskId(event)
+	if (taskId === null || !columnEl.value) {
 		return
 	}
 
