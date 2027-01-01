@@ -973,6 +973,52 @@ func TestSyncDueIntegrations_Complete(t *testing.T) {
 		task, _ = getImportedTask(t, "running")
 		assert.True(t, task.Done)
 	})
+	t.Run("ended events are not looked for again", func(t *testing.T) {
+		provider := setupIntegrationTest(t)
+		ended := &ExternalTask{
+			ID:      "ended",
+			Title:   "Ended",
+			EndDate: time.Now().Add(-10 * 24 * time.Hour),
+		}
+		provider.fetch = serveAll(ended)
+		syncTestIntegration(t, 1)
+		task, _ := getImportedTask(t, "ended")
+		// User 1 can only read project 9.
+		moveTask := func(projectID int64) {
+			inTestSession(t, func(s *xorm.Session) {
+				_, err := s.ID(task.ID).Cols("project_id").Update(&Task{ProjectID: projectID})
+				require.NoError(t, err)
+			})
+		}
+		moveTask(9)
+
+		var open []string
+		provider.fetch = func(req *IntegrationFetchRequest) (result *IntegrationFetchResult, err error) {
+			open, err = req.OpenEvents()
+			return &IntegrationFetchResult{Complete: true}, err
+		}
+		// As if the event ended during a long pause, so it could have been postponed in the meantime.
+		inTestSession(t, func(s *xorm.Session) {
+			_, err := s.ID(1).Cols("last_success_at").NoAutoTime().Update(&ProjectIntegration{
+				LastSuccessAt: time.Now().Add(-20 * 24 * time.Hour),
+			})
+			require.NoError(t, err)
+		})
+		syncTestIntegration(t, 1)
+		assert.Equal(t, []string{"ended"}, open)
+
+		integration := syncTestIntegration(t, 1)
+		require.Empty(t, integration.LastError)
+		assert.Empty(t, open)
+		task, _ = getImportedTask(t, "ended")
+		assert.False(t, task.Done)
+
+		moveTask(1)
+		syncTestIntegration(t, 1)
+		assert.Empty(t, open)
+		task, _ = getImportedTask(t, "ended")
+		assert.True(t, task.Done)
+	})
 	t.Run("reopened by the user", func(t *testing.T) {
 		provider := setupIntegrationTest(t)
 		provider.fetch = serveAll(first)

@@ -119,8 +119,9 @@ type IntegrationFetchRequest struct {
 	// SaveCredential replaces the stored credential, for services which renew it. Call it before using the
 	// new credential, so it is not lost when the sync fails afterwards.
 	SaveCredential func(credential string) error
-	// OpenEvents returns the ids of all imported items with an end date which are not done. Providers which only
-	// read a period have to look for the missing ones later in the calendar, because their event can be postponed.
+	// OpenEvents returns the ids of all imported items with an end date which are not done, except for those which
+	// ended long before the last successful sync. Providers which only read a period have to look for the missing
+	// ones later in the calendar, because their event can be postponed.
 	OpenEvents func() ([]string, error)
 }
 

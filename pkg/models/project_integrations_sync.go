@@ -566,9 +566,12 @@ func (p *ProjectIntegration) getOpenEventIDs() ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
+	// Tasks the owner can't change are never completed. Don't search the calendar for their events forever, a successful
+	// sync after the end already did. Keep a day to spare.
+	endedAfter := p.LastSuccessAt.AddDate(0, 0, -1).Unix()
 	ids := []string{}
 	for _, item := range items {
-		if item.Synced.EndDate != 0 {
+		if item.Synced.EndDate != 0 && item.Synced.EndDate > endedAfter {
 			ids = append(ids, item.ExternalID)
 		}
 	}
