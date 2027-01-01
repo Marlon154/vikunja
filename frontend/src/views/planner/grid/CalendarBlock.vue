@@ -332,9 +332,10 @@ function gridScrollTop(): number {
 let afterAutoScroll: (() => void) | null = null
 const autoScroll = createEdgeAutoScroll(gridBody, () => afterAutoScroll?.())
 
-// The keyboard's counterpart of dragging and resizing.
+// The keyboard's counterpart of dragging and resizing. Outside the planner nothing takes these
+// changes, and the keys keep what they do in the browser.
 function onKeydown(event: KeyboardEvent) {
-	if (!editable.value) {
+	if (!keyboard || !editable.value) {
 		return
 	}
 	const {task, start, end} = props.occurrence
@@ -350,9 +351,9 @@ function onKeydown(event: KeyboardEvent) {
 	}
 	event.preventDefault()
 	if (action.type === 'unschedule') {
-		keyboard?.unschedule(task)
+		keyboard.unschedule(task)
 	} else if (action.type === 'update') {
-		keyboard?.reschedule({task, start: action.start, end: action.end})
+		keyboard.reschedule({task, start: action.start, end: action.end})
 	}
 }
 

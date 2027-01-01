@@ -1343,6 +1343,7 @@
 			"taskScheduledAllDay": "{task} ganztägig eingeplant am {date}",
 			"taskUnscheduled": "{task} ist nicht mehr eingeplant",
 			"gridLabel": "Kalender. Die Pfeiltasten bewegen die Markierung, Umschalt mit hoch oder runter ändert ihre Länge, Enter öffnet die Aufgabe darunter oder erstellt eine neue, A erstellt eine Aufgabe und I plant eine vorhandene ein.",
+			"gridLabelCursor": "Kalender. Die Pfeiltasten bewegen die Markierung, Umschalt mit hoch oder runter ändert ihre Länge, Enter öffnet die Aufgabe darunter oder erstellt eine neue.",
 			"cursorAt": "{slot}, {minutes} Minuten",
 			"insertPick": "Wähle eine Aufgabe für {slot}. Enter plant sie ein, Escape bricht ab.",
 			"insertCancelled": "Einplanen abgebrochen",

@@ -12,14 +12,16 @@ vi.mock('@/composables/useTimeFormat', () => ({useTimeFormat: () => ({store: ref
 vi.mock('@/stores/auth', () => ({useAuthStore: () => ({settings: {frontend_settings: {}}})}))
 vi.mock('@/helpers/time/formatDate', () => ({
 	formatDate: (date: Date, format: string) => dayjs(date).format(format),
+	useWeekDayFromDate: () => ref((date: Date) => dayjs(date).format('dd')),
 }))
 
 import {normalizeTask, type TaskResponse} from '@/client/queries/tasks'
 import langEN from '@/i18n/lang/en.json'
 import CalendarBlock from './CalendarBlock.vue'
+import CalendarGrid from './CalendarGrid.vue'
 import CalendarDayColumn from './CalendarDayColumn.vue'
 import PlannerSidebar from '../PlannerSidebar.vue'
-import {PLANNER_KEYBOARD, PLANNER_PLACEMENT, PLANNER_QUICK_DONE, PLANNER_TASK_ACCESS, type PlannerTaskAccess} from '../helpers/types'
+import {PLANNER_KEYBOARD, PLANNER_PLACEMENT, PLANNER_QUICK_DONE, PLANNER_TASK_ACCESS, type PlannerKeyboard, type PlannerTaskAccess} from '../helpers/types'
 
 const day = new Date(2026, 11, 14)
 const task = normalizeTask({
@@ -39,12 +41,12 @@ const toggle = vi.fn()
 const reschedule = vi.fn()
 const unschedule = vi.fn()
 
-function global(taskAccess: PlannerTaskAccess) {
+function global(taskAccess: PlannerTaskAccess, keyboard: PlannerKeyboard | null = {reschedule, unschedule}) {
 	return {
 		plugins: [createI18n({legacy: false, locale: 'en', messages: {en: langEN}})],
 		provide: {
 			[PLANNER_TASK_ACCESS as symbol]: taskAccess,
-			[PLANNER_KEYBOARD as symbol]: {reschedule, unschedule},
+			[PLANNER_KEYBOARD as symbol]: keyboard,
 			[PLANNER_QUICK_DONE as symbol]: {toggle, isLeaving: () => false},
 			[PLANNER_PLACEMENT as symbol]: {seconds: ref(null), startDrag: vi.fn(), picked: ref(null), pick},
 		},
@@ -155,6 +157,39 @@ describe('a block the user can only read', () => {
 		await block.get('.calendar-block').trigger('keydown', {key: 't'})
 
 		expect(toggle).toHaveBeenCalledOnce()
+	})
+})
+
+// The day plan on the overview has the grid without the planner's keys.
+describe('the grid outside the planner', () => {
+	function mountGrid(...keyboard: [null?]) {
+		return mount(CalendarGrid, {
+			props: {
+				days: [day],
+				tasks: [task],
+				slotMinutes: 30,
+				dayStartHour: 8,
+				dayEndHour: 18,
+				pxPerHour: 48,
+				autoFit: false,
+			},
+			global: global(access(), ...keyboard),
+		})
+	}
+
+	it.each(['ArrowDown', 'ArrowRight', 'Delete'])('leaves %s on a block to the browser', key => {
+		const event = new KeyboardEvent('keydown', {key, bubbles: true, cancelable: true})
+
+		mountGrid(null).get('.calendar-block').element.dispatchEvent(event)
+
+		expect(event.defaultPrevented).toBe(false)
+	})
+
+	it('does not announce the keys only the planner has', () => {
+		const label = (grid: ReturnType<typeof mountGrid>) => grid.get('.grid-body').attributes('aria-label')
+
+		expect(label(mountGrid())).toContain('A creates a task and I schedules an existing one')
+		expect(label(mountGrid(null))).toMatch(/Arrow keys move the slot cursor.*Enter opens the task under it or creates one\.$/)
 	})
 })
 

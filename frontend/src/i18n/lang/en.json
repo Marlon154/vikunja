@@ -1367,6 +1367,7 @@
       "taskScheduledAllDay": "{task} scheduled all day on {date}",
       "taskUnscheduled": "{task} is now unscheduled",
       "gridLabel": "Calendar grid. Arrow keys move the slot cursor, Shift with up or down resizes it, Enter opens the task under it or creates one, A creates a task and I schedules an existing one.",
+      "gridLabelCursor": "Calendar grid. Arrow keys move the slot cursor, Shift with up or down resizes it, Enter opens the task under it or creates one.",
       "cursorAt": "{slot}, {minutes} minutes",
       "insertPick": "Pick a task to schedule for {slot}. Enter schedules it, Escape cancels.",
       "insertCancelled": "Scheduling cancelled",
