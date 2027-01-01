@@ -1,6 +1,6 @@
 <template>
 	<XButton
-		v-tooltip="running ? $t('timeTracking.stop') : ''"
+		v-tooltip="running && title ? $t('timeTracking.stop') : ''"
 		v-cy="'quickTimer'"
 		variant="secondary"
 		class="quick-timer"
@@ -8,7 +8,7 @@
 		:icon="running ? 'stop' : 'play'"
 		:shadow="false"
 		:wrap="false"
-		:aria-pressed="running"
+		:aria-pressed="title ? running : undefined"
 		@click="toggle(target)"
 	>
 		{{ label }}
@@ -44,7 +44,7 @@ const target = computed(() => ({
 	comment: props.title,
 }))
 const running = computed(() => isRunning(target.value))
-const label = computed(() => props.title || t('timeTracking.form.startTimer'))
+const label = computed(() => props.title || t(running.value ? 'timeTracking.stop' : 'timeTracking.form.startTimer'))
 </script>
 
 <style lang="scss" scoped>

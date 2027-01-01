@@ -580,6 +580,17 @@ test.describe('Time tracking', () => {
 			expect(entries[0].end_time).not.toBeNull()
 		})
 
+		test('turns the plain start button into a stop button', async ({authenticatedPage: page}) => {
+			await page.goto('/time-tracking')
+			const group = page.locator('[data-cy="quickTimers"]')
+			await group.getByRole('button', {name: 'Start timer'}).click()
+			await expect(page.locator('[data-cy="timerBadge"]')).toBeVisible()
+
+			await group.getByRole('button', {name: 'Stop timer'}).click()
+			await expect(page.locator('[data-cy="timerBadge"]')).not.toBeVisible()
+			await expect(group.getByRole('button', {name: 'Start timer'})).toBeVisible()
+		})
+
 		test('switches timers from a project page', async ({authenticatedPage: page, apiContext, userToken}) => {
 			await createProjects(1)
 			await page.goto('/projects/1/1')

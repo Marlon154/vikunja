@@ -22,6 +22,7 @@
 				<XButton
 					v-tooltip="$t('task.detail.actions.timeTracking')"
 					v-cy="'projectTimerMenu'"
+					class="project-quick-timers__menu"
 					variant="secondary"
 					icon="stopwatch"
 					:aria-label="$t('task.detail.actions.timeTracking')"
@@ -81,24 +82,16 @@ const {isRunning, toggle} = useTimerActions()
 
 const editorOpen = ref(false)
 const timers = computed(() => quickTimersForProject(quickTimers.value, props.projectId))
-const menuItems = computed(() => [
-	{
-		comment: '',
-		label: t('timeTracking.form.startTimer'),
-	},
-	...timers.value.map(({title}) => ({
-		comment: title,
-		label: title,
-	})),
-].map(item => {
+const menuItems = computed(() => ['', ...timers.value.map(({title}) => title)].map(comment => {
 	const target = {
 		projectId: props.projectId,
-		comment: item.comment,
+		comment,
 	}
+	const running = isRunning(target)
 	return {
-		...item,
 		...target,
-		running: isRunning(target),
+		running,
+		label: comment || t(running ? 'timeTracking.stop' : 'timeTracking.form.startTimer'),
 	}
 }))
 
@@ -126,6 +119,23 @@ watch(timers, () => nextTick(hideOverflowing))
 	display: flex;
 	justify-content: flex-end;
 	gap: .5rem;
+}
+
+// As high as the buttons beside it, so only the target grows.
+.project-quick-timers__menu {
+	position: relative;
+
+	@media (pointer: coarse) {
+		&::before {
+			content: '';
+			position: absolute;
+			inset-block-start: 50%;
+			inset-inline-start: 50%;
+			block-size: 44px;
+			inline-size: 44px;
+			transform: translate(-50%, -50%);
+		}
+	}
 }
 
 .project-quick-timers__inline {
