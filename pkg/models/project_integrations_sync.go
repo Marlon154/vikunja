@@ -594,14 +594,16 @@ func (p *ProjectIntegration) completeMissingItems(s *xorm.Session, owner *user.U
 		if present[item.ExternalID] {
 			continue
 		}
-		if page.SettingsChanged {
+		// These never come back, so their tasks would stay open forever.
+		over := item.Synced.EndDate != 0 && item.Synced.EndDate <= now
+		if page.SettingsChanged && !over {
 			item.Synced.Detached = true
 			if _, err := s.ID(item.ID).Cols("synced").Update(item); err != nil {
 				return err
 			}
 			continue
 		}
-		if page.Unverified && item.Synced.EndDate > now {
+		if page.Unverified && !over && item.Synced.EndDate != 0 {
 			continue
 		}
 		values := item.Synced

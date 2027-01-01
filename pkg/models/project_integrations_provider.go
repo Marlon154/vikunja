@@ -142,7 +142,8 @@ type IntegrationFetchResult struct {
 	// did not end yet are left as they are until the next sync.
 	Unverified bool
 	// SettingsChanged means the previous sync used other settings. Items missing from a Complete result may
-	// just not match the new ones, so their tasks are left alone until the items are back.
+	// just not match the new ones, so their tasks are left alone until the items are back. Tasks of events which are
+	// over are completed anyway.
 	SettingsChanged bool
 }
 

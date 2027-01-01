@@ -1024,6 +1024,35 @@ func TestSyncDueIntegrations_Complete(t *testing.T) {
 		task, _ = getImportedTask(t, "first")
 		assert.True(t, task.Done)
 	})
+	t.Run("completes events which ended before the settings changed", func(t *testing.T) {
+		provider := setupIntegrationTest(t)
+		ended := &ExternalTask{
+			ID:      "ended",
+			Title:   "Ended",
+			EndDate: time.Now().Add(-48 * time.Hour),
+		}
+		upcoming := &ExternalTask{
+			ID:      "upcoming",
+			Title:   "Upcoming",
+			EndDate: time.Now().Add(48 * time.Hour),
+		}
+		provider.fetch = serveAll(ended, upcoming)
+		syncTestIntegration(t, 1)
+
+		provider.fetch = func(*IntegrationFetchRequest) (*IntegrationFetchResult, error) {
+			return &IntegrationFetchResult{
+				Complete:        true,
+				SettingsChanged: true,
+			}, nil
+		}
+		integration := syncTestIntegration(t, 1)
+		require.Empty(t, integration.LastError)
+
+		task, _ := getImportedTask(t, "ended")
+		assert.True(t, task.Done)
+		task, _ = getImportedTask(t, "upcoming")
+		assert.False(t, task.Done)
+	})
 	t.Run("changes only are not complete", func(t *testing.T) {
 		provider := setupIntegrationTest(t)
 		provider.fetch = serveExternalTasks(first)
