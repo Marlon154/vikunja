@@ -35,8 +35,11 @@
 						:aria-label="$t('timeTracking.quickTimers.name')"
 					>
 					<ProjectSearch
-						v-model="row.project"
-						:placeholder="$t('timeTracking.quickTimers.anyProject')"
+						:model-value="projectList.projects[row.project_id] ?? null"
+						:placeholder="$t(isUnavailable(row)
+							? 'timeTracking.quickTimers.projectUnavailable'
+							: 'timeTracking.quickTimers.anyProject')"
+						@update:modelValue="project => setProject(row, project)"
 					/>
 					<BaseButton
 						v-cy="'removeQuickTimer'"
@@ -91,7 +94,7 @@ const emit = defineEmits<{
 interface Row {
 	key: number
 	title: string
-	project: ProjectResponse | null
+	project_id: number
 }
 
 const {quickTimers, saveQuickTimers, isSaving} = useQuickTimers()
@@ -100,9 +103,19 @@ const projectList = useProjects()
 let nextKey = 0
 const rows = ref<Row[]>(quickTimers.value.map(timer => ({
 	key: nextKey++,
-	title: timer.title,
-	project: projectList.projects[timer.project_id] ?? null,
+	...timer,
 })))
+
+// In the trash or no longer shared, which may change again. So the timer keeps its project until another one is picked.
+function isUnavailable({project_id}: Row): boolean {
+	return project_id > 0 && !projectList.isLoading && !projectList.projects[project_id]
+}
+
+function setProject(row: Row, project: ProjectResponse | null) {
+	// The field is empty while its project is unknown, and reports that even when it is only tabbed through.
+	if (project === null && !projectList.projects[row.project_id]) return
+	row.project_id = project?.id ?? 0
+}
 
 const inputs = new Map<number, HTMLInputElement>()
 function setInput(key: number, el: unknown) {
@@ -118,7 +131,7 @@ async function add() {
 	rows.value.push({
 		key,
 		title: '',
-		project: null,
+		project_id: 0,
 	})
 	await nextTick()
 	inputs.get(key)?.focus()
@@ -126,10 +139,7 @@ async function add() {
 
 async function save() {
 	if (isSaving.value) return
-	const timers = resolveQuickTimers(rows.value.map(row => ({
-		title: row.title,
-		project_id: row.project?.id ?? 0,
-	}))) ?? []
+	const timers = resolveQuickTimers(rows.value) ?? []
 	// The same timer twice would be two buttons doing the same.
 	const unique = timers.filter((timer, index) => timers.findIndex(other =>
 		other.title === timer.title && other.project_id === timer.project_id) === index)
