@@ -157,6 +157,10 @@
 				/>
 				<span class="task-meta">
 					<span
+						v-if="parseDateOrNull(task.due_date)"
+						class="task-due-date"
+					>{{ $t('task.detail.due', {at: formatDate(task.due_date, 'll')}) }}</span>
+					<span
 						v-if="task.duration > 0"
 						class="task-duration"
 						:title="$t('task.attributes.duration')"
@@ -216,6 +220,7 @@ import {useI18n} from 'vue-i18n'
 import type {TaskResponse} from '@/client/queries/tasks'
 import type {TaskFilterParams} from '@/client/queries/tasks'
 import type {ProjectView} from '@/client/generated'
+import {parseDateOrNull} from '@/helpers/parseDateOrNull'
 import {formatDate} from '@/helpers/time/formatDate'
 import {formatDuration} from '@/helpers/time/taskDuration'
 import {PLANNER_SIDEBAR_SORTS, type PlannerSidebarSort} from './helpers/usePlannerTasks'
@@ -259,7 +264,7 @@ const placement = inject(PLANNER_PLACEMENT, null)
 const relations = inject(PLANNER_RELATIONS, null)
 const access = usePlannerAccess()
 
-// Subtasks go right below their parent when that has no date either.
+// Subtasks go right below their parent when that is not planned either.
 const {isCollapsed} = useCollapsedSubtasks()
 const grouped = computed(() => groupSubtasks(props.tasks, isCollapsed))
 const rows = computed(() => grouped.value.tasks.filter(({id}) => !grouped.value.hidden.has(id)))
@@ -446,6 +451,11 @@ function onDragStart(event: DragEvent, task: TaskResponse) {
 
 .task-overdue-date {
 	color: var(--danger);
+	font-size: .75rem;
+	white-space: nowrap;
+}
+
+.task-due-date {
 	font-size: .75rem;
 	white-space: nowrap;
 }

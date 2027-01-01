@@ -8,7 +8,8 @@ import {useUpdateTaskMutation} from '@/client/queries/taskMutations'
 
 import {useAuthStore} from '@/stores/auth'
 import {parseDateOrNull} from '@/helpers/parseDateOrNull'
-import {success} from '@/message'
+import {deadlineForPlan, planEndsAfterDeadline} from '@/helpers/taskDates'
+import {success, type Action} from '@/message'
 import {i18n} from '@/i18n'
 import {isOverdue, overdueAnchor, overdueCutoff} from './overdue'
 import {useQuickDoneToggle} from './useQuickDoneToggle'
@@ -39,6 +40,11 @@ export interface PlannerTaskDates {
 	duration?: number
 }
 
+interface SavedChange {
+	undo: Task & {id: number}
+	after: Task & {id: number}
+}
+
 type SortableSidebarSort = Exclude<PlannerSidebarSort, 'none' | 'random'>
 
 function createdAt(task: TaskResponse): number {
@@ -60,12 +66,12 @@ const SIDEBAR_COMPARATORS: Record<SortableSidebarSort, (a: TaskResponse, b: Task
 	'duration:asc': (a, b) => a.duration - b.duration,
 }
 
+function hasPlan(task: TaskResponse): boolean {
+	return Boolean(parseDateOrNull(task.start_date) ?? parseDateOrNull(task.end_date))
+}
+
 function hasAnyDate(task: TaskResponse): boolean {
-	return Boolean(
-		parseDateOrNull(task.start_date)
-		?? parseDateOrNull(task.end_date)
-		?? parseDateOrNull(task.due_date),
-	)
+	return hasPlan(task) || parseDateOrNull(task.due_date) !== null
 }
 
 // The api clears a date when it is sent empty (taskWriteBody maps '' to the
@@ -181,7 +187,7 @@ export function usePlannerTasks(
 	const sidebarQuery = useQuery(computed(() => {
 		// Combine the user's filter (already API-form from the Filters component)
 		// with done=false. The filter grammar can't express "date is null", so the
-		// unscheduled partition below keeps only tasks lacking a start/end/due.
+		// unscheduled partition below keeps only tasks lacking a start and end.
 		const userFilter = sidebarFilter.value.filter?.trim()
 		const filter = userFilter ? `(${userFilter}) && done = false` : 'done = false'
 
@@ -266,11 +272,17 @@ export function usePlannerTasks(
 		return key
 	}
 
-	// Truly unscheduled = no start, end or due date. Due-only tasks already
-	// render in the all-day row, so keep them out of the sidebar.
-	const unscheduledTasks = computed(() =>
-		[...tasksById.value.values()].filter(task => (!task.done || isLingering(task.id)) && !hasAnyDate(task)),
-	)
+	// Unscheduled = no start and no end. A task with only a due date is listed here too, besides
+	// its deadline in the all-day row, but the grid's fetch has such tasks the sidebar's filter
+	// leaves out. A task in the overdue list is not listed twice.
+	const unscheduledTasks = computed(() => {
+		const filtered = new Set(sidebarQuery.data.value?.map(({id}) => id))
+		const overdue = new Set(overdueTasks.value.map(({id}) => id))
+		return [...tasksById.value.values()].filter(task => (!task.done || isLingering(task.id))
+			&& !hasPlan(task)
+			&& !overdue.has(task.id)
+			&& (filtered.has(task.id) || !hasAnyDate(task)))
+	})
 
 	const sidebarTasks = computed<TaskResponse[]>(() => {
 		// Guard against a stale/garbage stored value.
@@ -341,13 +353,46 @@ export function usePlannerTasks(
 
 	// One toast for the planner's saves: a run of drags would otherwise stack one per drag,
 	// each staying for as long as its undo is on offer.
-	function notifySaved(message: string, undos: (Task & {id: number})[]) {
-		success({message}, undos.length > 0
-			? [{
+	function notifySaved(message: string, changes: SavedChange[]) {
+		const actions: Action[] = []
+		if (changes.length > 0) {
+			actions.push({
 				title: i18n.global.t('task.undo'),
-				callback: () => undos.forEach(undo => updateMutation.mutate(undo)),
-			}]
-			: [], {id: SAVED_TOAST_ID})
+				callback: () => changes.forEach(({undo}) => updateMutation.mutate(undo)),
+			})
+		}
+		if (changes.some(({after}) => planEndsAfterDeadline(after))) {
+			actions.push({
+				title: i18n.global.t('planner.moveDeadline'),
+				callback: () => moveDeadlines(changes),
+			})
+		}
+		success({message}, actions, {id: SAVED_TOAST_ID})
+	}
+
+	// Planning never moves a deadline by itself. The undo of this takes back the plan as well,
+	// as its toast takes the place of the one which offered that.
+	async function moveDeadlines(changes: SavedChange[]) {
+		const moved: SavedChange[] = []
+		try {
+			for (const {undo, after} of changes) {
+				const deadline = planEndsAfterDeadline(after) ? deadlineForPlan(after) : null
+				if (deadline === null) {
+					moved.push({undo, after})
+					continue
+				}
+				const due_date = dateForApi(deadline)
+				await updateMutation.mutateAsync({id: after.id, due_date})
+				moved.push({
+					undo: {...undo, due_date: after.due_date ?? ''},
+					after: {...after, due_date},
+				})
+			}
+		} catch {
+			// The shared mutation already rolled back and reported the error.
+			return
+		}
+		notifySaved(i18n.global.t('planner.saved'), moved)
 	}
 
 	// `before` is the task as it was, when the planner knows it: the save can then be undone.
@@ -359,7 +404,9 @@ export function usePlannerTasks(
 			// The shared mutation already rolled back and reported the error.
 			return
 		}
-		notifySaved(i18n.global.t('planner.saved'), before ? [undo] : [])
+		const changes = before ? [{undo, after: {...before, ...payload}}] : []
+		const isLate = changes.some(({after}) => planEndsAfterDeadline(after))
+		notifySaved(i18n.global.t(isLate ? 'planner.savedAfterDeadline' : 'planner.saved'), changes)
 	}
 
 	async function updateTask(dates: PlannerTaskDates, known?: TaskResponse) {
@@ -372,18 +419,18 @@ export function usePlannerTasks(
 
 	/** Saves several tasks as one step, with one undo for all of them. */
 	async function updateTasks(changes: {task: TaskResponse, dates: Omit<PlannerTaskDates, 'id'>}[]) {
-		const undos: (Task & {id: number})[] = []
+		const saved: SavedChange[] = []
 		try {
 			for (const {task, dates} of changes) {
 				const {payload, undo} = changeAndUndo({...dates, id: task.id}, {...task})
 				await updateMutation.mutateAsync(payload)
-				undos.push(undo)
+				saved.push({undo, after: {...task, ...payload}})
 			}
 		} catch {
 			// The shared mutation reported it; what was saved before can still be undone.
 		}
-		if (undos.length > 0) {
-			notifySaved(i18n.global.t('planner.sequence.saved', {count: undos.length}, undos.length), undos)
+		if (saved.length > 0) {
+			notifySaved(i18n.global.t('planner.sequence.saved', {count: saved.length}, saved.length), saved)
 		}
 	}
 

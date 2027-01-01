@@ -121,11 +121,6 @@ export function usePlannerGridActions({
 		}
 	})
 
-	function hasPastDue(task: TaskResponse | undefined): boolean {
-		const dueDate = task && parseDateOrNull(task.due_date)
-		return !!dueDate && dayjs(dueDate).isBefore(dayjs().startOf('day'))
-	}
-
 	function planTask({taskId, minutes, day}: TaskDrop) {
 		const task = findTask(taskId)
 		picked.value = null
@@ -135,20 +130,12 @@ export function usePlannerGridActions({
 		const start = atMinutesOfDay(day, minutes)
 		// A task takes up as much time as it lasts; the default is for tasks that don't say.
 		const seconds = slotSecondsFor(task, defaultDurationMinutes.value)
-		const end = start.add(seconds, 'second')
-		const partial: Parameters<typeof updateTask>[0] = {
+		return updateTask({
 			id: taskId,
 			start_date: start.toDate(),
-			end_date: end.toDate(),
+			end_date: start.add(seconds, 'second').toDate(),
 			duration: seconds,
-		}
-		// Rescheduling an overdue task also defers its missed deadline — otherwise
-		// it would stay "overdue" despite now being planned. Future deadlines are
-		// left alone: timeboxing work doesn't move its due date.
-		if (hasPastDue(task)) {
-			partial.due_date = end.toDate()
-		}
-		return updateTask(partial, task)
+		}, task)
 	}
 
 	// A task with unplanned subtasks waiting for the answer whether to plan those instead.
@@ -195,22 +182,19 @@ export function usePlannerGridActions({
 		})))
 	}
 
-	// Unscheduling must clear the due date too: any remaining date re-files the
-	// task into the grid, so the drop onto the sidebar would silently no-op.
 	function unscheduleTask(taskId: number) {
 		if (!canEditId(taskId)) {
 			return
 		}
 		const task = findTask(taskId)
 		// Dropping an already-unscheduled task back onto the sidebar changes nothing.
-		if (task && !parseDateOrNull(task.start_date) && !parseDateOrNull(task.end_date) && !parseDateOrNull(task.due_date)) {
+		if (task && !parseDateOrNull(task.start_date) && !parseDateOrNull(task.end_date)) {
 			return
 		}
 		updateTask({
 			id: taskId,
 			start_date: null,
 			end_date: null,
-			due_date: null,
 			duration: durationToKeep(task),
 		})
 	}
@@ -240,49 +224,36 @@ export function usePlannerGridActions({
 		if (!task || !canEdit(task)) {
 			return
 		}
-		const midnight = dayjs(day).startOf('day').toDate()
 		// A chip dragged from one day to another moves by that many days: a timed
-		// task keeps its time, a task over several days its length.
+		// task keeps its time, a task over several days its length. One with only a
+		// deadline has no plan to move, so it gets one on that day.
 		if (fromDay) {
 			const days = daysBetween(fromDay, day)
-			const moved = moveTaskByDays(task, days)
-			if (days === 0 || Object.keys(moved).length === 0) {
+			if (days === 0) {
 				return
 			}
-			const partial: Parameters<typeof updateTask>[0] = {id: taskId, ...moved}
-			if (!moved.due_date && hasPastDue(task)) {
-				partial.due_date = moved.end_date ?? moved.start_date
+			const moved = moveTaskByDays(task, days)
+			if (Object.keys(moved).length > 0) {
+				updateTask({id: taskId, ...moved}, task)
+				return
 			}
-			updateTask(partial, task)
-			return
-		}
-		// A due-only task dropped on a day keeps its due-only nature: the drag
-		// moves the deadline instead of converting it to an all-day span.
-		if (!parseDateOrNull(task.start_date) && !parseDateOrNull(task.end_date) && parseDateOrNull(task.due_date)) {
-			updateTask({id: taskId, due_date: midnight}, task)
-			return
 		}
 		// All-day = start and end pinned to midnight of that day.
-		const partial: Parameters<typeof updateTask>[0] = {
+		const midnight = dayjs(day).startOf('day').toDate()
+		updateTask({
 			id: taskId,
 			start_date: midnight,
 			end_date: midnight,
 			duration: durationToKeep(task),
-		}
-		if (hasPastDue(task)) {
-			partial.due_date = midnight
-		}
-		updateTask(partial, task)
+		}, task)
 	}
 
-	// A drop on a month cell says nothing about the time, so a task that has dates keeps its time
-	// and length, also when it comes from the sidebar instead of another cell.
+	// A drop on a month cell says nothing about the time, so a planned task keeps its time and
+	// length, also when it comes from the sidebar instead of another cell.
 	function onDropMonthDay({taskId, day, fromDay}: {taskId: number, day: Date, fromDay?: Date}) {
 		const task = findTask(taskId)
-		const firstDate = task && (parseDateOrNull(task.start_date)
-			?? parseDateOrNull(task.end_date)
-			?? parseDateOrNull(task.due_date))
-		onDropAllDay({taskId, day, fromDay: fromDay ?? firstDate ?? undefined})
+		const planned = task && (parseDateOrNull(task.start_date) ?? parseDateOrNull(task.end_date))
+		onDropAllDay({taskId, day, fromDay: fromDay ?? planned ?? undefined})
 	}
 
 	const formatTime = usePlannerTimeFormatter()

@@ -1271,6 +1271,8 @@
 		"hideSidebar": "Seitenleiste ausblenden",
 		"showSidebar": "Seitenleiste anzeigen",
 		"saved": "Gespeichert",
+		"savedAfterDeadline": "Gespeichert. Der Plan endet nach der Fälligkeit.",
+		"moveDeadline": "Fälligkeit mitverschieben",
 		"loadError": "Beim Laden deiner Aufgaben ist etwas schiefgelaufen",
 		"createTitle": "Neue Aufgabe",
 		"createAllDay": "Ganztägig · {date}",

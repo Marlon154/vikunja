@@ -257,6 +257,91 @@ describe('usePlannerTasks quick done', () => {
 	})
 })
 
+describe('usePlannerTasks and deadlines', () => {
+	const late: Task = {
+		id: 10,
+		title: 'Invoice',
+		done: false,
+		due_date: '2026-12-07T15:00:00Z',
+		duration: 3600,
+	}
+
+	beforeEach(() => {
+		server = new Map([[10, {...late}]])
+		sdk.tasksList.mockReset()
+		sdk.tasksList.mockImplementation(async () => ({data: {items: [...server.values()], total_pages: 1}}))
+		sdk.patchTasksRead.mockReset()
+		sdk.patchTasksRead.mockImplementation(async ({path, body}: {path: {task: number}, body: JsonPatchOp[]}) => {
+			const task = patched(path.task, body)
+			server.set(path.task, task)
+			return {data: task}
+		})
+		message.success.mockReset()
+	})
+
+	const plan = (day: number) => ({
+		id: 10,
+		start_date: new Date(`2026-12-0${day}T09:00:00Z`),
+		end_date: new Date(`2026-12-0${day}T10:00:00Z`),
+	})
+
+	it('lists a task with only a deadline as unscheduled, besides the grid', async () => {
+		const api = mountPlanner()
+		await flushPromises()
+
+		expect(api.sidebarTasks.value.map(({id}) => id)).toEqual([10])
+		expect(api.gridTasks.value.has(10)).toBe(true)
+	})
+
+	it('leaves out a deadline which only the grid\'s fetch knows', async () => {
+		sdk.tasksList.mockImplementation(async ({query}) => ({data: {
+			items: query.filter === 'done = false' ? [] : [...server.values()],
+			total_pages: 1,
+		}}))
+		const api = mountPlanner()
+		await flushPromises()
+
+		expect(api.gridTasks.value.has(10)).toBe(true)
+		expect(api.sidebarTasks.value).toEqual([])
+	})
+
+	it('only offers an undo while the plan ends before the deadline', async () => {
+		const api = mountPlanner()
+		await flushPromises()
+		await api.updateTask(plan(7))
+
+		const [text, actions] = message.success.mock.lastCall!
+		expect(text).toEqual({message: 'planner.saved'})
+		expect(actions.map(({title}: {title: string}) => title)).toEqual(['task.undo'])
+	})
+
+	it('offers to move the deadline along, and one undo puts all of it back', async () => {
+		const api = mountPlanner()
+		await flushPromises()
+		await api.updateTask(plan(9))
+
+		expect(server.get(10)!.due_date).toBe('2026-12-07T15:00:00Z')
+		const [text, actions] = message.success.mock.lastCall!
+		expect(text).toEqual({message: 'planner.savedAfterDeadline'})
+		expect(actions.map(({title}: {title: string}) => title)).toEqual(['task.undo', 'planner.moveDeadline'])
+
+		actions[1].callback()
+		await flushPromises()
+		expect(server.get(10)).toMatchObject({
+			start_date: '2026-12-09T09:00:00.000Z',
+			due_date: '2026-12-09T15:00:00.000Z',
+		})
+
+		message.success.mock.lastCall![1][0].callback()
+		await flushPromises()
+		expect(lastPatch()).toEqual(expect.arrayContaining([
+			expect.objectContaining({path: '/due_date', value: '2026-12-07T15:00:00Z'}),
+			expect.objectContaining({path: '/start_date'}),
+			expect.objectContaining({path: '/end_date'}),
+		]))
+	})
+})
+
 describe('plannerTaskScope', () => {
 	const params = {filter: 'done = false'} as TaskFilterParams
 

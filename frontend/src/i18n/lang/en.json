@@ -1296,6 +1296,8 @@
     "hideSidebar": "Hide the sidebar",
     "showSidebar": "Show the sidebar",
     "saved": "Saved",
+    "savedAfterDeadline": "Saved. The plan ends after the deadline.",
+    "moveDeadline": "Move deadline too",
     "loadError": "Something went wrong loading your tasks",
     "createTitle": "New task",
     "createAllDay": "All day · {date}",

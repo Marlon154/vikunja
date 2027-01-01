@@ -18,6 +18,16 @@ function todayAt(hour: number): string {
 	return dayjs().hour(hour).minute(0).second(0).millisecond(0).toISOString()
 }
 
+// Yesterday, so a date there has always passed and today's cell is always another day.
+const yesterdayAt = (hour: number) => dayjs(todayAt(hour)).subtract(1, 'day').toISOString()
+
+async function datesOf(page: Page, apiContext: APIRequestContext, id: number) {
+	const token = await page.evaluate(() => localStorage.getItem('token'))
+	const task = await (await apiContext.get(`tasks/${id}`, {headers: {Authorization: `Bearer ${token}`}})).json()
+	return [task.start_date, task.end_date, task.due_date]
+		.map(date => date.startsWith('0001') ? null : new Date(date).toISOString())
+}
+
 test.describe('Planner', () => {
 	let projects: Project[]
 
@@ -500,6 +510,63 @@ test.describe('Planner', () => {
 		expect(dayjs(task.start_date).year()).toBeLessThan(1900)
 	})
 
+	test.describe('deadlines', () => {
+		test('planning an overdue task keeps its deadline, which the toast offers to move along', async ({authenticatedPage: page, apiContext}) => {
+			await TaskFactory.create(1, {
+				id: 950,
+				title: 'Late invoice',
+				project_id: projects[0].id,
+				due_date: yesterdayAt(23),
+				duration: 3600,
+			}, false)
+			await page.addInitScript(() => localStorage.setItem('planner-view-mode', 'day'))
+			await page.goto('/planner')
+
+			const row = page.locator('.planner-sidebar .sidebar-task', {hasText: 'Late invoice'})
+			await expect(row).toContainText('Due')
+			await row.dragTo(page.locator('.day-column'), {targetPosition: {x: 40, y: 200}})
+
+			await expect(page.locator('.calendar-block', {hasText: 'Late invoice'})).toBeVisible()
+			const toast = page.locator('.global-notification')
+			await expect(toast).toContainText('The plan ends after the deadline.')
+			const [start, end, due] = await datesOf(page, apiContext, 950)
+			expect(start).not.toBeNull()
+			expect(due).toBe(yesterdayAt(23))
+
+			await toast.getByRole('button', {name: 'Move deadline too'}).click()
+			await expect.poll(() => datesOf(page, apiContext, 950)).toEqual([start, end, todayAt(23)])
+
+			await toast.getByRole('button', {name: 'Undo'}).click()
+			await expect.poll(() => datesOf(page, apiContext, 950)).toEqual([null, null, yesterdayAt(23)])
+		})
+
+		test('a task dropped on the sidebar loses its plan but not its deadline', async ({authenticatedPage: page, apiContext}) => {
+			await TaskFactory.create(1, {
+				id: 951,
+				title: 'Back to the list',
+				project_id: projects[0].id,
+				start_date: todayAt(10),
+				end_date: todayAt(11),
+				due_date: todayAt(23),
+			}, false)
+			await page.addInitScript(() => localStorage.setItem('planner-view-mode', 'day'))
+			await page.goto('/planner')
+
+			const block = page.locator('.calendar-block', {hasText: 'Back to the list'})
+			await block.hover()
+			await page.mouse.down()
+			const sidebar = (await page.locator('.planner-sidebar').boundingBox())!
+			await page.mouse.move(sidebar.x + sidebar.width / 2, sidebar.y + sidebar.height / 2, {steps: 10})
+			await page.mouse.up()
+
+			await expect(block).toHaveCount(0)
+			await expect.poll(() => datesOf(page, apiContext, 951)).toEqual([null, null, todayAt(23)])
+			await page.reload()
+			await expect(page.locator('.planner-sidebar .sidebar-task', {hasText: 'Back to the list'})).toContainText('Due')
+			await expect(page.locator('.all-day-cell')).toContainText('Back to the list')
+		})
+	})
+
 	test('shows how much time is planned on a day', async ({authenticatedPage: page}) => {
 		await TaskFactory.create(1, {
 			id: 946,
@@ -663,16 +730,7 @@ test.describe('Planner', () => {
 			await expect(cell.locator('.month-more')).toBeHidden()
 		})
 
-		// Yesterday, so the task is always overdue and today's cell is always another day.
-		const yesterdayAt = (hour: number) => dayjs(todayAt(hour)).subtract(1, 'day').toISOString()
 		const todayCell = (page: Page) => page.locator('.month-cell.is-today')
-
-		async function datesOf(page: Page, apiContext: APIRequestContext, id: number) {
-			const token = await page.evaluate(() => localStorage.getItem('token'))
-			const task = await (await apiContext.get(`tasks/${id}`, {headers: {Authorization: `Bearer ${token}`}})).json()
-			return [task.start_date, task.end_date, task.due_date]
-				.map(date => date.startsWith('0001') ? null : new Date(date).toISOString())
-		}
 
 		test('an overdue task dragged onto a day keeps its time and length', async ({authenticatedPage: page, apiContext, userToken}) => {
 			await seedPlannerSettings(apiContext, userToken, {show_overdue: true})
@@ -691,7 +749,7 @@ test.describe('Planner', () => {
 			await expect.poll(() => datesOf(page, apiContext, 912)).toEqual([todayAt(14), todayAt(16), null])
 		})
 
-		test('an overdue deadline picked in the sidebar keeps its time on the clicked day', async ({authenticatedPage: page, apiContext, userToken}) => {
+		test('an overdue task picked in the sidebar is planned for the clicked day and keeps its deadline', async ({authenticatedPage: page, apiContext, userToken}) => {
 			await seedPlannerSettings(apiContext, userToken, {show_overdue: true})
 			await TaskFactory.create(1, {
 				id: 913,
@@ -707,7 +765,7 @@ test.describe('Planner', () => {
 			await todayCell(page).click()
 
 			await expect(todayCell(page).locator('.month-chip')).toContainText('Missed deadline')
-			await expect.poll(() => datesOf(page, apiContext, 913)).toEqual([null, null, todayAt(17)])
+			await expect.poll(() => datesOf(page, apiContext, 913)).toEqual([todayAt(0), todayAt(0), yesterdayAt(17)])
 		})
 
 		test('a task without dates becomes an all-day task of the day it is dragged onto', async ({authenticatedPage: page, apiContext}) => {

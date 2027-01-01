@@ -134,9 +134,8 @@ describe('moveTaskByDays', () => {
 		})
 	})
 
-	it('moves the due date of a task that only has a due date, keeping its time', () => {
-		const moved = moveTaskByDays(makeTask({due_date: new Date('2026-07-05T17:30:00').toISOString()}), 2)
-		expect(moved).toEqual({due_date: new Date('2026-07-07T17:30:00')})
+	it('has nothing to move for a task that only has a deadline', () => {
+		expect(moveTaskByDays(makeTask({due_date: new Date('2026-07-05T17:30:00').toISOString()}), 2)).toEqual({})
 	})
 
 	it('leaves the due date of a scheduled task alone', () => {
@@ -145,7 +144,7 @@ describe('moveTaskByDays', () => {
 			end_date: new Date('2026-07-05T11:00:00').toISOString(),
 			due_date: new Date('2026-07-20T17:00:00').toISOString(),
 		}), 1)
-		expect(moved.due_date).toBeUndefined()
+		expect(moved).not.toHaveProperty('due_date')
 	})
 
 	it('moves only the date a start-only task has', () => {
