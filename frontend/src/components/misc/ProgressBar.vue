@@ -39,7 +39,7 @@ const percent = computed(() => props.value === undefined ? undefined : toPercent
 <style lang="scss" scoped>
 .progress-bar {
 	--progress-height: #{$size-normal};
-	--progress-bar-background-color: var(--border-light, #{$border-light});
+	--progress-bar-background-color: var(--grey-200);
 	--progress-value-background-color: var(--grey-500, #{$text});
 	--progress-border-radius: #{$radius};
 	--progress-indeterminate-duration: 1.5s;
