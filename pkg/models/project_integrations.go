@@ -55,7 +55,7 @@ type ProjectIntegration struct {
 	HasCredential       bool   `xorm:"-" json:"has_credential" readOnly:"true" doc:"Whether this integration has an account or a saved credential."`
 	EncryptedCredential string `xorm:"text null" json:"-"`
 	// The account to use instead of a credential.
-	AccountID int64 `xorm:"bigint not null default 0 INDEX" json:"account_id" doc:"The account of the user to use instead of a credential, 0 if the integration has its own. It has to be on the server the settings point to. Leave it out on update to keep the saved access. Whoever sets it becomes the owner."`
+	AccountID int64 `xorm:"bigint not null default 0 INDEX" json:"account_id" doc:"The account of the user to use instead of a credential, 0 if the integration has its own. It has to be on the server the settings point to, and for caldav also have the same username. Leave it out on update to keep the saved access. Whoever sets it becomes the owner."`
 	// Whether only the items a user chose are kept up to date.
 	OnlySelected bool `xorm:"not null default false" json:"only_selected" readOnly:"true" doc:"Whether this integration only keeps the issues up to date which a user selected. Its config can't be changed."`
 
@@ -86,6 +86,9 @@ type ProjectIntegration struct {
 	Created time.Time `xorm:"created not null" json:"created" readOnly:"true" doc:"A timestamp when this integration was created. You cannot change this value."`
 	// A timestamp when this integration was last changed by a user. You cannot change this value.
 	Updated time.Time `xorm:"updated not null" json:"updated" readOnly:"true" doc:"A timestamp when this integration was last changed by a user. You cannot change this value."`
+
+	// Set when the request was made with an api token instead of a session.
+	ByAPIToken bool `xorm:"-" json:"-"`
 
 	web.CRUDable    `xorm:"-" json:"-"`
 	web.Permissions `xorm:"-" json:"-"`
@@ -125,6 +128,9 @@ func (p *ProjectIntegration) create(s *xorm.Session, a web.Auth) (err error) {
 	p.EncryptedCredential = ""
 	p.OwnerID = a.GetID()
 	if err := p.validate(s); err != nil {
+		return err
+	}
+	if err := p.checkAPITokenAccess(); err != nil {
 		return err
 	}
 	if err := p.encryptCredential(); err != nil {
@@ -229,6 +235,11 @@ func (p *ProjectIntegration) Update(s *xorm.Session, a web.Auth) (err error) {
 	}
 	if err := p.validate(s); err != nil {
 		return err
+	}
+	if configChanged || accessChanged {
+		if err := p.checkAPITokenAccess(); err != nil {
+			return err
+		}
 	}
 
 	if err := p.encryptCredential(); err != nil {
@@ -359,18 +370,40 @@ func (p *ProjectIntegration) validateAccount(s *xorm.Session) error {
 	if account.Provider != p.Provider {
 		return InvalidFieldErrorWithMessage([]string{"account_id"}, "This account belongs to another kind of service.")
 	}
-	provider, err := getIntegrationIssueProvider(p.Provider)
+	belongs, err := p.belongsToAccount(account)
 	if err != nil {
 		return err
 	}
-	server, err := provider.ServerOf(p.Config)
-	if err != nil {
-		return err
-	}
-	if server != account.Server {
-		return InvalidFieldErrorWithMessage([]string{"account_id"}, "This account is on another server than the repository.")
+	if !belongs {
+		return InvalidFieldErrorWithMessage([]string{"account_id"}, "This account is for another server or user than these settings.")
 	}
 	return nil
+}
+
+// checkAPITokenAccess keeps api tokens from choosing what is read with a calendar account. It opens all calendars of the
+// user, which is more than the permission for integrations says.
+func (p *ProjectIntegration) checkAPITokenAccess() error {
+	_, isCalendar := integrationProviders[p.Provider].(IntegrationCalendarProvider)
+	if p.ByAPIToken && isCalendar && p.AccountID != 0 {
+		return InvalidFieldErrorWithMessage([]string{"account_id"}, "API tokens can't use calendar accounts.")
+	}
+	return nil
+}
+
+func (p *ProjectIntegration) belongsToAccount(account *IntegrationAccount) (bool, error) {
+	if provider, is := integrationProviders[p.Provider].(IntegrationCalendarProvider); is {
+		return provider.BelongsToAccount(p.Config, &IntegrationAccess{
+			Server:          account.Server,
+			Username:        account.Username,
+			CalendarServers: account.CalendarServers,
+		})
+	}
+	provider, err := getIntegrationAccountProvider[IntegrationIssueProvider](p.Provider)
+	if err != nil {
+		return false, err
+	}
+	server, err := provider.ServerOf(p.Config)
+	return server == account.Server, err
 }
 
 // encryptCredential moves a submitted credential to the encrypted column and drops the plain text.

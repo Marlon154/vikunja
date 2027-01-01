@@ -38,6 +38,12 @@ type integrationRepositoriesBody struct {
 	}
 }
 
+type integrationCalendarsBody struct {
+	Body struct {
+		Calendars []*models.IntegrationCalendar `json:"calendars"`
+	}
+}
+
 type integrationIssueListBody struct {
 	Body Paginated[*models.IntegrationIssue]
 }
@@ -63,7 +69,7 @@ func RegisterIntegrationAccountRoutes(api huma.API) {
 	Register(api, huma.Operation{
 		OperationID: "integration-accounts-create",
 		Summary:     "Create an integration account",
-		Description: "Saves an access token for github or gitea, so it can be used for all repositories instead of entering one for each. Reading issues is all it needs to be allowed. The service is not contacted while saving, so a wrong token shows up when it is used. Nobody else can see or use the account.",
+		Description: "Saves the access to an external service, so it can be used for several integrations instead of entering it for each. github and gitea need an access token which may read issues. caldav needs the username and password of the user there. The service is not contacted while saving, so a wrong credential shows up when it is used. Nobody else can see or use the account.",
 		Method:      http.MethodPost,
 		Path:        "/user/integration-accounts",
 		Tags:        tags,
@@ -95,6 +101,15 @@ func RegisterIntegrationAccountRoutes(api huma.API) {
 		Path:        "/user/integration-accounts/{account}/repositories",
 		Tags:        tags,
 	}, integrationAccountsRepositories)
+
+	Register(api, huma.Operation{
+		OperationID: "integration-accounts-calendars",
+		Summary:     "List the calendars of an integration account",
+		Description: "Asks the CalDAV server for all calendars of the user which can contain events or tasks, including those others shared with them. To import one, create an integration in a project with the account_id, and with the url of the calendar and the username of the account in its config. Calendars on another domain than the server of the account are left out. Only for caldav. If the server can't be read, the error has the code 20006 and the reason in its details.",
+		Method:      http.MethodGet,
+		Path:        "/user/integration-accounts/{account}/calendars",
+		Tags:        tags,
+	}, integrationAccountsCalendars)
 
 	Register(api, huma.Operation{
 		OperationID: "integration-accounts-issues",
@@ -188,6 +203,22 @@ func integrationAccountsRepositories(ctx context.Context, in *struct {
 	}
 	response := &integrationRepositoriesBody{}
 	response.Body.Repositories = repositories
+	return response, nil
+}
+
+func integrationAccountsCalendars(ctx context.Context, in *struct {
+	ID int64 `path:"account"`
+}) (*integrationCalendarsBody, error) {
+	a, err := authFromCtx(ctx)
+	if err != nil {
+		return nil, err
+	}
+	calendars, err := models.ListIntegrationCalendars(ctx, a, in.ID)
+	if err != nil {
+		return nil, translateDomainError(err)
+	}
+	response := &integrationCalendarsBody{}
+	response.Body.Calendars = calendars
 	return response, nil
 }
 

@@ -19,6 +19,7 @@ package models
 import (
 	"context"
 	"encoding/json"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -102,6 +103,76 @@ func (*testIssueProvider) CursorSince(config map[string]any, fetchedAt time.Time
 	return config["repository"].(string) + " since " + fetchedAt.Format(time.DateOnly), nil
 }
 
+// testCalendarProvider has its calendars on servers, as server/name.
+type testCalendarProvider struct {
+	testIntegrationProvider
+	access    *IntegrationAccess
+	calendars []string
+	err       error
+}
+
+func (*testCalendarProvider) Name() string {
+	return "calendar"
+}
+
+func (*testCalendarProvider) ValidateConfig(_ map[string]any, hasCredential bool) error {
+	if !hasCredential {
+		return InvalidFieldError([]string{"credential"})
+	}
+	return nil
+}
+
+func (*testCalendarProvider) NormalizeServer(server string) (string, error) {
+	return strings.ToLower(server), nil
+}
+
+func (*testCalendarProvider) ValidateUsername(username string) error {
+	if username == "" {
+		return InvalidFieldError([]string{"username"})
+	}
+	return nil
+}
+
+func (*testCalendarProvider) BelongsToAccount(config map[string]any, access *IntegrationAccess) (bool, error) {
+	server, _, _ := strings.Cut(config["url"].(string), "/")
+	isKnown := server == access.Server || slices.Contains(access.CalendarServers, config["url"].(string))
+	return isKnown && config["username"] == access.Username, nil
+}
+
+func (p *testCalendarProvider) ListCalendars(_ context.Context, access *IntegrationAccess) ([]*IntegrationCalendar, error) {
+	p.access = access
+	calendars := []*IntegrationCalendar{}
+	for _, address := range p.calendars {
+		calendars = append(calendars, &IntegrationCalendar{URL: address})
+	}
+	return calendars, p.err
+}
+
+func setupCalendarProviderTest(t *testing.T) *testCalendarProvider {
+	t.Helper()
+	setupIntegrationTest(t)
+	provider := &testCalendarProvider{}
+	require.NoError(t, RegisterIntegrationProvider(provider))
+	t.Cleanup(func() {
+		delete(integrationProviders, provider.Name())
+	})
+	return provider
+}
+
+func createTestCalendarAccount(t *testing.T, userID int64) *IntegrationAccount {
+	t.Helper()
+	account := &IntegrationAccount{
+		Provider:   "calendar",
+		Server:     "one",
+		Username:   " alice ",
+		Credential: " pass word ",
+	}
+	inTestSession(t, func(s *xorm.Session) {
+		require.NoError(t, account.Create(s, &user.User{ID: userID}))
+	})
+	return account
+}
+
 func setupIssueProviderTest(t *testing.T) *testIssueProvider {
 	t.Helper()
 	setupIntegrationTest(t)
@@ -147,6 +218,7 @@ func TestIntegrationAccount_Create(t *testing.T) {
 			Provider:   "tracker",
 			Server:     "One",
 			Title:      " Private ",
+			Username:   "alice",
 			Credential: " secret-token ",
 			UserID:     2,
 		}
@@ -163,11 +235,33 @@ func TestIntegrationAccount_Create(t *testing.T) {
 		assert.NotEqual(t, int64(1), stored.ID)
 		assert.Equal(t, int64(1), stored.UserID)
 		assert.Equal(t, "one", stored.Server)
+		assert.Empty(t, stored.Username, "only calendars need it")
 		assert.Equal(t, "Private", stored.Title)
 		assert.NotContains(t, stored.EncryptedCredential, "secret-token")
 		credential, err := stored.decryptCredential()
 		require.NoError(t, err)
 		assert.Equal(t, "secret-token", credential)
+	})
+	t.Run("calendar", func(t *testing.T) {
+		setupCalendarProviderTest(t)
+		stored := getTestAccount(t, createTestCalendarAccount(t, 1).ID)
+		assert.Equal(t, "alice", stored.Username)
+		credential, err := stored.decryptCredential()
+		require.NoError(t, err)
+		assert.Equal(t, " pass word ", credential, "spaces can be part of a password")
+	})
+	t.Run("calendar without a username", func(t *testing.T) {
+		setupCalendarProviderTest(t)
+		s := db.NewSession()
+		defer s.Close()
+
+		var validationErr ValidationHTTPError
+		require.ErrorAs(t, (&IntegrationAccount{
+			Provider:   "calendar",
+			Server:     "one",
+			Credential: "password",
+		}).Create(s, u), &validationErr)
+		assert.Equal(t, []string{"username"}, validationErr.InvalidFields)
 	})
 	t.Run("without a configured secret", func(t *testing.T) {
 		setupIssueProviderTest(t)
@@ -303,6 +397,180 @@ func TestIntegrationAccount_Update(t *testing.T) {
 		assert.Equal(t, "new token", credential)
 		assert.Empty(t, integration.LastError)
 		assert.WithinDuration(t, time.Now(), integration.NextSyncAt, time.Minute)
+	})
+	t.Run("calendar", func(t *testing.T) {
+		setupCalendarProviderTest(t)
+		id := createTestCalendarAccount(t, 1).ID
+		inTestSession(t, func(s *xorm.Session) {
+			require.NoError(t, (&IntegrationAccount{
+				ID:         id,
+				Username:   "bob",
+				Credential: "new password ",
+			}).Update(s, &user.User{ID: 1}))
+		})
+
+		after := getTestAccount(t, id)
+		assert.Equal(t, "alice", after.Username, "integrations have the same one in their config")
+		credential, err := after.decryptCredential()
+		require.NoError(t, err)
+		assert.Equal(t, "new password ", credential)
+	})
+}
+
+func TestListIntegrationCalendars(t *testing.T) {
+	u := &user.User{ID: 1}
+
+	t.Run("normal", func(t *testing.T) {
+		provider := setupCalendarProviderTest(t)
+		provider.calendars = []string{"one/work"}
+		calendars, err := ListIntegrationCalendars(context.Background(), u, createTestCalendarAccount(t, 1).ID)
+		require.NoError(t, err)
+		require.Len(t, calendars, 1)
+		assert.Equal(t, "one/work", calendars[0].URL)
+		assert.Equal(t, &IntegrationAccess{
+			Server:     "one",
+			Username:   "alice",
+			Credential: " pass word ",
+		}, provider.access)
+	})
+	t.Run("remembers where the calendars are", func(t *testing.T) {
+		provider := setupCalendarProviderTest(t)
+		id := createTestCalendarAccount(t, 1).ID
+		other := createTestCalendarAccount(t, 1).ID
+		before := getTestAccount(t, id)
+		for _, tt := range []struct {
+			calendars []string
+			servers   []string
+		}{
+			{
+				calendars: []string{"https://b.test/1/", "https://a.test:8443/2/", "https://b.test/3/"},
+				servers:   []string{"https://a.test:8443", "https://b.test"},
+			},
+			{
+				calendars: []string{"https://b.test/1/"},
+				servers:   []string{"https://b.test"},
+			},
+			{
+				servers: []string{},
+			},
+		} {
+			provider.calendars = tt.calendars
+			_, err := ListIntegrationCalendars(context.Background(), u, id)
+			require.NoError(t, err)
+			after := getTestAccount(t, id)
+			assert.Equal(t, tt.servers, after.CalendarServers)
+			assert.Equal(t, before.Updated, after.Updated)
+			assert.Equal(t, before.EncryptedCredential, after.EncryptedCredential)
+		}
+		assert.Empty(t, getTestAccount(t, other).CalendarServers)
+	})
+	t.Run("account of someone else", func(t *testing.T) {
+		provider := setupCalendarProviderTest(t)
+		id := createTestCalendarAccount(t, 6).ID
+		_, err := ListIntegrationCalendars(context.Background(), u, id)
+		assert.True(t, IsErrIntegrationAccountDoesNotExist(err))
+		_, err = ListIntegrationCalendars(context.Background(), &LinkSharing{ID: 6}, id)
+		require.Error(t, err)
+		assert.Nil(t, provider.access)
+	})
+	t.Run("account without calendars", func(t *testing.T) {
+		setupIssueProviderTest(t)
+		_, err := ListIntegrationCalendars(context.Background(), u, createTestAccount(t, 1, "one").ID)
+		var validationErr ValidationHTTPError
+		require.ErrorAs(t, err, &validationErr)
+	})
+	t.Run("account without issues", func(t *testing.T) {
+		setupCalendarProviderTest(t)
+		_, err := ListIntegrationRepositories(context.Background(), u, createTestCalendarAccount(t, 1).ID)
+		var validationErr ValidationHTTPError
+		require.ErrorAs(t, err, &validationErr)
+	})
+	t.Run("rejected password", func(t *testing.T) {
+		provider := setupCalendarProviderTest(t)
+		provider.err = &IntegrationFetchError{Code: IntegrationErrorAuth}
+		_, err := ListIntegrationCalendars(context.Background(), u, createTestCalendarAccount(t, 1).ID)
+		var failed ErrIntegrationRequestFailed
+		require.ErrorAs(t, err, &failed)
+		assert.Equal(t, IntegrationErrorAuth, failed.Reason)
+	})
+}
+
+func TestProjectIntegration_CreateWithCalendarAccount(t *testing.T) {
+	create := func(t *testing.T, accountID int64, calendar string, username string) (*ProjectIntegration, error) {
+		t.Helper()
+		s := db.NewSession()
+		defer s.Close()
+		integration := &ProjectIntegration{
+			ProjectID: 1,
+			Provider:  "calendar",
+			Config: map[string]any{
+				"url":      calendar,
+				"username": username,
+			},
+			AccountID: accountID,
+		}
+		if err := integration.Create(s, &user.User{ID: 1}); err != nil {
+			return nil, err
+		}
+		return integration, s.Commit()
+	}
+
+	t.Run("normal", func(t *testing.T) {
+		provider := setupCalendarProviderTest(t)
+		provider.fetch = serveExternalTasks()
+		integration, err := create(t, createTestCalendarAccount(t, 1).ID, "one/work", "alice")
+		require.NoError(t, err)
+
+		stored := syncTestIntegration(t, integration.ID)
+		assert.Empty(t, stored.LastError)
+		require.Len(t, provider.requests, 1)
+		assert.Equal(t, " pass word ", provider.requests[0].Credential)
+	})
+	t.Run("server which was found with the account", func(t *testing.T) {
+		provider := setupCalendarProviderTest(t)
+		provider.calendars = []string{"https://two.test"}
+		id := createTestCalendarAccount(t, 1).ID
+		_, err := create(t, id, "https://two.test", "alice")
+		var validationErr ValidationHTTPError
+		require.ErrorAs(t, err, &validationErr, "the server did not name it yet")
+
+		_, err = ListIntegrationCalendars(context.Background(), &user.User{ID: 1}, id)
+		require.NoError(t, err)
+		_, err = create(t, id, "https://two.test", "alice")
+		require.NoError(t, err)
+	})
+	t.Run("invalid", func(t *testing.T) {
+		setupCalendarProviderTest(t)
+		own := createTestCalendarAccount(t, 1).ID
+		foreign := createTestCalendarAccount(t, 6).ID
+		for name, tt := range map[string]struct {
+			accountID int64
+			calendar  string
+			username  string
+		}{
+			"account of someone else": {
+				accountID: foreign,
+				calendar:  "one/work",
+				username:  "alice",
+			},
+			"another server": {
+				accountID: own,
+				calendar:  "evil/work",
+				username:  "alice",
+			},
+			"another username": {
+				accountID: own,
+				calendar:  "one/work",
+				username:  "bob",
+			},
+		} {
+			t.Run(name, func(t *testing.T) {
+				_, err := create(t, tt.accountID, tt.calendar, tt.username)
+				var validationErr ValidationHTTPError
+				require.ErrorAs(t, err, &validationErr)
+				assert.Equal(t, []string{"account_id"}, validationErr.InvalidFields)
+			})
+		}
 	})
 }
 

@@ -63,7 +63,7 @@ type fetchedIntegrationIssue struct {
 
 // ListIntegrationRepositories returns the repositories an account has access to.
 func ListIntegrationRepositories(ctx context.Context, a web.Auth, accountID int64) ([]string, error) {
-	provider, access, err := openIntegrationAccount(a, accountID, 0)
+	provider, access, err := openIntegrationAccount[IntegrationIssueProvider](a, accountID, 0)
 	if err != nil {
 		return nil, err
 	}
@@ -80,7 +80,7 @@ func ListIntegrationRepositories(ctx context.Context, a web.Auth, accountID int6
 // ListIntegrationIssues returns the open issues an account has access to. With a project, it also tells which ones
 // are already imported there.
 func ListIntegrationIssues(ctx context.Context, a web.Auth, accountID int64, projectID int64, filter *IntegrationIssueFilter) (*IntegrationIssuePage, error) {
-	provider, access, err := openIntegrationAccount(a, accountID, projectID)
+	provider, access, err := openIntegrationAccount[IntegrationIssueProvider](a, accountID, projectID)
 	if err != nil {
 		return nil, err
 	}
@@ -124,7 +124,7 @@ func ImportIntegrationIssues(ctx context.Context, a web.Auth, accountID int64, p
 	if len(issues) == 0 || len(issues) > MaxIntegrationIssuesPerImport {
 		return nil, InvalidFieldError([]string{"issues"})
 	}
-	provider, access, err := openIntegrationAccount(a, accountID, projectID)
+	provider, access, err := openIntegrationAccount[IntegrationIssueProvider](a, accountID, projectID)
 	if err != nil {
 		return nil, err
 	}
@@ -158,35 +158,37 @@ func ImportIntegrationIssues(ctx context.Context, a web.Auth, accountID int64, p
 }
 
 // openIntegrationAccount also checks that the user may import to the project, unless it is 0.
-func openIntegrationAccount(a web.Auth, accountID int64, projectID int64) (IntegrationIssueProvider, *IntegrationAccess, error) {
+func openIntegrationAccount[P IntegrationAccountProvider](a web.Auth, accountID int64, projectID int64) (provider P, access *IntegrationAccess, err error) {
 	u, err := user.GetFromAuth(a)
 	if err != nil {
-		return nil, nil, err
+		return provider, nil, err
 	}
 
 	s := db.NewReadSession()
 	defer s.Close()
 	account, err := getIntegrationAccount(s, accountID, u.ID)
 	if err != nil {
-		return nil, nil, err
+		return provider, nil, err
 	}
 	if projectID != 0 {
 		if err := checkCanImportToProject(s, a, projectID); err != nil {
-			return nil, nil, err
+			return provider, nil, err
 		}
 	}
 
-	provider, err := getIntegrationIssueProvider(account.Provider)
+	provider, err = getIntegrationAccountProvider[P](account.Provider)
 	if err != nil {
-		return nil, nil, err
+		return provider, nil, err
 	}
 	credential, err := account.decryptCredential()
 	if err != nil {
-		return nil, nil, integrationRequestError(accountID, err)
+		return provider, nil, integrationRequestError(accountID, err)
 	}
 	return provider, &IntegrationAccess{
-		Server:     account.Server,
-		Credential: credential,
+		Server:          account.Server,
+		Username:        account.Username,
+		Credential:      credential,
+		CalendarServers: account.CalendarServers,
 	}, nil
 }
 

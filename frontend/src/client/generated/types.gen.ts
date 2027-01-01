@@ -930,11 +930,11 @@ export type IntegrationAccount = {
      */
     readonly id?: number;
     /**
-     * The kind of service, github or gitea. Can only be set on create; ignored on update.
+     * The kind of service: github, gitea or caldav. Can only be set on create; ignored on update.
      */
     provider: string;
     /**
-     * Where the service runs, a url for gitea and a host for github. Defaults to github.com for github and is required for gitea. Can only be set on create; ignored on update, because the credential is only sent to this server.
+     * Where the service runs, a url for gitea and caldav and a host for github. Defaults to github.com for github and is required for the others. Can only be set on create; ignored on update, because the credential is only sent to this server.
      */
     server?: string;
     /**
@@ -945,6 +945,37 @@ export type IntegrationAccount = {
      * A timestamp when this account was last updated. You cannot change this value.
      */
     readonly updated?: string;
+    /**
+     * The user who signs in with the credential. Required for caldav and always empty for the others. Can only be set on create; ignored on update.
+     */
+    username?: string;
+};
+
+export type IntegrationCalendar = {
+    /**
+     * Whether this calendar can contain events.
+     */
+    supports_events?: boolean;
+    /**
+     * Whether this calendar can contain tasks.
+     */
+    supports_tasks?: boolean;
+    /**
+     * The name of this calendar, or the last part of its address if it has none.
+     */
+    title?: string;
+    /**
+     * The address of this calendar, in the form an integration has it in its config.
+     */
+    url?: string;
+};
+
+export type IntegrationCalendarsBodyBody = {
+    /**
+     * A URL to the JSON Schema for this object.
+     */
+    readonly $schema?: string;
+    calendars?: Array<IntegrationCalendar> | null;
 };
 
 export type IntegrationConnectBodyBody = {
@@ -2275,7 +2306,7 @@ export type ProjectIntegration = {
      */
     readonly $schema?: string;
     /**
-     * The account of the user to use instead of a credential, 0 if the integration has its own. It has to be on the server the settings point to. Leave it out on update to keep the saved access. Whoever sets it becomes the owner.
+     * The account of the user to use instead of a credential, 0 if the integration has its own. It has to be on the server the settings point to, and for caldav also have the same username. Leave it out on update to keep the saved access. Whoever sets it becomes the owner.
      */
     account_id?: number;
     /**
@@ -5442,21 +5473,29 @@ export type IntegrationAccountsImportRequestWritable = {
 
 export type IntegrationAccountWritable = {
     /**
-     * The access token for the external service. Write-only: never returned in responses. Required on create. Leave it empty on update to keep the saved one.
+     * The access token for the external service, or the password for caldav. Write-only: never returned in responses. Required on create. Leave it empty on update to keep the saved one.
      */
     credential?: string;
     /**
-     * The kind of service, github or gitea. Can only be set on create; ignored on update.
+     * The kind of service: github, gitea or caldav. Can only be set on create; ignored on update.
      */
     provider: string;
     /**
-     * Where the service runs, a url for gitea and a host for github. Defaults to github.com for github and is required for gitea. Can only be set on create; ignored on update, because the credential is only sent to this server.
+     * Where the service runs, a url for gitea and caldav and a host for github. Defaults to github.com for github and is required for the others. Can only be set on create; ignored on update, because the credential is only sent to this server.
      */
     server?: string;
     /**
      * Tells several accounts on the same server apart. Can be empty.
      */
     title?: string;
+    /**
+     * The user who signs in with the credential. Required for caldav and always empty for the others. Can only be set on create; ignored on update.
+     */
+    username?: string;
+};
+
+export type IntegrationCalendarsBodyBodyWritable = {
+    calendars?: Array<IntegrationCalendar> | null;
 };
 
 export type IntegrationConnectBodyBodyWritable = {
@@ -6080,7 +6119,7 @@ export type ProjectDuplicateWritable = {
 
 export type ProjectIntegrationWritable = {
     /**
-     * The account of the user to use instead of a credential, 0 if the integration has its own. It has to be on the server the settings point to. Leave it out on update to keep the saved access. Whoever sets it becomes the owner.
+     * The account of the user to use instead of a credential, 0 if the integration has its own. It has to be on the server the settings point to, and for caldav also have the same username. Leave it out on update to keep the saved access. Whoever sets it becomes the owner.
      */
     account_id?: number;
     /**
@@ -14508,6 +14547,33 @@ export type IntegrationAccountsUpdateResponses = {
 };
 
 export type IntegrationAccountsUpdateResponse = IntegrationAccountsUpdateResponses[keyof IntegrationAccountsUpdateResponses];
+
+export type IntegrationAccountsCalendarsData = {
+    body?: never;
+    path: {
+        account: number;
+    };
+    query?: never;
+    url: '/user/integration-accounts/{account}/calendars';
+};
+
+export type IntegrationAccountsCalendarsErrors = {
+    /**
+     * Error
+     */
+    default: VikunjaErrorModel;
+};
+
+export type IntegrationAccountsCalendarsError = IntegrationAccountsCalendarsErrors[keyof IntegrationAccountsCalendarsErrors];
+
+export type IntegrationAccountsCalendarsResponses = {
+    /**
+     * OK
+     */
+    200: IntegrationCalendarsBodyBody;
+};
+
+export type IntegrationAccountsCalendarsResponse = IntegrationAccountsCalendarsResponses[keyof IntegrationAccountsCalendarsResponses];
 
 export type IntegrationAccountsImportData = {
     body: IntegrationAccountsImportRequestWritable;

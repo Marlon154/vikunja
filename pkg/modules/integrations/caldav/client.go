@@ -38,6 +38,7 @@ const (
 	componentEvent = "VEVENT"
 	componentTask  = "VTODO"
 
+	methodPropfind  = "PROPFIND"
 	maxResponseSize = 20 << 20
 	utcFormat       = "20060102T150405Z"
 )
@@ -79,6 +80,13 @@ type davResponse struct {
 type davPropstat struct {
 	Status string `xml:"DAV: status"`
 	Prop   struct {
+		DisplayName string `xml:"DAV: displayname"`
+		Principal   struct {
+			Href string `xml:"DAV: href"`
+		} `xml:"DAV: current-user-principal"`
+		CalendarHomes struct {
+			Hrefs []string `xml:"DAV: href"`
+		} `xml:"urn:ietf:params:xml:ns:caldav calendar-home-set"`
 		ResourceType struct {
 			Calendar *struct{} `xml:"urn:ietf:params:xml:ns:caldav calendar"`
 		} `xml:"DAV: resourcetype"`
@@ -87,6 +95,22 @@ type davPropstat struct {
 		} `xml:"urn:ietf:params:xml:ns:caldav supported-calendar-component-set>comp"`
 		CalendarData string `xml:"urn:ietf:params:xml:ns:caldav calendar-data"`
 	} `xml:"DAV: prop"`
+}
+
+// components returns what the calendar can contain, or nothing if it is not a calendar.
+func (p *davPropstat) components() []string {
+	if statusCode(p.Status) != http.StatusOK || p.Prop.ResourceType.Calendar == nil {
+		return nil
+	}
+	components := []string{}
+	for _, component := range p.Prop.Components {
+		components = append(components, strings.ToUpper(component.Name))
+	}
+	if len(components) == 0 {
+		// Without the property, a calendar takes everything (RFC 4791, section 5.2.3).
+		return []string{componentEvent, componentTask}
+	}
+	return components
 }
 
 // statusCode reads a status line like "HTTP/1.1 200 OK".
@@ -112,30 +136,18 @@ type calendarClient struct {
 // supportedComponents makes sure the address belongs to a calendar. Servers answer queries for other folders with
 // an empty list, which would complete all tasks.
 func (c *calendarClient) supportedComponents(ctx context.Context) ([]string, error) {
-	responses, err := c.request(ctx, "PROPFIND", "0", calendarPropfind)
+	responses, err := c.request(ctx, methodPropfind, "0", calendarPropfind)
 	if err != nil {
 		return nil, err
 	}
 	for _, response := range responses {
 		for _, propstat := range response.Propstats {
-			if statusCode(propstat.Status) != http.StatusOK || propstat.Prop.ResourceType.Calendar == nil {
-				continue
+			if components := propstat.components(); components != nil {
+				return components, nil
 			}
-			components := []string{}
-			for _, component := range propstat.Prop.Components {
-				components = append(components, strings.ToUpper(component.Name))
-			}
-			if len(components) == 0 {
-				// Without the property, a calendar takes everything (RFC 4791, section 5.2.3).
-				components = []string{componentEvent, componentTask}
-			}
-			return components, nil
 		}
 	}
-	return nil, &models.IntegrationFetchError{
-		Code: models.IntegrationErrorNotFound,
-		Err:  errors.New("the address does not belong to a calendar"),
-	}
+	return nil, notFound("the address does not belong to a calendar")
 }
 
 func (c *calendarClient) events(ctx context.Context, from time.Time, to time.Time) ([]string, error) {
@@ -171,7 +183,16 @@ func (c *calendarClient) calendarData(ctx context.Context, report string) ([]str
 }
 
 func (c *calendarClient) request(ctx context.Context, method string, depth string, body string) ([]davResponse, error) {
-	req, err := http.NewRequestWithContext(ctx, method, c.url, strings.NewReader(body))
+	resp, err := c.send(ctx, method, c.url, depth, body)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	return readResponse(method, resp, maxResponseSize)
+}
+
+func (c *calendarClient) send(ctx context.Context, method string, target string, depth string, body string) (*http.Response, error) {
+	req, err := http.NewRequestWithContext(ctx, method, target, strings.NewReader(body))
 	if err != nil {
 		return nil, err
 	}
@@ -190,16 +211,26 @@ func (c *calendarClient) request(ctx context.Context, method string, depth strin
 	if err != nil {
 		return nil, unavailable(err)
 	}
-	defer resp.Body.Close()
+	return resp, nil
+}
+
+func readResponse(method string, resp *http.Response, maxSize int64) ([]davResponse, error) {
 	if resp.StatusCode != http.StatusMultiStatus {
 		return nil, responseError(method, resp)
 	}
 
 	result := &multistatus{}
-	if err := xml.NewDecoder(io.LimitReader(resp.Body, maxResponseSize)).Decode(result); err != nil {
+	if err := xml.NewDecoder(io.LimitReader(resp.Body, maxSize)).Decode(result); err != nil {
 		return nil, unavailable(fmt.Errorf("could not read the response: %w", err))
 	}
 	return result.Responses, nil
+}
+
+func notFound(message string) error {
+	return &models.IntegrationFetchError{
+		Code: models.IntegrationErrorNotFound,
+		Err:  errors.New(message),
+	}
 }
 
 func unavailable(err error) error {
@@ -234,8 +265,8 @@ func responseError(method string, resp *http.Response) error {
 		if seconds, err := strconv.Atoi(resp.Header.Get("Retry-After")); err == nil {
 			fetchErr.RetryAt = time.Now().Add(time.Duration(seconds) * time.Second)
 		}
-	case resp.StatusCode < http.StatusInternalServerError:
-		// Web pages answer with 200, 405 or a redirect to their login.
+	case resp.StatusCode < http.StatusInternalServerError || resp.StatusCode == http.StatusNotImplemented:
+		// Web pages answer with 200, 405, 501 or a redirect to their login.
 		fetchErr.Code = models.IntegrationErrorNotFound
 	}
 	return fetchErr

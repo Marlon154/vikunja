@@ -22,12 +22,14 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
 	"code.vikunja.io/api/pkg/config"
 	"code.vikunja.io/api/pkg/db"
 	"code.vikunja.io/api/pkg/models"
+	"code.vikunja.io/api/pkg/modules/integrations/caldav"
 	"code.vikunja.io/api/pkg/modules/integrations/gitea"
 	"code.vikunja.io/api/pkg/user"
 
@@ -40,10 +42,34 @@ type fakeTracker struct {
 	*gitea.Provider
 }
 
+// fakeCalendars is CalDAV without the requests.
+type fakeCalendars struct {
+	*caldav.Provider
+}
+
 func init() {
-	if err := models.RegisterIntegrationProvider(&fakeTracker{Provider: gitea.NewProvider()}); err != nil {
-		panic(err)
+	for _, provider := range []models.IntegrationProvider{
+		&fakeTracker{Provider: gitea.NewProvider()},
+		&fakeCalendars{Provider: caldav.NewProvider()},
+	} {
+		if err := models.RegisterIntegrationProvider(provider); err != nil {
+			panic(err)
+		}
 	}
+}
+
+func (*fakeCalendars) Name() string {
+	return "fakecalendars"
+}
+
+func (*fakeCalendars) ListCalendars(_ context.Context, access *models.IntegrationAccess) ([]*models.IntegrationCalendar, error) {
+	return []*models.IntegrationCalendar{
+		{
+			URL:            access.Server + access.Username + "/work/",
+			Title:          "Work",
+			SupportsEvents: true,
+		},
+	}, nil
 }
 
 func (*fakeTracker) Name() string {
@@ -122,6 +148,10 @@ func TestHumaIntegrationAccount(t *testing.T) {
 				body:   `{"provider":"gitea","server":"gitea.example.com/","title":"Work","credential":"secret-token"}`,
 				server: "https://gitea.example.com",
 			},
+			"CalDAV": {
+				body:   `{"provider":"caldav","server":"cloud.example.com","username":"alice","credential":"secret-token"}`,
+				server: "https://cloud.example.com/",
+			},
 		} {
 			t.Run(name, func(t *testing.T) {
 				rec, err := accounts.testCreateWithUser(nil, nil, tt.body)
@@ -132,10 +162,13 @@ func TestHumaIntegrationAccount(t *testing.T) {
 			})
 		}
 		for name, body := range map[string]string{
-			"Missing token":           `{"provider":"github"}`,
-			"Gitea without a server":  `{"provider":"gitea","credential":"token"}`,
-			"GitHub host not allowed": `{"provider":"github","server":"evil.example.com","credential":"token"}`,
-			"Provider without issues": `{"provider":"outlook","credential":"token"}`,
+			"Missing token":             `{"provider":"github"}`,
+			"Gitea without a server":    `{"provider":"gitea","credential":"token"}`,
+			"GitHub host not allowed":   `{"provider":"github","server":"evil.example.com","credential":"token"}`,
+			"Provider without accounts": `{"provider":"outlook","credential":"token"}`,
+			"CalDAV without a username": `{"provider":"caldav","server":"cloud.example.com","credential":"token"}`,
+			"CalDAV without encryption": `{"provider":"caldav","server":"http://cloud.example.com","username":"alice","credential":"token"}`,
+			"Username too long":         `{"provider":"caldav","server":"cloud.example.com","username":"` + strings.Repeat("a", 251) + `","credential":"token"}`,
 		} {
 			t.Run(name, func(t *testing.T) {
 				_, err := accounts.testCreateWithUser(nil, nil, body)
@@ -152,6 +185,61 @@ func TestHumaIntegrationAccount(t *testing.T) {
 
 		_, err = accounts.testUpdateWithUser(nil, map[string]string{"account": "2"}, `{"provider":"gitea","title":"Renamed"}`)
 		assert.Equal(t, http.StatusNotFound, getHTTPErrorCode(err))
+	})
+
+	t.Run("Calendars", func(t *testing.T) {
+		rec := request(&testuser1, http.MethodPost, "", `{"provider":"fakecalendars","server":"cloud.example.com","username":"alice","credential":"secret-password"}`)
+		require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
+		assert.NotContains(t, rec.Body.String(), "secret-password")
+		account := &models.IntegrationAccount{}
+		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), account))
+		id := strconv.FormatInt(account.ID, 10)
+
+		rec = request(&testuser1, http.MethodGet, "/"+id+"/calendars", "")
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		assert.Contains(t, rec.Body.String(), `{"url":"https://cloud.example.com/alice/work/","title":"Work","supports_events":true,"supports_tasks":false}`)
+		assert.Equal(t, http.StatusNotFound, request(&testuser6, http.MethodGet, "/"+id+"/calendars", "").Code)
+		assert.Equal(t, http.StatusUnprocessableEntity, request(&testuser1, http.MethodGet, "/1/calendars", "").Code, "account for issues")
+		assert.Equal(t, http.StatusUnprocessableEntity, request(&testuser1, http.MethodGet, "/"+id+"/issues", "").Code, "account for calendars")
+
+		addToProject := func(u *user.User, projectID string, url string) *httptest.ResponseRecorder {
+			return humaRequest(t, accounts.e, http.MethodPost, "/api/v2/projects/"+projectID+"/integrations",
+				`{"provider":"fakecalendars","account_id":`+id+`,"config":{"url":"`+url+`","username":"alice","import_events":true}}`,
+				humaTokenFor(t, u), "")
+		}
+		const calendar = "https://cloud.example.com/alice/work/"
+		rec = addToProject(&testuser1, "1", calendar)
+		require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
+		assert.Contains(t, rec.Body.String(), `"has_credential":true`)
+		assert.Equal(t, http.StatusForbidden, addToProject(&testuser1, "9", calendar).Code, "read share")
+		assert.Equal(t, http.StatusForbidden, addToProject(&testuser1, "2", calendar).Code, "no access")
+		assert.Equal(t, http.StatusUnprocessableEntity, addToProject(&testuser6, "6", calendar).Code, "account of someone else")
+		assert.Equal(t, http.StatusUnprocessableEntity, addToProject(&testuser1, "1", "https://evil.test/alice/work/").Code, "another server")
+		assert.Equal(t, http.StatusUnprocessableEntity, addToProject(&testuser1, "1", "https://people.example.com/~mallory/").Code, "another host of the domain")
+
+		t.Run("API token", func(t *testing.T) {
+			integration := &models.ProjectIntegration{}
+			require.NoError(t, json.Unmarshal(rec.Body.Bytes(), integration))
+			token := createPlacesToken(t, accounts.e, models.APIPermissions{
+				"projects_integrations": {"create", "update", "read_all"},
+			})
+			send := func(method string, path string, account string, url string, interval int) *httptest.ResponseRecorder {
+				return humaRequest(t, accounts.e, method, "/api/v2/projects/1/integrations"+path,
+					`{"provider":"fakecalendars",`+account+`"config":{"url":"`+url+`","username":"alice","import_events":true},"poll_interval_minutes":`+strconv.Itoa(interval)+`}`,
+					token, "")
+			}
+			existing := "/" + strconv.FormatInt(integration.ID, 10)
+
+			rec := send(http.MethodPost, "", `"account_id":`+id+`,`, calendar, 10)
+			assert.Equal(t, http.StatusUnprocessableEntity, rec.Code, rec.Body.String())
+			assert.Contains(t, rec.Body.String(), "API tokens can't use calendar accounts.")
+			rec = send(http.MethodPut, existing, "", "https://cloud.example.com/alice/private/", 10)
+			assert.Equal(t, http.StatusUnprocessableEntity, rec.Code, rec.Body.String())
+			rec = send(http.MethodPut, existing, "", calendar, 45)
+			require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+			assert.Contains(t, rec.Body.String(), `"has_credential":true`)
+			assert.Contains(t, rec.Body.String(), `"poll_interval_minutes":45`)
+		})
 	})
 
 	t.Run("Issues", func(t *testing.T) {

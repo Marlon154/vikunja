@@ -274,6 +274,7 @@ func init() {
 		"IntegrationErrorRateLimited":                      reflect.ValueOf(models.IntegrationErrorRateLimited),
 		"IntegrationErrorUnavailable":                      reflect.ValueOf(models.IntegrationErrorUnavailable),
 		"IntegrationProviderNames":                         reflect.ValueOf(models.IntegrationProviderNames),
+		"IntegrationServerOf":                              reflect.ValueOf(models.IntegrationServerOf),
 		"InvalidFieldError":                                reflect.ValueOf(models.InvalidFieldError),
 		"InvalidFieldErrorWithMessage":                     reflect.ValueOf(models.InvalidFieldErrorWithMessage),
 		"IsErrAPITokenDoesNotExist":                        reflect.ValueOf(models.IsErrAPITokenDoesNotExist),
@@ -413,6 +414,7 @@ func init() {
 		"IsPseudoProjectID":                                reflect.ValueOf(models.IsPseudoProjectID),
 		"IsUserDirectedEvent":                              reflect.ValueOf(models.IsUserDirectedEvent),
 		"ListAllProjects":                                  reflect.ValueOf(models.ListAllProjects),
+		"ListIntegrationCalendars":                         reflect.ValueOf(models.ListIntegrationCalendars),
 		"ListIntegrationIssues":                            reflect.ValueOf(models.ListIntegrationIssues),
 		"ListIntegrationRepositories":                      reflect.ValueOf(models.ListIntegrationRepositories),
 		"ListInviteLinksAsAdmin":                           reflect.ValueOf(models.ListInviteLinksAsAdmin),
@@ -746,6 +748,9 @@ func init() {
 		"HandleUserDataExport":                         reflect.ValueOf((*models.HandleUserDataExport)(nil)),
 		"IntegrationAccess":                            reflect.ValueOf((*models.IntegrationAccess)(nil)),
 		"IntegrationAccount":                           reflect.ValueOf((*models.IntegrationAccount)(nil)),
+		"IntegrationAccountProvider":                   reflect.ValueOf((*models.IntegrationAccountProvider)(nil)),
+		"IntegrationCalendar":                          reflect.ValueOf((*models.IntegrationCalendar)(nil)),
+		"IntegrationCalendarProvider":                  reflect.ValueOf((*models.IntegrationCalendarProvider)(nil)),
 		"IntegrationFetchError":                        reflect.ValueOf((*models.IntegrationFetchError)(nil)),
 		"IntegrationFetchRequest":                      reflect.ValueOf((*models.IntegrationFetchRequest)(nil)),
 		"IntegrationFetchResult":                       reflect.ValueOf((*models.IntegrationFetchResult)(nil)),
@@ -913,10 +918,64 @@ func init() {
 		"WebhookPayload":                               reflect.ValueOf((*models.WebhookPayload)(nil)),
 
 		// interface wrapper definitions
-		"_IntegrationIssueProvider": reflect.ValueOf((*_code_vikunja_io_api_pkg_models_IntegrationIssueProvider)(nil)),
-		"_IntegrationOAuthProvider": reflect.ValueOf((*_code_vikunja_io_api_pkg_models_IntegrationOAuthProvider)(nil)),
-		"_IntegrationProvider":      reflect.ValueOf((*_code_vikunja_io_api_pkg_models_IntegrationProvider)(nil)),
+		"_IntegrationAccountProvider":  reflect.ValueOf((*_code_vikunja_io_api_pkg_models_IntegrationAccountProvider)(nil)),
+		"_IntegrationCalendarProvider": reflect.ValueOf((*_code_vikunja_io_api_pkg_models_IntegrationCalendarProvider)(nil)),
+		"_IntegrationIssueProvider":    reflect.ValueOf((*_code_vikunja_io_api_pkg_models_IntegrationIssueProvider)(nil)),
+		"_IntegrationOAuthProvider":    reflect.ValueOf((*_code_vikunja_io_api_pkg_models_IntegrationOAuthProvider)(nil)),
+		"_IntegrationProvider":         reflect.ValueOf((*_code_vikunja_io_api_pkg_models_IntegrationProvider)(nil)),
 	}
+}
+
+// _code_vikunja_io_api_pkg_models_IntegrationAccountProvider is an interface wrapper for IntegrationAccountProvider type
+type _code_vikunja_io_api_pkg_models_IntegrationAccountProvider struct {
+	IValue           interface{}
+	WFetch           func(ctx context.Context, req *models.IntegrationFetchRequest) (*models.IntegrationFetchResult, error)
+	WName            func() string
+	WNormalizeServer func(server string) (string, error)
+	WValidateConfig  func(config map[string]any, hasCredential bool) error
+}
+
+func (W _code_vikunja_io_api_pkg_models_IntegrationAccountProvider) Fetch(ctx context.Context, req *models.IntegrationFetchRequest) (*models.IntegrationFetchResult, error) {
+	return W.WFetch(ctx, req)
+}
+func (W _code_vikunja_io_api_pkg_models_IntegrationAccountProvider) Name() string { return W.WName() }
+func (W _code_vikunja_io_api_pkg_models_IntegrationAccountProvider) NormalizeServer(server string) (string, error) {
+	return W.WNormalizeServer(server)
+}
+func (W _code_vikunja_io_api_pkg_models_IntegrationAccountProvider) ValidateConfig(config map[string]any, hasCredential bool) error {
+	return W.WValidateConfig(config, hasCredential)
+}
+
+// _code_vikunja_io_api_pkg_models_IntegrationCalendarProvider is an interface wrapper for IntegrationCalendarProvider type
+type _code_vikunja_io_api_pkg_models_IntegrationCalendarProvider struct {
+	IValue            interface{}
+	WBelongsToAccount func(config map[string]any, access *models.IntegrationAccess) (bool, error)
+	WFetch            func(ctx context.Context, req *models.IntegrationFetchRequest) (*models.IntegrationFetchResult, error)
+	WListCalendars    func(ctx context.Context, access *models.IntegrationAccess) ([]*models.IntegrationCalendar, error)
+	WName             func() string
+	WNormalizeServer  func(server string) (string, error)
+	WValidateConfig   func(config map[string]any, hasCredential bool) error
+	WValidateUsername func(username string) error
+}
+
+func (W _code_vikunja_io_api_pkg_models_IntegrationCalendarProvider) BelongsToAccount(config map[string]any, access *models.IntegrationAccess) (bool, error) {
+	return W.WBelongsToAccount(config, access)
+}
+func (W _code_vikunja_io_api_pkg_models_IntegrationCalendarProvider) Fetch(ctx context.Context, req *models.IntegrationFetchRequest) (*models.IntegrationFetchResult, error) {
+	return W.WFetch(ctx, req)
+}
+func (W _code_vikunja_io_api_pkg_models_IntegrationCalendarProvider) ListCalendars(ctx context.Context, access *models.IntegrationAccess) ([]*models.IntegrationCalendar, error) {
+	return W.WListCalendars(ctx, access)
+}
+func (W _code_vikunja_io_api_pkg_models_IntegrationCalendarProvider) Name() string { return W.WName() }
+func (W _code_vikunja_io_api_pkg_models_IntegrationCalendarProvider) NormalizeServer(server string) (string, error) {
+	return W.WNormalizeServer(server)
+}
+func (W _code_vikunja_io_api_pkg_models_IntegrationCalendarProvider) ValidateConfig(config map[string]any, hasCredential bool) error {
+	return W.WValidateConfig(config, hasCredential)
+}
+func (W _code_vikunja_io_api_pkg_models_IntegrationCalendarProvider) ValidateUsername(username string) error {
+	return W.WValidateUsername(username)
 }
 
 // _code_vikunja_io_api_pkg_models_IntegrationIssueProvider is an interface wrapper for IntegrationIssueProvider type
