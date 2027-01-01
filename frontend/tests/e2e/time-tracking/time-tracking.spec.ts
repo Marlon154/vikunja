@@ -1,9 +1,11 @@
 import {test, expect} from '../../support/fixtures'
 import type {APIRequestContext, Page, Locator} from '@playwright/test'
 
+import {BucketFactory} from '../../factories/bucket'
 import {ProjectFactory} from '../../factories/project'
 import {ProjectViewFactory} from '../../factories/project_view'
 import {TaskFactory} from '../../factories/task'
+import {TaskBucketFactory} from '../../factories/task_buckets'
 import {TimeEntryFactory} from '../../factories/time_entry'
 import {LicenseFactory} from '../../factories/license'
 import {UserFactory} from '../../factories/user'
@@ -714,6 +716,84 @@ test.describe('Time tracking', () => {
 			})
 		})
 
+		test('starts and stops a timer on a board card', async ({authenticatedPage: page, apiContext, userToken}) => {
+			const [{views}] = await createProjects(1)
+			const [bucket] = await BucketFactory.create(1, {project_view_id: views[3].id})
+			const tasks = await TaskFactory.create(3, {
+				title: (i: number) => ['Write report', 'Review report', 'Old report'][i - 1],
+				done: (i: number) => i === 3,
+			})
+			for (const [index, {id}] of tasks.entries()) {
+				await TaskBucketFactory.create(1, {
+					task_id: id,
+					bucket_id: bucket.id,
+					project_view_id: views[3].id,
+				}, index === 0)
+			}
+			const cardOf = (title: string) => page.locator('.kanban .task').filter({hasText: title})
+			await page.goto(`/projects/1/${views[3].id}`)
+			await expect(cardOf('Old report')).toBeVisible()
+			await expect(cardOf('Old report').locator('[data-cy="taskTimer"]')).toHaveCount(0)
+
+			await cardOf('Write report').getByRole('button', {name: 'Start timer for Write report'}).click()
+			const stop = cardOf('Write report').getByRole('button', {name: 'Stop timer for Write report'})
+			await expect(stop).toContainText(/\d\d:\d\d/)
+			await expect(page).toHaveURL(new RegExp(`/projects/1/${views[3].id}$`))
+			await page.reload()
+			await expect(stop).toBeVisible()
+			await expect(cardOf('Write report')).toHaveClass(/is-tracked/)
+			await expect(cardOf('Review report')).not.toHaveClass(/is-tracked/)
+
+			// Starting another card ends the first timer.
+			await cardOf('Review report').getByRole('button', {name: 'Start timer for Review report'}).click()
+			await expect(cardOf('Review report')).toHaveClass(/is-tracked/)
+			await expect(cardOf('Write report')).not.toHaveClass(/is-tracked/)
+			await cardOf('Review report').getByRole('button', {name: 'Stop timer for Review report'}).click()
+			await expect(page.locator('[data-cy="timerBadge"]')).not.toBeVisible()
+
+			const entries = await storedEntries(apiContext, userToken)
+			expect(entries.map((entry: {task_id: number, end_time: string | null}) => ({
+				task_id: entry.task_id,
+				running: entry.end_time === null,
+			})).sort((a: {task_id: number}, b: {task_id: number}) => a.task_id - b.task_id)).toEqual([
+				{
+					task_id: tasks[0].id,
+					running: false,
+				},
+				{
+					task_id: tasks[1].id,
+					running: false,
+				},
+			])
+		})
+
+		test('stops a timer with a comment on a card, even once the task is done', async ({authenticatedPage: page}) => {
+			const [{views}] = await createProjects(1)
+			const [bucket] = await BucketFactory.create(1, {project_view_id: views[3].id})
+			const [task] = await TaskFactory.create(1, {title: 'Write report'})
+			await TaskBucketFactory.create(1, {
+				task_id: task.id,
+				bucket_id: bucket.id,
+				project_view_id: views[3].id,
+			})
+			await TimeEntryFactory.create(1, {
+				task_id: task.id,
+				comment: 'First draft',
+				end_time: null,
+			}, false)
+			await page.goto(`/projects/1/${views[3].id}`)
+
+			const card = page.locator('.kanban .task')
+			await card.getByRole('checkbox').click()
+			await expect(card.getByRole('checkbox')).toBeChecked()
+			await card.getByRole('button', {name: 'Stop timer for Write report'}).click()
+			await expect(card.locator('[data-cy="taskTimer"]')).toHaveCount(0)
+			await expect(page.locator('[data-cy="timerBadge"]')).not.toBeVisible()
+			await page.reload()
+			await expect(card).toBeVisible()
+			await expect(page.locator('[data-cy="timerBadge"]')).not.toBeVisible()
+		})
+
 		test('starts a finished entry again', async ({authenticatedPage: page, apiContext, userToken}) => {
 			await ProjectFactory.create(1, {title: 'P'}, false)
 			await TaskFactory.create(1, {
@@ -750,6 +830,20 @@ test.describe('Time tracking', () => {
 
 			await page.goto('/time-tracking')
 			await expect(page.locator('[data-cy="addTimeEntry"]')).not.toBeVisible()
+		})
+
+		test('offers no timer on a board card', async ({authenticatedPage: page}) => {
+			const [{views}] = await createProjects(1)
+			const [bucket] = await BucketFactory.create(1, {project_view_id: views[3].id})
+			const [task] = await TaskFactory.create(1, {project_id: 1})
+			await TaskBucketFactory.create(1, {
+				task_id: task.id,
+				bucket_id: bucket.id,
+				project_view_id: views[3].id,
+			})
+			await page.goto(`/projects/1/${views[3].id}`)
+			await expect(page.locator('.kanban .task').getByRole('checkbox')).toBeVisible()
+			await expect(page.locator('[data-cy="taskTimer"]')).toHaveCount(0)
 		})
 	})
 })

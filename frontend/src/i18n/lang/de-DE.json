@@ -1814,6 +1814,7 @@
 			"subtaskOf": "Unteraufgabe von {task}",
 			"waitingFor": "Wartet auf {task}",
 			"subtasksDone": "{done} von {total} Unteraufgaben erledigt",
+			"subtasksDoneShort": "{done} von {total}",
 			"drag": {
 				"makeSubtask": "Als Unteraufgabe",
 				"doAfter": "Erledigen nach",

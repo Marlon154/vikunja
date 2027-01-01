@@ -1839,6 +1839,7 @@
       "subtaskOf": "Subtask of {task}",
       "waitingFor": "Waiting for {task}",
       "subtasksDone": "{done} of {total} subtasks done",
+      "subtasksDoneShort": "{done} of {total}",
       "drag": {
         "makeSubtask": "Make subtask",
         "doAfter": "Do after",

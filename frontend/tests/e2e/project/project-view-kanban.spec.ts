@@ -1,3 +1,4 @@
+import {devices} from '@playwright/test'
 import {readFile} from 'node:fs/promises'
 import {test, expect} from '../../support/fixtures'
 import {clickTaskAction} from '../../support/taskDetail'
@@ -376,7 +377,7 @@ test.describe('Project View Kanban', () => {
 		await card.getByRole('link', {name: task.title}).click({modifiers: ['ControlOrMeta']})
 		expect((await update).ok()).toBeTruthy()
 
-		await expect(card.locator('.kanban-card__done')).toBeVisible()
+		await expect(card.getByRole('checkbox', {name: `Mark '${task.title}' as done`})).toBeChecked()
 		await expect(page).toHaveURL(/\/projects\/1\/4/)
 		expect(page.context().pages()).toHaveLength(1)
 
@@ -385,6 +386,40 @@ test.describe('Project View Kanban', () => {
 		})
 		expect(stored.ok()).toBe(true)
 		expect((await stored.json()).done).toBe(true)
+	})
+
+	test('Completes and reopens a task with the circle on its card', async ({authenticatedPage: page, apiContext, userToken}) => {
+		const [task] = await createTaskWithBuckets(buckets, 1)
+		const storedDone = async () => {
+			const stored = await apiContext.get(`tasks/${task.id}`, {
+				headers: {Authorization: `Bearer ${userToken}`},
+			})
+			return (await stored.json()).done
+		}
+		await page.goto('/projects/1/4')
+
+		const circle = page.locator('.kanban .task').getByRole('checkbox', {name: `Mark '${task.title}' as done`})
+		await expect(circle).not.toBeChecked()
+		await circle.click()
+		await expect(circle).toBeChecked()
+		await expect(page).toHaveURL(/\/projects\/1\/4$/)
+		expect(await storedDone()).toBe(true)
+
+		await page.reload()
+		await expect(circle).toBeChecked()
+		await expect(page.locator('.kanban .task').getByRole('link', {name: task.title}))
+			.toHaveCSS('text-decoration-line', 'line-through')
+		await circle.focus()
+		await page.keyboard.press('Space')
+		await expect(circle).not.toBeChecked()
+		expect(await storedDone()).toBe(false)
+	})
+
+	test('Shows the planned duration on a card', async ({authenticatedPage: page}) => {
+		const {view} = await createSingleTaskInBucket(1, {duration: 5400})
+		await page.goto(`/projects/1/${view.id}`)
+
+		await expect(page.locator('.kanban .task .duration')).toContainText('1h 30m')
 	})
 
 	test('Marks a task done and moves its card into the done bucket', async ({authenticatedPage: page, apiContext, userToken}) => {
@@ -721,5 +756,29 @@ test.describe('Project View Kanban', () => {
 		await expect(limitSpan).toContainText('2/2')
 		await expect(limitSpan.locator('svg')).toBeVisible()
 		await expect(limitSpan).toContainText('Limit reached')
+	})
+})
+
+test.describe('Project View Kanban on a touch device', () => {
+	const {defaultBrowserType, ...phone} = devices['Pixel 7']
+	test.use(phone)
+
+	// The drag handle covers the whole card there.
+	test('Completes a task by tapping next to the circle on its card', async ({authenticatedPage: page}) => {
+		const {task, view} = await createSingleTaskInBucket()
+		await page.goto(`/projects/1/${view.id}`)
+
+		const circle = page.locator('.kanban .task').getByRole('checkbox', {name: `Mark '${task.title}' as done`})
+		await circle.tap({
+			position: {
+				x: 28,
+				y: 28,
+			},
+		})
+
+		await expect(circle).toBeChecked()
+		await expect(page).toHaveURL(new RegExp(`/projects/1/${view.id}$`))
+		await page.reload()
+		await expect(circle).toBeChecked()
 	})
 })

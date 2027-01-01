@@ -180,7 +180,7 @@ test.describe('Holding a dragged task on another one', () => {
 		await expect.poll(() => relationsOf(apiContext, userToken, 3)).toEqual({parenttask: [1]})
 		await expect(column.locator('.task-item h3')).toHaveText(['Renovate', 'Order curtains', 'Buy paint'])
 		await expect(column.locator('.task-item.is-subtask h3')).toHaveText(['Order curtains'])
-		await expect(card(page, 'Renovate').locator('.subtask-count')).toContainText('0/1')
+		await expect(card(page, 'Renovate').locator('.subtask-count')).toContainText('0 of 1')
 
 		// In another column it names its parent instead.
 		await dragOnto(page, card(page, 'Order curtains'), card(page, 'Paint walls'), 0, 0.7)
