@@ -111,7 +111,8 @@ func addTaskSumsToProgress(s *xorm.Session, projectIDs []int64, byProject map[in
 	}
 	rows := []*ProjectProgress{}
 	// The builder does not know the placeholder in the select list, which comes before its own.
-	err = s.SQL(query, append([]any{time.Now()}, args...)...).Find(&rows)
+	// Arguments of raw SQL are not converted to the timezone of the database.
+	err = s.SQL(query, append([]any{time.Now().UTC()}, args...)...).Find(&rows)
 	if err != nil {
 		return err
 	}
