@@ -1,5 +1,7 @@
 import dayjs from 'dayjs'
 
+import {daysBetween} from '@/helpers/taskDates'
+
 function minutesOfDay(date: dayjs.Dayjs): number {
 	return date.hour() * 60 + date.minute()
 }
@@ -13,7 +15,7 @@ function minutesOfDay(date: dayjs.Dayjs): number {
 export function moveEndWithStart(end: Date, previousStart: Date, nextStart: Date): Date {
 	const from = dayjs(previousStart)
 	const to = dayjs(nextStart)
-	const days = to.startOf('day').diff(from.startOf('day'), 'day')
+	const days = daysBetween(from, to)
 	const minutes = minutesOfDay(to) - minutesOfDay(from)
 	return dayjs(end).add(days, 'day').add(minutes, 'minute').toDate()
 }

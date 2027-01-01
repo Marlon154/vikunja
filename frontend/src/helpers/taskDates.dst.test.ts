@@ -3,6 +3,7 @@ process.env.TZ = 'America/Santiago'
 import {describe, expect, it} from 'vitest'
 
 import {daysBetween, moveTaskTo} from './taskDates'
+import {moveEndWithStart} from './time/moveEndWithStart'
 
 // Clocks go forward at midnight, so 2026-09-06 begins at 01:00 and has 23 hours.
 const shortDay = (hour: number) => new Date(2026, 8, 6, hour)
@@ -26,5 +27,9 @@ describe('where the clocks change at midnight', () => {
 			end_date: nextDay(11).toISOString(),
 			due_date: nextDay(17).toISOString(),
 		})
+	})
+
+	it('moves the end along with the start', () => {
+		expect(moveEndWithStart(shortDay(11), shortDay(10), nextDay(10))).toEqual(nextDay(11))
 	})
 })

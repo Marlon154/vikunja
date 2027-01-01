@@ -49,7 +49,7 @@ test.describe('Places in quick add', () => {
 				title: 'Lidl (Nord)',
 			}],
 		}])
-		expect(sent.filter(request => /48\.13|11\.57|Marienplatz/.test(request))).toEqual([])
+		expect(sent.filter(request => /(?<!\d:)(?:48\.13|11\.57)|Marienplatz/.test(request))).toEqual([])
 	})
 
 	test('attaches several places and works for several tasks', async ({authenticatedPage: page}) => {

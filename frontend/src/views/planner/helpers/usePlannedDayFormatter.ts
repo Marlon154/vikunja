@@ -1,8 +1,7 @@
 import {computed} from 'vue'
-import dayjs from 'dayjs'
 
 import {useGlobalNow} from '@/composables/useGlobalNow'
-import {hasTimeOfDay} from '@/helpers/taskDates'
+import {daysBetween, hasTimeOfDay} from '@/helpers/taskDates'
 import {formatDate} from '@/helpers/time/formatDate'
 import {usePlannerTimeFormatter} from './usePlannerTimeFormatter'
 
@@ -11,7 +10,7 @@ export function usePlannedDayFormatter() {
 	const {now} = useGlobalNow()
 	const formatTime = usePlannerTimeFormatter()
 	return computed(() => (date: Date) => {
-		const days = dayjs(date).startOf('day').diff(dayjs(now.value).startOf('day'), 'day')
+		const days = daysBetween(now.value, date)
 		const day = formatDate(date, Math.abs(days) < 7 ? 'ddd' : 'll')
 		return hasTimeOfDay(date) ? `${day} ${formatTime.value(date)}` : day
 	})
