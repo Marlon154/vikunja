@@ -74,6 +74,8 @@ type integrationItemValues struct {
 	Done      bool  `json:"done"`
 	// Detached items went missing because the settings changed, so their task must not be completed.
 	Detached bool `json:"detached,omitempty"`
+	// Over items are gone for good, but the owner can't change their task.
+	Over bool `json:"over,omitempty"`
 }
 
 func integrationTimestamp(date time.Time) int64 {
@@ -566,12 +568,9 @@ func (p *ProjectIntegration) getOpenEventIDs() ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	// Tasks the owner can't change are never completed. Don't search the calendar for their events forever, a successful
-	// sync after the end already did. Keep a day to spare.
-	endedAfter := p.LastSuccessAt.AddDate(0, 0, -1).Unix()
 	ids := []string{}
 	for _, item := range items {
-		if item.Synced.EndDate != 0 && item.Synced.EndDate > endedAfter {
+		if item.Synced.EndDate != 0 && !item.Synced.Over {
 			ids = append(ids, item.ExternalID)
 		}
 	}
@@ -622,6 +621,13 @@ func (p *ProjectIntegration) completeMissingItems(s *xorm.Session, owner *user.U
 		}
 		if err := item.updateTask(s, owner, missing, "", values); err != nil {
 			return err
+		}
+		// Otherwise providers would search the whole calendar for it on every sync.
+		if !item.Synced.Done && !item.Synced.Over {
+			item.Synced.Over = true
+			if _, err := s.ID(item.ID).Cols("synced").Update(item); err != nil {
+				return err
+			}
 		}
 	}
 	return nil

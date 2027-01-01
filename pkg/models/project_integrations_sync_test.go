@@ -1034,13 +1034,6 @@ func TestSyncDueIntegrations_Complete(t *testing.T) {
 			open, err = req.OpenEvents()
 			return &IntegrationFetchResult{Complete: true}, err
 		}
-		// As if the event ended during a long pause, so it could have been postponed in the meantime.
-		inTestSession(t, func(s *xorm.Session) {
-			_, err := s.ID(1).Cols("last_success_at").NoAutoTime().Update(&ProjectIntegration{
-				LastSuccessAt: time.Now().Add(-20 * 24 * time.Hour),
-			})
-			require.NoError(t, err)
-		})
 		syncTestIntegration(t, 1)
 		assert.Equal(t, []string{"ended"}, open)
 
@@ -1055,6 +1048,30 @@ func TestSyncDueIntegrations_Complete(t *testing.T) {
 		assert.Empty(t, open)
 		task, _ = getImportedTask(t, "ended")
 		assert.True(t, task.Done)
+	})
+	t.Run("events which are only found later in the calendar stay open after their old end", func(t *testing.T) {
+		provider := setupIntegrationTest(t)
+		// Providers don't return the new dates of an event which became private.
+		provider.fetch = serveAll(&ExternalTask{
+			ID:      "postponed",
+			Title:   "Postponed",
+			EndDate: time.Now().Add(-10 * 24 * time.Hour),
+		})
+		syncTestIntegration(t, 1)
+
+		provider.fetch = func(req *IntegrationFetchRequest) (*IntegrationFetchResult, error) {
+			open, err := req.OpenEvents()
+			return &IntegrationFetchResult{
+				Complete: true,
+				Kept:     open,
+			}, err
+		}
+		for range 2 {
+			integration := syncTestIntegration(t, 1)
+			require.Empty(t, integration.LastError)
+			task, _ := getImportedTask(t, "postponed")
+			assert.False(t, task.Done)
+		}
 	})
 	t.Run("reopened by the user", func(t *testing.T) {
 		provider := setupIntegrationTest(t)

@@ -120,8 +120,8 @@ type IntegrationFetchRequest struct {
 	// new credential, so it is not lost when the sync fails afterwards.
 	SaveCredential func(credential string) error
 	// OpenEvents returns the ids of all imported items with an end date which are not done, except for those which
-	// ended long before the last successful sync. Providers which only read a period have to look for the missing
-	// ones later in the calendar, because their event can be postponed.
+	// were already found to be over but have a task the owner can't change. Providers which only read a period have to
+	// look for the missing ones later in the calendar, because their event can be postponed.
 	OpenEvents func() ([]string, error)
 }
 
