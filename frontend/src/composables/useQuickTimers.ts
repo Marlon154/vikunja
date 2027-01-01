@@ -41,10 +41,14 @@ export function useTimerActions() {
 		})
 	}
 
-	function toggle(target: TimerTarget) {
+	function stop() {
 		if (isPending.value) return
+		stopMutation.mutate(undefined)
+	}
+
+	function toggle(target: TimerTarget) {
 		if (isRunning(target)) {
-			stopMutation.mutate(undefined)
+			stop()
 		} else {
 			start(target)
 		}
@@ -54,6 +58,7 @@ export function useTimerActions() {
 		isPending,
 		isRunning,
 		start,
+		stop,
 		toggle,
 	}
 }

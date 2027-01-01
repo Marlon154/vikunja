@@ -2361,6 +2361,8 @@
 	"timeTracking": {
 		"title": "Zeiterfassung",
 		"stop": "Timer stoppen",
+		"startForTask": "Timer für „{task}“ starten",
+		"stopForTask": "Timer für „{task}“ stoppen",
 		"running": "Timer läuft",
 		"logTime": "Zeit buchen",
 		"editEntry": "Eintrag bearbeiten",

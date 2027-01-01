@@ -2360,6 +2360,8 @@
   "timeTracking": {
     "title": "Time tracking",
     "stop": "Stop timer",
+    "startForTask": "Start timer for {task}",
+    "stopForTask": "Stop timer for {task}",
     "running": "Timer running",
     "logTime": "Log time",
     "editEntry": "Edit entry",
