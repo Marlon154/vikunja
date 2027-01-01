@@ -587,6 +587,10 @@ func (p *ProjectIntegration) completeMissingItems(s *xorm.Session, owner *user.U
 	for _, external := range page.Tasks {
 		present[cleanExternalTask(external).ID] = true
 	}
+	finished := make(map[string]bool, len(page.Finished))
+	for _, id := range page.Finished {
+		finished[id] = true
+	}
 
 	items, err := p.getOpenItems(s)
 	if err != nil {
@@ -598,7 +602,7 @@ func (p *ProjectIntegration) completeMissingItems(s *xorm.Session, owner *user.U
 			continue
 		}
 		// These never come back, so their tasks would stay open forever.
-		over := item.Synced.EndDate != 0 && item.Synced.EndDate <= now
+		over := finished[item.ExternalID] || (item.Synced.EndDate != 0 && item.Synced.EndDate <= now)
 		if page.SettingsChanged && !over {
 			item.Synced.Detached = true
 			if _, err := s.ID(item.ID).Cols("synced").Update(item); err != nil {

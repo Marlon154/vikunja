@@ -973,6 +973,43 @@ func TestSyncDueIntegrations_Complete(t *testing.T) {
 		task, _ = getImportedTask(t, "running")
 		assert.True(t, task.Done)
 	})
+	t.Run("completes finished events", func(t *testing.T) {
+		for name, result := range map[string]*IntegrationFetchResult{
+			"unverified":       {Unverified: true},
+			"settings changed": {SettingsChanged: true},
+		} {
+			t.Run(name, func(t *testing.T) {
+				provider := setupIntegrationTest(t)
+				event := func(id string) *ExternalTask {
+					return &ExternalTask{
+						ID:      id,
+						Title:   id,
+						EndDate: time.Now().Add(time.Hour),
+					}
+				}
+				provider.fetch = serveAll(event("cancelled"), event("missing"), event("kept"))
+				syncTestIntegration(t, 1)
+
+				result.Complete = true
+				result.Kept = []string{"kept"}
+				result.Finished = []string{"cancelled", "kept", "never imported"}
+				provider.fetch = func(*IntegrationFetchRequest) (*IntegrationFetchResult, error) {
+					return result, nil
+				}
+				integration := syncTestIntegration(t, 1)
+				require.Empty(t, integration.LastError)
+
+				task, _ := getImportedTask(t, "cancelled")
+				assert.True(t, task.Done)
+				task, _ = getImportedTask(t, "missing")
+				assert.False(t, task.Done)
+				task, _ = getImportedTask(t, "kept")
+				assert.False(t, task.Done)
+				_, exists := getImportedTask(t, "never imported")
+				assert.False(t, exists)
+			})
+		}
+	})
 	t.Run("ended events are not looked for again", func(t *testing.T) {
 		provider := setupIntegrationTest(t)
 		ended := &ExternalTask{

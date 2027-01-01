@@ -469,6 +469,32 @@ func TestProvider_Fetch(t *testing.T) {
 		assert.Len(t, failed.result.Tasks, 1)
 		assert.True(t, failed.result.Unverified)
 	})
+	t.Run("private and cancelled", func(t *testing.T) {
+		fake := newFakeMicrosoft(t)
+		fake.events = append(fake.events, testEvent("1", nil))
+		before := fake.fetch(t, testCredential(t, valid), map[string]any{})
+		require.NoError(t, before.err)
+		require.Len(t, before.result.Tasks, 1)
+		id := before.result.Tasks[0].ID
+		fake.openEvents = []string{id}
+		fake.graphRequests = nil
+		fake.events[0]["sensitivity"] = "private"
+		fake.events[0]["isCancelled"] = true
+
+		cancelled := fake.fetch(t, testCredential(t, valid), map[string]any{})
+		require.NoError(t, cancelled.err)
+		assert.Empty(t, cancelled.result.Tasks)
+		assert.Empty(t, cancelled.result.Kept)
+		assert.Equal(t, []string{id}, cancelled.result.Finished)
+		assert.Len(t, fake.graphRequests, 1, "must not ask for later events")
+
+		// Another event is missing, and it can't be found out why.
+		fake.openEvents = append(fake.openEvents, "other")
+		cancelled = fake.fetch(t, testCredential(t, valid), map[string]any{})
+		require.NoError(t, cancelled.err)
+		assert.Equal(t, []string{id}, cancelled.result.Finished)
+		assert.True(t, cancelled.result.Unverified)
+	})
 	t.Run("series", func(t *testing.T) {
 		fake := newFakeMicrosoft(t)
 		occurrence := func(id string, originalStart string) map[string]any {

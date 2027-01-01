@@ -241,7 +241,9 @@ func addEvents(events []*event, parsed *settings, location *time.Location, only 
 		case only != nil && !only[task.ID]:
 		// Anything Microsoft doesn't explicitly call normal stays private.
 		case e.Sensitivity != "normal" && !parsed.IncludePrivate:
-			if !task.Done {
+			if task.Done {
+				result.Finished = append(result.Finished, task.ID)
+			} else {
 				result.Kept = append(result.Kept, task.ID)
 			}
 		default:

@@ -139,6 +139,9 @@ type IntegrationFetchResult struct {
 	// Kept are the ids of items which still exist, but can't or must not be imported, for example because they are
 	// broken or private. With a Complete result, tasks which were imported from them before are left as they are.
 	Kept []string
+	// Finished are the ids of events which the service returned as cancelled or over and which are not in Tasks. With a
+	// Complete result, their tasks get completed even if it is Unverified or the settings changed.
+	Finished []string
 	// Unverified means the provider could not find out whether missing events were postponed. Tasks of those which
 	// did not end yet are left as they are until the next sync.
 	Unverified bool
@@ -148,7 +151,7 @@ type IntegrationFetchResult struct {
 	SettingsChanged bool
 }
 
-// Missing returns which of the ids are not in the result.
+// Missing returns for which of the ids the result says nothing.
 func (r *IntegrationFetchResult) Missing(ids []string) map[string]bool {
 	missing := make(map[string]bool, len(ids))
 	for _, id := range ids {
@@ -158,6 +161,9 @@ func (r *IntegrationFetchResult) Missing(ids []string) map[string]bool {
 		delete(missing, task.ID)
 	}
 	for _, id := range r.Kept {
+		delete(missing, id)
+	}
+	for _, id := range r.Finished {
 		delete(missing, id)
 	}
 	return missing

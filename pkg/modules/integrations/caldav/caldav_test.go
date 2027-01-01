@@ -701,6 +701,57 @@ func TestFetch_Postponed(t *testing.T) {
 		assert.Empty(t, result.Kept)
 		assert.False(t, result.Unverified)
 	})
+	t.Run("cancelled or over", func(t *testing.T) {
+		for name, changed := range map[string]string{
+			"cancelled":             event("DTSTART:20260611T080000Z", "STATUS:CANCELLED"),
+			"moved into the past":   event("DTSTART:20260610T080000Z", "DTEND:20260610T090000Z"),
+			"cancelled and private": event("DTSTART:20260611T080000Z", "STATUS:CANCELLED", "CLASS:PRIVATE"),
+		} {
+			t.Run(name, func(t *testing.T) {
+				fake, id := prepare(t)
+				fake.events = []string{changed}
+
+				result, err := fake.fetch(t, nil, "")
+
+				require.NoError(t, err)
+				assert.Empty(t, result.Tasks)
+				assert.Empty(t, result.Kept)
+				assert.Equal(t, []string{id}, result.Finished)
+				assert.Len(t, fake.requests, 3, "must not ask for later events")
+
+				// Another event is missing, and it can't be found out why.
+				fake.openEvents = append(fake.openEvents, "other")
+				fake.laterStatus = http.StatusInternalServerError
+				result, err = fake.fetch(t, nil, "")
+
+				require.NoError(t, err)
+				assert.Equal(t, []string{id}, result.Finished)
+				assert.True(t, result.Unverified)
+			})
+		}
+	})
+	t.Run("postponed and cancelled", func(t *testing.T) {
+		fake, id := prepare(t)
+		fake.events = nil
+		fake.later = []string{event("DTSTART:20260816T080000Z", "STATUS:CANCELLED")}
+
+		result, err := fake.fetch(t, nil, "")
+
+		require.NoError(t, err)
+		assert.Empty(t, result.Tasks)
+		assert.Equal(t, []string{id}, result.Finished)
+	})
+	t.Run("ends before the search for later events starts", func(t *testing.T) {
+		fake, _ := prepare(t)
+		fake.events = nil
+		// Servers also return events of the day before. They are not over.
+		fake.later = []string{event("DTSTART:20260710T080000Z", "DTEND:20260710T090000Z")}
+
+		result, err := fake.fetch(t, nil, "")
+
+		require.NoError(t, err)
+		assert.Empty(t, result.Finished)
+	})
 	t.Run("later events can't be read", func(t *testing.T) {
 		fake, _ := prepare(t)
 		fake.events = []string{component("VEVENT", uidOther, "DTSTART:20260612T080000Z")}

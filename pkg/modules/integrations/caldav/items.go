@@ -53,9 +53,16 @@ func (r *itemReader) readEvents(data []string, now time.Time, until time.Time, k
 		task, err := r.eventTask(event)
 		switch {
 		case isDone(event):
+			if id := itemID(event); id != "" {
+				result.Finished = append(result.Finished, id)
+			}
 		case err != nil:
 			keepUnreadable(event, err, result)
 		case !task.EndDate.After(now):
+			// The search for known events starts in the future.
+			if known == nil {
+				result.Finished = append(result.Finished, task.ID)
+			}
 		case !r.isVisible(event):
 			result.Kept = append(result.Kept, task.ID)
 		case task.StartDate.Before(until) || known[task.ID]:
