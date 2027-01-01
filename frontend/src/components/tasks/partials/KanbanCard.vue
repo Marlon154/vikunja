@@ -109,7 +109,7 @@
 						:aria-label="$t('task.attributes.percentDone')"
 						is-primary
 					/>
-					<span aria-hidden="true">{{ Math.round(task.percent_done * 100) }}%</span>
+					<span aria-hidden="true">{{ toPercent(task.percent_done) }}%</span>
 				</div>
 
 				<SubtaskToggle
@@ -231,6 +231,7 @@ import TaskExternalLink from './TaskExternalLink.vue'
 import TaskTimerButton from '@/components/time-tracking/TaskTimerButton.vue'
 
 import {getHexColor, getTaskIdentifier} from '@/helpers/task'
+import {toPercent} from '@/helpers/progress'
 import {parentTasks} from '@/helpers/taskRelations'
 import {isRepeatingTask} from '@/helpers/repeat'
 import {isOverdue as isTaskOverdue} from '@/helpers/taskDates'
