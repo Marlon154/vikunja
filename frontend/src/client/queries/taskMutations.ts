@@ -29,7 +29,11 @@ import {
 	type TaskPositionWritable,
 	type Bucket,
 } from '@/client/generated'
-import {assertClientRequestContext, captureClientRequestContext} from '@/client/requestContext'
+import {
+	assertClientRequestContext,
+	captureClientRequestContext,
+	type ClientRequestContext,
+} from '@/client/requestContext'
 import {contextMutationOptions} from './contextMutation'
 import {allTasksQuery, selectorScope, taskKeys, type PaginatedTaskResponse, type TaskResponse} from './tasks'
 import {bucketKeys, kanbanKeys, normalizeBucket, type BoardData} from './kanban'
@@ -252,12 +256,19 @@ export type BulkUpdateTasksInput = {
 
 // A new due date moves the whole task, so its plan moves along: by a number of days of its own,
 // which the one request for all tasks can't say.
-async function movePlansAlong(before: TaskResponse[], due: Date): Promise<Map<number, Task>> {
+async function movePlansAlong(
+	before: TaskResponse[],
+	due: Date,
+	request: ClientRequestContext,
+): Promise<Map<number, Task>> {
 	const moved = new Map<number, Task>()
 	for (const task of before) {
 		const {due_date: _due, ...plan} = moveTaskTo(task, due)
 		if (Object.keys(plan).length > 0) {
-			moved.set(task.id, (await patchTasksRead({path: {task: task.id}, body: taskPatchBody(plan)})).data)
+			moved.set(task.id, await afterUpdateInFlight(task.id, async () => {
+				assertClientRequestContext(request)
+				return (await patchTasksRead({path: {task: task.id}, body: taskPatchBody(plan)})).data
+			}))
 		}
 	}
 	return moved
@@ -265,7 +276,7 @@ async function movePlansAlong(before: TaskResponse[], due: Date): Promise<Map<nu
 
 export function bulkUpdateTasksMutationOptions() {
 	return contextMutationOptions({
-		mutationFn: async ({target, values, labelChanges, tasks}: BulkUpdateTasksInput, {client}): Promise<Task[]> => {
+		mutationFn: async ({target, values, labelChanges, tasks}: BulkUpdateTasksInput, {client, request}): Promise<Task[]> => {
 			// Offline a query waits for the connection, so fetching the tasks below would hang and then
 			// send the change whenever that is back.
 			if (isBrowserOffline()) throw new OfflineError()
@@ -282,7 +293,7 @@ export function bulkUpdateTasksMutationOptions() {
 			}
 			const updated = (await tasksBulkUpdate({body})).data.tasks ?? []
 			if (!due) return updated
-			const moved = await movePlansAlong(before, due)
+			const moved = await movePlansAlong(before, due, request)
 			return updated.map(task => moved.get(task.id ?? 0) ?? task)
 		},
 		onSuccess: (tasks, _input, client) => tasks.forEach(task => {
@@ -316,10 +327,14 @@ export function duplicateTaskMutationOptions() {
 
 export function favoriteTaskMutationOptions() {
 	return contextMutationOptions({
-		mutationFn: async (task: Task & Required<Pick<Task, 'id'>>) => (await patchTasksRead({
-			path: {task: task.id},
-			body: taskPatchBody({is_favorite: !task.is_favorite}),
-		})).data,
+		mutationFn: (task: Task & Required<Pick<Task, 'id'>>, {request}) =>
+			afterUpdateInFlight(task.id, async () => {
+				assertClientRequestContext(request)
+				return (await patchTasksRead({
+					path: {task: task.id},
+					body: taskPatchBody({is_favorite: !task.is_favorite}),
+				})).data
+			}),
 		rollbackKey: taskRollbackKey,
 		optimistic: {
 			queryKeys: ({id}, client) => taskQueryKeys(client, id),

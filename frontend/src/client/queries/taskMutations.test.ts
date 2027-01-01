@@ -16,6 +16,7 @@ import {
 	createTaskMutationOptions,
 	deleteTaskMutationOptions,
 	duplicateTaskMutationOptions,
+	favoriteTaskMutationOptions,
 	moveTaskMutationOptions,
 	removeTaskPlaceMutationOptions,
 	taskWriteBody,
@@ -423,6 +424,60 @@ describe('task mutations', () => {
 			const shown = {start_date: `2026-12-14T${hour}:00:00Z`, done: false}
 			expect(client.getQueryData<Task>(taskKeys.detail(1))).toMatchObject(shown)
 			expect(client.getQueryData<PaginatedTask>(key)?.items).toMatchObject([shown])
+		})
+
+		it('sends a favorite only after the save before it is answered', async () => {
+			const held = holdPatches()
+			const client = new QueryClient()
+			const done = update(client, {id: 1, done: true})
+			const favorite = client.getMutationCache()
+				.build(client, favoriteTaskMutationOptions())
+				.execute({id: 1, is_favorite: false})
+			const later = update(client, {id: 1, priority: 3})
+			await vi.waitFor(() => expect(sdk.patchTasksRead).toHaveBeenCalled())
+			await new Promise(resolve => setTimeout(resolve))
+			expect(held.map(({path}) => path)).toEqual(['/done'])
+
+			held[0].resolve()
+			await vi.waitFor(() => expect(held).toHaveLength(2))
+			expect(held[1].path).toBe('/is_favorite')
+
+			held[1].resolve()
+			await vi.waitFor(() => expect(held).toHaveLength(3))
+			expect(held[2].path).toBe('/priority')
+			held[2].resolve()
+			await Promise.all([done, favorite, later])
+		})
+
+		it('moves a plan along only after the save before it is answered', async () => {
+			const held = holdPatches()
+			const client = new QueryClient()
+			const at = (day: number, hour: number) => new Date(2026, 11, day, hour).toISOString()
+			sdk.tasksBulkUpdate.mockResolvedValue({data: {tasks: [{id: 1}]}})
+			const done = update(client, {id: 1, done: true})
+			const bulk = client.getMutationCache()
+				.build(client, bulkUpdateTasksMutationOptions())
+				.execute({
+					target: {
+						kind: 'ids',
+						taskIds: [1],
+					},
+					values: {due_date: at(18, 12)},
+					tasks: [normalizeTask({
+						id: 1,
+						start_date: at(14, 9),
+						due_date: at(15, 17),
+					})],
+				})
+			await vi.waitFor(() => expect(sdk.tasksBulkUpdate).toHaveBeenCalled())
+			await new Promise(resolve => setTimeout(resolve))
+			expect(held.map(({path}) => path)).toEqual(['/done'])
+
+			held[0].resolve()
+			await vi.waitFor(() => expect(held).toHaveLength(2))
+			expect(held[1].path).toBe('/start_date')
+			held[1].resolve()
+			await Promise.all([done, bulk])
 		})
 	})
 
