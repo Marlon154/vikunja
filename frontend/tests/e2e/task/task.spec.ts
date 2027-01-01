@@ -1230,6 +1230,34 @@ test.describe('Task', () => {
 			await expect(page.locator('.global-notification')).toContainText('Success')
 		})
 
+		test('A start date for a task with a due date leaves its end and duration empty', async ({
+			authenticatedPage: page,
+			apiContext,
+			userToken,
+		}) => {
+			const due = dayjs().add(5, 'day').hour(12).minute(0).second(0).millisecond(0).toISOString()
+			await TaskFactory.create(1, {
+				id: 1,
+				done: false,
+				due_date: due,
+			})
+			await page.goto('/tasks/1')
+			await page.waitForLoadState('networkidle')
+
+			const row = page.locator('.task-view .property-start-date')
+			await row.locator('.datepicker .show').click()
+			await page.locator('.datepicker .datepicker-popup button').filter({hasText: 'Tomorrow'}).click()
+			await page.locator('[data-cy="closeDatepicker"]').filter({hasText: 'Confirm'}).click()
+			await expect(page.locator('.global-notification')).toContainText('Success')
+
+			const response = await apiContext.get('tasks/1', {headers: {Authorization: `Bearer ${userToken}`}})
+			const saved = await response.json()
+			expect(new Date(saved.start_date).getTime()).toBeGreaterThan(Date.now())
+			expect(new Date(saved.due_date).toISOString()).toBe(due)
+			expect(saved.end_date).toBe('0001-01-01T00:00:00Z')
+			expect(saved.duration).toBe(0)
+		})
+
 		test('Can set a due date to a specific date for a task', async ({authenticatedPage: page}) => {
 			const tasks = await TaskFactory.create(1, {
 				id: 1,

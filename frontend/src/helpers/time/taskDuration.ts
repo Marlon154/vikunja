@@ -87,3 +87,18 @@ export function plannedBlockSeconds(task: TaskDates): number | null {
 	}
 	return Math.round(end.diff(start) / 1000)
 }
+
+/**
+ * Where the time slot of a task ends, by its start and duration: the end of the slot it has, and
+ * the one a start time without an end gets. null for a task without a slot or duration, and for a
+ * start at midnight, which is a day without a time.
+ */
+export function endFromDuration(task: TaskDates & {duration?: number}): Date | null {
+	const start = parseDateOrNull(task.start_date)
+	const startsAtATime = start !== null
+		&& !parseDateOrNull(task.end_date)
+		&& (start.getHours() !== 0 || start.getMinutes() !== 0)
+	return start !== null && task.duration && (startsAtATime || plannedBlockSeconds(task) !== null)
+		? new Date(start.getTime() + task.duration * 1000)
+		: null
+}
