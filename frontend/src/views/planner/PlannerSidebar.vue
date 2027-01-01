@@ -131,7 +131,7 @@
 
 		<ul class="task-list">
 			<li
-				v-for="task in grouped.tasks"
+				v-for="task in rows"
 				:key="task.id"
 				class="sidebar-task"
 				:class="{'is-completing': quickDone?.isLeaving(task, 'sidebar'), 'is-readonly': !access.canEdit(task), 'is-linked-task': relations?.isLinked(task)}"
@@ -174,6 +174,7 @@
 					<PlannerRelationMarks
 						:task="task"
 						:hide-parent="depthOf(task) > 0"
+						:has-subtasks-below="grouped.parents.has(task.id)"
 					/>
 					<span
 						v-if="task.percent_done > 0"
@@ -221,11 +222,12 @@ import {PLANNER_SIDEBAR_SORTS, type PlannerSidebarSort} from './helpers/usePlann
 import BaseButton from '@/components/base/BaseButton.vue'
 import FilterPopup from '@/components/project/partials/FilterPopup.vue'
 import PriorityLabel from '@/components/tasks/partials/PriorityLabel.vue'
+import {useCollapsedSubtasks} from '@/composables/useCollapsedSubtasks'
 import {useProjects} from '@/composables/useProjects'
 import {plannerTaskColor} from './helpers/taskColor'
+import {getDraggedTaskId, setDraggedTask} from './helpers/dragData'
 import {groupSubtasks} from '@/helpers/kanbanSubtasks'
 import {overdueAnchor} from './helpers/overdue'
-import {getDraggedTaskId, setDraggedTask} from './helpers/dragData'
 import {PLANNER_DRAG_FROM_SIDEBAR, PLANNER_PLACEMENT, PLANNER_QUICK_DONE, PLANNER_RELATIONS} from './helpers/types'
 import PlannerDoneCheck from './PlannerDoneCheck.vue'
 import PlannerRelationMarks from './PlannerRelationMarks.vue'
@@ -258,7 +260,9 @@ const relations = inject(PLANNER_RELATIONS, null)
 const access = usePlannerAccess()
 
 // Subtasks go right below their parent when that has no date either.
-const grouped = computed(() => groupSubtasks(props.tasks))
+const {isCollapsed} = useCollapsedSubtasks()
+const grouped = computed(() => groupSubtasks(props.tasks, isCollapsed))
+const rows = computed(() => grouped.value.tasks.filter(({id}) => !grouped.value.hidden.has(id)))
 const depthOf = (task: TaskResponse) => grouped.value.depths.get(task.id) ?? 0
 
 // Typed Record so adding a sort to PLANNER_SIDEBAR_SORTS without a label (or
@@ -532,6 +536,16 @@ function onDragStart(event: DragEvent, task: TaskResponse) {
 	:deep(.planner-mark.has-text) {
 		flex-basis: 100%;
 		order: 1;
+	}
+
+	@media (pointer: coarse) {
+		// Reaches past the button, which would make the row much taller at this size.
+		:deep(.subtask-toggle)::after {
+			content: '';
+			position: absolute;
+			inset-block: calc((100% - 2.75rem) / 2);
+			inset-inline: 0;
+		}
 	}
 
 	// Tame PriorityLabel's oversized Bulma .icon box and centre it inline.

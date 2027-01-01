@@ -7,7 +7,15 @@
 		<Icon icon="sitemap" />
 		<span class="planner-mark__text">{{ parents }}</span>
 	</span>
+	<!-- The row these marks are on opens the task with the same keys. -->
+	<SubtaskToggle
+		v-if="hasSubtasksBelow"
+		:task="task"
+		@keydown.enter.stop
+		@keydown.space.stop
+	/>
 	<SubtaskCount
+		v-else
 		:task="task"
 		class="planner-mark"
 	/>
@@ -27,6 +35,7 @@ import {computed, inject} from 'vue'
 
 import type {TaskResponse} from '@/client/queries/tasks'
 import SubtaskCount from '@/components/tasks/partials/SubtaskCount.vue'
+import SubtaskToggle from '@/components/tasks/partials/SubtaskToggle.vue'
 import {parentTasks} from '@/helpers/taskRelations'
 import {PLANNER_RELATIONS} from './helpers/types'
 
@@ -34,6 +43,8 @@ const props = defineProps<{
 	task: TaskResponse
 	/** The task is already shown below its parent. */
 	hideParent?: boolean
+	/** Its subtasks are listed below the task, which can be collapsed. */
+	hasSubtasksBelow?: boolean
 }>()
 
 const relations = inject(PLANNER_RELATIONS, null)
