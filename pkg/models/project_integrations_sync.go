@@ -295,6 +295,7 @@ func (p *ProjectIntegration) fetchPage(ctx context.Context, credential *string, 
 			*credential = renewed
 			return nil
 		},
+		OpenEvents: p.getOpenEventIDs,
 	})
 	if err != nil {
 		return nil, err
@@ -545,6 +546,35 @@ func (p *ProjectIntegration) linkSelectedItems(s *xorm.Session, items map[string
 	return nil
 }
 
+// getOpenItems returns all items which can still be completed.
+func (p *ProjectIntegration) getOpenItems(s *xorm.Session) ([]*ProjectIntegrationItem, error) {
+	items := []*ProjectIntegrationItem{}
+	err := s.Where("integration_id = ?", p.ID).
+		And(builder.In("task_id", builder.Select("id").From("tasks").Where(taskNotDeletedCond("tasks")))).
+		OrderBy("id ASC").
+		Find(&items)
+	return slices.DeleteFunc(items, func(item *ProjectIntegrationItem) bool {
+		return item.Synced.Done || item.Synced.Detached
+	}), err
+}
+
+func (p *ProjectIntegration) getOpenEventIDs() ([]string, error) {
+	s := db.NewSession()
+	defer s.Close()
+
+	items, err := p.getOpenItems(s)
+	if err != nil {
+		return nil, err
+	}
+	ids := []string{}
+	for _, item := range items {
+		if item.Synced.EndDate != 0 {
+			ids = append(ids, item.ExternalID)
+		}
+	}
+	return ids, nil
+}
+
 // completeMissingItems completes the tasks of all items which are not in the external service anymore.
 func (p *ProjectIntegration) completeMissingItems(s *xorm.Session, owner *user.User, page *IntegrationFetchResult) error {
 	present := make(map[string]bool, len(page.Tasks)+len(page.Kept))
@@ -555,16 +585,13 @@ func (p *ProjectIntegration) completeMissingItems(s *xorm.Session, owner *user.U
 		present[cleanExternalTask(external).ID] = true
 	}
 
-	items := []*ProjectIntegrationItem{}
-	err := s.Where("integration_id = ?", p.ID).
-		And(builder.In("task_id", builder.Select("id").From("tasks").Where(taskNotDeletedCond("tasks")))).
-		OrderBy("id ASC").
-		Find(&items)
+	items, err := p.getOpenItems(s)
 	if err != nil {
 		return err
 	}
+	now := time.Now().Unix()
 	for _, item := range items {
-		if present[item.ExternalID] || item.Synced.Done || item.Synced.Detached {
+		if present[item.ExternalID] {
 			continue
 		}
 		if page.SettingsChanged {
@@ -572,6 +599,9 @@ func (p *ProjectIntegration) completeMissingItems(s *xorm.Session, owner *user.U
 			if _, err := s.ID(item.ID).Cols("synced").Update(item); err != nil {
 				return err
 			}
+			continue
+		}
+		if page.Unverified && item.Synced.EndDate > now {
 			continue
 		}
 		values := item.Synced

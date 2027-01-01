@@ -44,7 +44,8 @@ type itemReader struct {
 	includePrivate bool
 }
 
-func (r *itemReader) readEvents(data []string, now time.Time, until time.Time, result *models.IntegrationFetchResult) error {
+// readEvents adds the events which start in the period, and the known ones also after it.
+func (r *itemReader) readEvents(data []string, now time.Time, until time.Time, known map[string]bool, result *models.IntegrationFetchResult) error {
 	for _, event := range readItems(data, componentEvent) {
 		if event.HasProperty(ics.ComponentPropertyRrule) || event.HasProperty(ics.ComponentPropertyRdate) {
 			return configError(errNotExpanded)
@@ -57,7 +58,7 @@ func (r *itemReader) readEvents(data []string, now time.Time, until time.Time, r
 		case !task.EndDate.After(now):
 		case !r.isVisible(event):
 			result.Kept = append(result.Kept, task.ID)
-		case task.StartDate.Before(until):
+		case task.StartDate.Before(until) || known[task.ID]:
 			result.Tasks = append(result.Tasks, task)
 		}
 	}

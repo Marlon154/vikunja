@@ -923,6 +923,56 @@ func TestSyncDueIntegrations_Complete(t *testing.T) {
 		task, _ = getImportedTask(t, "first")
 		assert.True(t, task.Done)
 	})
+	t.Run("missing events which could be postponed", func(t *testing.T) {
+		provider := setupIntegrationTest(t)
+		running := &ExternalTask{
+			ID:      "running",
+			Title:   "Running",
+			EndDate: time.Now().Add(time.Hour),
+		}
+		over := &ExternalTask{
+			ID:      "over",
+			Title:   "Over",
+			EndDate: time.Now().Add(-time.Hour),
+		}
+		trashed := &ExternalTask{
+			ID:      "trashed",
+			Title:   "Trashed",
+			EndDate: time.Now().Add(time.Hour),
+		}
+		provider.fetch = serveAll(first, running, over, trashed)
+		syncTestIntegration(t, 1)
+		task, _ := getImportedTask(t, "trashed")
+		inTestSession(t, func(s *xorm.Session) {
+			require.NoError(t, task.Delete(s, &user.User{ID: 1}))
+		})
+
+		var open []string
+		unverified := true
+		provider.fetch = func(req *IntegrationFetchRequest) (result *IntegrationFetchResult, err error) {
+			open, err = req.OpenEvents()
+			return &IntegrationFetchResult{
+				Complete:   true,
+				Unverified: unverified,
+			}, err
+		}
+		integration := syncTestIntegration(t, 1)
+		require.Empty(t, integration.LastError)
+
+		assert.ElementsMatch(t, []string{"running", "over"}, open)
+		task, _ = getImportedTask(t, "running")
+		assert.False(t, task.Done)
+		task, _ = getImportedTask(t, "over")
+		assert.True(t, task.Done)
+		task, _ = getImportedTask(t, "first")
+		assert.True(t, task.Done)
+
+		unverified = false
+		syncTestIntegration(t, 1)
+		assert.Equal(t, []string{"running"}, open)
+		task, _ = getImportedTask(t, "running")
+		assert.True(t, task.Done)
+	})
 	t.Run("reopened by the user", func(t *testing.T) {
 		provider := setupIntegrationTest(t)
 		provider.fetch = serveAll(first)

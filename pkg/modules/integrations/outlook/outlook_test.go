@@ -35,11 +35,19 @@ import (
 	"golang.org/x/oauth2"
 )
 
+func TestMain(m *testing.M) {
+	log.InitLogger()
+	m.Run()
+}
+
 // fakeMicrosoft answers like the token endpoint and the calendar view of Microsoft Graph.
 type fakeMicrosoft struct {
 	provider *Provider
 	url      string
 	events   []map[string]any
+	// Events after the imported period, nil makes the request fail.
+	later      []map[string]any
+	openEvents []string
 	// The only access token the calendar accepts.
 	validToken    string
 	tokenRequests []url.Values
@@ -114,10 +122,18 @@ func (f *fakeMicrosoft) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			})
 			return
 		}
+		events := f.events
+		if start, err := time.Parse(time.RFC3339, r.URL.Query().Get("startDateTime")); err == nil && start.After(time.Now().Add(time.Hour)) {
+			events = f.later
+		}
+		if events == nil {
+			writeJSON(w, http.StatusBadGateway, map[string]any{})
+			return
+		}
 		skip, _ := strconv.Atoi(r.URL.Query().Get("$skip"))
-		end := min(skip+pageSize, len(f.events))
-		answer := map[string]any{"value": f.events[skip:end]}
-		if end < len(f.events) {
+		end := min(skip+pageSize, len(events))
+		answer := map[string]any{"value": events[skip:end]}
+		if end < len(events) {
 			answer["@odata.nextLink"] = f.url + "/graph/me/calendarView?$skip=" + strconv.Itoa(end)
 		}
 		writeJSON(w, http.StatusOK, answer)
@@ -189,6 +205,7 @@ func (f *fakeMicrosoft) fetchAfter(t *testing.T, credential string, cfg map[stri
 			outcome.saved = append(outcome.saved, credential)
 			return nil
 		},
+		OpenEvents: func() ([]string, error) { return f.openEvents, nil },
 	})
 	return outcome
 }
@@ -412,7 +429,45 @@ func TestProvider_Fetch(t *testing.T) {
 		require.NoError(t, outcome.err)
 		require.Len(t, outcome.result.Tasks, 4)
 		assert.Empty(t, outcome.result.Kept)
-		assert.Equal(t, kept, []string{outcome.result.Tasks[2].ID, outcome.result.Tasks[3].ID})
+		assert.Equal(t, []string{outcome.result.Tasks[2].ID, outcome.result.Tasks[3].ID}, kept)
+	})
+	t.Run("missing events", func(t *testing.T) {
+		fake := newFakeMicrosoft(t)
+		fake.events = append(fake.events, testEvent("1", nil), testEvent("2", nil))
+		before := fake.fetch(t, testCredential(t, valid), map[string]any{})
+		require.NoError(t, before.err)
+		require.Len(t, before.result.Tasks, 2)
+		fake.openEvents = []string{before.result.Tasks[0].ID, before.result.Tasks[1].ID}
+		fake.graphRequests = nil
+
+		same := fake.fetch(t, testCredential(t, valid), map[string]any{"days_ahead": 7})
+		require.NoError(t, same.err)
+		assert.False(t, same.result.Unverified)
+		require.Len(t, fake.graphRequests, 1, "must not ask for later events")
+
+		// The second one is postponed, the third one was never in the period.
+		fake.events = fake.events[:1]
+		fake.later = []map[string]any{testEvent("2", map[string]any{"subject": "Postponed"}), testEvent("3", nil)}
+		postponed := fake.fetch(t, testCredential(t, valid), map[string]any{"days_ahead": 7})
+		require.NoError(t, postponed.err)
+		require.Len(t, postponed.result.Tasks, 2)
+		assert.Equal(t, before.result.Tasks[1].ID, postponed.result.Tasks[1].ID)
+		assert.Equal(t, "Postponed", postponed.result.Tasks[1].Title)
+		assert.False(t, postponed.result.Unverified)
+		require.Len(t, fake.graphRequests, 3)
+		assert.Equal(t, fake.graphRequests[1].URL.Query().Get("endDateTime"), fake.graphRequests[2].URL.Query().Get("startDateTime"))
+
+		fake.later = []map[string]any{}
+		deleted := fake.fetch(t, testCredential(t, valid), map[string]any{"days_ahead": 7})
+		require.NoError(t, deleted.err)
+		assert.Len(t, deleted.result.Tasks, 1)
+		assert.False(t, deleted.result.Unverified)
+
+		fake.later = nil
+		failed := fake.fetch(t, testCredential(t, valid), map[string]any{"days_ahead": 7})
+		require.NoError(t, failed.err)
+		assert.Len(t, failed.result.Tasks, 1)
+		assert.True(t, failed.result.Unverified)
 	})
 	t.Run("series", func(t *testing.T) {
 		fake := newFakeMicrosoft(t)
@@ -636,7 +691,6 @@ func TestProvider_Failures(t *testing.T) {
 }
 
 func TestIsConfigured(t *testing.T) {
-	log.InitLogger()
 	newFakeMicrosoft(t)
 	assert.True(t, IsConfigured())
 

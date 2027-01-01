@@ -55,6 +55,10 @@ type fakeServer struct {
 	props    string
 	events   []string
 	todos    []string
+	// Events after the imported period, which are only asked for when an open one is missing.
+	later       []string
+	laterStatus int
+	openEvents  []string
 	// Appended to the answers of both reports.
 	extra    string
 	status   int
@@ -90,6 +94,12 @@ func (f *fakeServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	isLater := strings.Contains(string(body), `<C:time-range start="202607`)
+	if isLater && f.laterStatus != 0 {
+		w.WriteHeader(f.laterStatus)
+		return
+	}
+
 	w.WriteHeader(http.StatusMultiStatus)
 	_, _ = io.WriteString(w, `<?xml version="1.0"?><D:multistatus xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav">`)
 	defer func() { _, _ = io.WriteString(w, `</D:multistatus>`) }()
@@ -101,6 +111,9 @@ func (f *fakeServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	items := f.todos
 	if strings.Contains(string(body), "VEVENT") {
 		items = f.events
+	}
+	if isLater {
+		items = f.later
 	}
 	for _, item := range items {
 		_, _ = io.WriteString(w, `<D:response><D:href>/alice/work/1.ics</D:href><D:propstat><D:prop><C:calendar-data>`)
@@ -132,6 +145,7 @@ func (f *fakeServer) fetch(t *testing.T, changes map[string]any, cursor string) 
 		Credential: "secret",
 		Cursor:     cursor,
 		Location:   location,
+		OpenEvents: func() ([]string, error) { return f.openEvents, nil },
 	})
 }
 
@@ -625,6 +639,78 @@ func TestFetch_Kept(t *testing.T) {
 		require.Len(t, after.Tasks, 2)
 		assert.Equal(t, "3", after.Tasks[1].Title)
 		assert.Equal(t, []string{before.Tasks[1].ID}, after.Kept)
+	})
+}
+
+func TestFetch_Postponed(t *testing.T) {
+	const uidOther = "UID:other"
+	prepare := func(t *testing.T) (fake *fakeServer, id string) {
+		t.Helper()
+		fake = newFakeServer(t)
+		fake.events = []string{event("DTSTART:20260611T080000Z", "DTEND:20260611T090000Z")}
+		id = fetchOne(t, fake).ID
+		fake.requests = nil
+		fake.openEvents = []string{id}
+		return fake, id
+	}
+
+	t.Run("not missing", func(t *testing.T) {
+		fake, _ := prepare(t)
+		fetchOne(t, fake)
+		assert.Len(t, fake.requests, 3, "must not ask for later events")
+	})
+	t.Run("postponed", func(t *testing.T) {
+		fake, id := prepare(t)
+		fake.events = nil
+		fake.later = []string{
+			component("VEVENT", uidOther, "DTSTART:20260815T080000Z"),
+			event("DTSTART:20260816T080000Z", "DTEND:20260816T090000Z"),
+		}
+
+		result, err := fake.fetch(t, nil, "")
+
+		require.NoError(t, err)
+		require.Len(t, result.Tasks, 1, "other events are not in the period")
+		assert.Equal(t, id, result.Tasks[0].ID)
+		assert.Equal(t, "2026-08-16T09:00:00Z", result.Tasks[0].EndDate.Format(time.RFC3339))
+		assert.False(t, result.Unverified)
+		require.Len(t, fake.requests, 4)
+		assert.Contains(t, fake.requests[3], `<C:time-range start="20260709T120000Z" end="20270710T120000Z"/>`)
+	})
+	t.Run("postponed and broken or private", func(t *testing.T) {
+		for _, line := range []string{"hello", "CLASS:PRIVATE"} {
+			fake, id := prepare(t)
+			fake.events = nil
+			fake.later = []string{event("DTSTART:20260816T080000Z", line)}
+
+			result, err := fake.fetch(t, nil, "")
+
+			require.NoError(t, err)
+			assert.Empty(t, result.Tasks)
+			assert.Equal(t, []string{id}, result.Kept)
+		}
+	})
+	t.Run("deleted", func(t *testing.T) {
+		fake, _ := prepare(t)
+		fake.events = nil
+
+		result, err := fake.fetch(t, nil, "")
+
+		require.NoError(t, err)
+		assert.Empty(t, result.Tasks)
+		assert.Empty(t, result.Kept)
+		assert.False(t, result.Unverified)
+	})
+	t.Run("later events can't be read", func(t *testing.T) {
+		fake, _ := prepare(t)
+		fake.events = []string{component("VEVENT", uidOther, "DTSTART:20260612T080000Z")}
+		fake.laterStatus = http.StatusInternalServerError
+
+		result, err := fake.fetch(t, nil, "")
+
+		require.NoError(t, err)
+		assert.Len(t, result.Tasks, 1)
+		assert.True(t, result.Unverified)
 	})
 }
 
