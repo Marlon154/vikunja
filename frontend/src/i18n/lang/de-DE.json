@@ -2387,7 +2387,22 @@
 			"selectRange": "Bereich wählen",
 			"userSearch": "Nach einer:m Benutzer:in suchen…"
 		},
-		"noProject": "Kein Projekt"
+		"noProject": "Kein Projekt",
+		"startAgain": "Erneut starten",
+		"quickTimers": {
+			"title": "Schnelltimer",
+			"edit": "Schnelltimer bearbeiten",
+			"help": "Starte einen Timer mit einem Klick, ganz ohne Aufgabe. Ein Timer ohne Projekt bucht auf das Projekt, in dem du ihn startest.",
+			"name": "Name",
+			"namePlaceholder": "z. B. Coden",
+			"anyProject": "Jedes Projekt",
+			"add": "Schnelltimer hinzufügen",
+			"remove": "{title} entfernen",
+			"defaults": {
+				"code": "Coden",
+				"read": "Lesen"
+			}
+		}
 	},
 	"time": {
 		"justNow": "gerade eben",
