@@ -16,6 +16,7 @@ import {
 	createTaskMutationOptions,
 	deleteTaskMutationOptions,
 	duplicateTaskMutationOptions,
+	favoriteTaskMutationOptions,
 	moveTaskMutationOptions,
 	removeTaskPlaceMutationOptions,
 	taskWriteBody,
@@ -329,11 +330,11 @@ describe('task mutations', () => {
 	describe('several updates at a time', () => {
 		// Holds every request until the test answers it.
 		function holdPatches() {
-			const held: {task: number, path: string, resolve: () => void, reject: (cause: Error) => void}[] = []
+			const held: {task: number, path: string, resolve: (data?: Task) => void, reject: (cause: Error) => void}[] = []
 			sdk.patchTasksRead.mockImplementation(({path, body}) => new Promise((resolve, reject) => held.push({
 				task: path.task,
 				path: body[0].path,
-				resolve: () => resolve({data: {id: path.task}}),
+				resolve: (data = {}) => resolve({data: {...data, id: path.task}}),
 				reject,
 			})))
 			return held
@@ -398,6 +399,85 @@ describe('task mutations', () => {
 
 			expect(await Promise.all([first, second])).toEqual(['aborted', 'aborted'])
 			expect(held).toHaveLength(1)
+		})
+
+		it.each([
+			['the time it had', (answer: {reject: (cause: Error) => void}) => answer.reject(new Error('denied')), '09'],
+			['the time that was saved', (answer: {resolve: (data: Task) => void}) =>
+				answer.resolve({start_date: '2026-12-14T10:00:00Z', done: false}), '10'],
+		])('shows %s when the one after a move is refused', async (_name, answerMove, hour) => {
+			const held = holdPatches()
+			const client = new QueryClient()
+			const key = taskKeys.list({project: 1})
+			client.setQueryData(taskKeys.detail(1), {id: 1, start_date: '2026-12-14T09:00:00Z', done: false})
+			client.setQueryData(key, {items: [{id: 1, start_date: '2026-12-14T09:00:00Z', done: false}], total: 1})
+			const move = update(client, {id: 1, start_date: '2026-12-14T10:00:00Z'}).catch(() => {})
+			const done = update(client, {id: 1, done: true}).catch(() => {})
+			await vi.waitFor(() => expect(held).toHaveLength(1))
+
+			answerMove(held[0])
+			await move
+			await vi.waitFor(() => expect(held).toHaveLength(2))
+			held[1].reject(new Error('denied'))
+			await done
+
+			const shown = {start_date: `2026-12-14T${hour}:00:00Z`, done: false}
+			expect(client.getQueryData<Task>(taskKeys.detail(1))).toMatchObject(shown)
+			expect(client.getQueryData<PaginatedTask>(key)?.items).toMatchObject([shown])
+		})
+
+		it('sends a favorite only after the save before it is answered', async () => {
+			const held = holdPatches()
+			const client = new QueryClient()
+			const done = update(client, {id: 1, done: true})
+			const favorite = client.getMutationCache()
+				.build(client, favoriteTaskMutationOptions())
+				.execute({id: 1, is_favorite: false})
+			const later = update(client, {id: 1, priority: 3})
+			await vi.waitFor(() => expect(sdk.patchTasksRead).toHaveBeenCalled())
+			await new Promise(resolve => setTimeout(resolve))
+			expect(held.map(({path}) => path)).toEqual(['/done'])
+
+			held[0].resolve()
+			await vi.waitFor(() => expect(held).toHaveLength(2))
+			expect(held[1].path).toBe('/is_favorite')
+
+			held[1].resolve()
+			await vi.waitFor(() => expect(held).toHaveLength(3))
+			expect(held[2].path).toBe('/priority')
+			held[2].resolve()
+			await Promise.all([done, favorite, later])
+		})
+
+		it('moves a plan along only after the save before it is answered', async () => {
+			const held = holdPatches()
+			const client = new QueryClient()
+			const at = (day: number, hour: number) => new Date(2026, 11, day, hour).toISOString()
+			sdk.tasksBulkUpdate.mockResolvedValue({data: {tasks: [{id: 1}]}})
+			const done = update(client, {id: 1, done: true})
+			const bulk = client.getMutationCache()
+				.build(client, bulkUpdateTasksMutationOptions())
+				.execute({
+					target: {
+						kind: 'ids',
+						taskIds: [1],
+					},
+					values: {due_date: at(18, 12)},
+					tasks: [normalizeTask({
+						id: 1,
+						start_date: at(14, 9),
+						due_date: at(15, 17),
+					})],
+				})
+			await vi.waitFor(() => expect(sdk.tasksBulkUpdate).toHaveBeenCalled())
+			await new Promise(resolve => setTimeout(resolve))
+			expect(held.map(({path}) => path)).toEqual(['/done'])
+
+			held[0].resolve()
+			await vi.waitFor(() => expect(held).toHaveLength(2))
+			expect(held[1].path).toBe('/start_date')
+			held[1].resolve()
+			await Promise.all([done, bulk])
 		})
 	})
 

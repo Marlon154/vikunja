@@ -29,6 +29,7 @@ import {kanbanKeys} from '@/client/queries/kanban'
 import {
 	bulkCreateTasksMutationOptions,
 	createTaskMutationOptions,
+	favoriteTaskMutationOptions,
 	updateTaskMutationOptions,
 } from '@/client/queries/taskMutations'
 import {OfflineError} from './network'
@@ -139,6 +140,95 @@ describe('offline outbox', () => {
 
 			expect(outboxEntries.value[0]).toMatchObject({changes: {title: 'Renamed'}})
 			expect('due_date' in (outboxEntries.value[0] as {changes: object}).changes).toBe(false)
+		})
+
+		describe('while a save of the same task is in flight', () => {
+			const START = '2026-12-08T11:00:00Z'
+
+			// Online: moves the task, and holds the request until the test answers it.
+			async function startMove(client: QueryClient) {
+				let answer = {resolve: (_task: object) => {}, reject: (_cause: Error) => {}}
+				sdk.patchTasksRead.mockImplementationOnce(() => new Promise((resolve, reject) => {
+					answer = {
+						resolve: task => resolve({data: task}),
+						reject,
+					}
+				}))
+				const before = client.getQueryData<TaskResponse>(taskKeys.detail(5))!
+				const result = run(client, updateTaskMutationOptions(true), {id: 5, start_date: START})
+					.then(() => 'saved', () => 'failed')
+				await vi.waitFor(() => expect(sdk.patchTasksRead).toHaveBeenCalledOnce())
+				return {
+					save: () => {
+						answer.resolve({...before, start_date: START})
+						return result
+					},
+					lose: () => {
+						answer.reject(new TypeError('Failed to fetch'))
+						return result
+					},
+				}
+			}
+			const shown = (client: QueryClient) => client.getQueryData<TaskResponse>(taskKeys.detail(5))!
+
+			it.each([
+				['lost', undefined],
+				['saved', START],
+			] as const)('refuses a waiting optimistic edit when the one before was %s and the connection is gone', async (outcome, start) => {
+				const client = seed()
+				const move = await startMove(client)
+				const done = run(client, updateTaskMutationOptions(true), {id: 5, done: true})
+					.then(() => 'saved', (cause: Error) => cause)
+				await vi.waitFor(() => expect(shown(client).done).toBe(true))
+
+				goOffline()
+				await (outcome === 'saved' ? move.save() : move.lose())
+
+				expect(await done).toBeInstanceOf(OfflineError)
+				expect(message.error).toHaveBeenCalledWith(expect.any(OfflineError))
+				expect(sdk.patchTasksRead).toHaveBeenCalledOnce()
+				expect(pendingChanges.value).toBe(0)
+				expect(shown(client).done).toBe(false)
+				expect(shown(client).start_date).toBe(start)
+			})
+
+			it('queues a waiting edit the cache does not show yet', async () => {
+				const client = seed()
+				const move = await startMove(client)
+				const renamed = run(client, updateTaskMutationOptions(), {id: 5, title: 'Renamed'})
+
+				goOffline()
+				await move.lose()
+				await renamed
+
+				expect(outboxEntries.value).toMatchObject([{taskId: 5, changes: {title: 'Renamed'}}])
+			})
+
+			it.each(['save', 'lose'] as const)('queues an edit made offline at once and keeps showing it (%s)', async outcome => {
+				const client = seed()
+				const move = await startMove(client)
+				goOffline()
+
+				await run(client, updateTaskMutationOptions(true), {id: 5, done: true})
+				expect(outboxEntries.value).toMatchObject([{taskId: 5, changes: {done: true}}])
+				expect(shown(client).done).toBe(true)
+
+				await move[outcome]()
+				expect(shown(client).done).toBe(true)
+				expect(shown(client).start_date).toBe(outcome === 'save' ? START : undefined)
+			})
+
+			it('refuses the favorite at once', async () => {
+				const client = seed()
+				const move = await startMove(client)
+				goOffline()
+
+				await expect(run(client, favoriteTaskMutationOptions(), {id: 5, is_favorite: false}))
+					.rejects.toBeInstanceOf(OfflineError)
+				expect(shown(client)).toMatchObject({start_date: START})
+				expect(shown(client).is_favorite).toBeFalsy()
+				await move.lose()
+			})
 		})
 
 		it('refuses edits that need the server', async () => {

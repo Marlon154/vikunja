@@ -29,7 +29,11 @@ import {
 	type TaskPositionWritable,
 	type Bucket,
 } from '@/client/generated'
-import {assertClientRequestContext, captureClientRequestContext} from '@/client/requestContext'
+import {
+	assertClientRequestContext,
+	captureClientRequestContext,
+	type ClientRequestContext,
+} from '@/client/requestContext'
 import {contextMutationOptions} from './contextMutation'
 import {allTasksQuery, selectorScope, taskKeys, type PaginatedTaskResponse, type TaskResponse} from './tasks'
 import {bucketKeys, kanbanKeys, normalizeBucket, type BoardData} from './kanban'
@@ -52,7 +56,8 @@ import type {RelationEdge} from '@/helpers/taskRelations'
 import {translatedError} from '@/message'
 import {parseDateOrNull} from '@/helpers/parseDateOrNull'
 import {isBrowserOffline, OfflineError} from '@/client/offline/network'
-import {queueTaskCreates, queueTaskUpdate, sendQueuedChangesFirst} from '@/client/offline/outbox'
+import {outboxEntries, queueTaskCreates, queueTaskUpdate, sendQueuedChangesFirst} from '@/client/offline/outbox'
+import {currentOfflineOwner} from '@/client/offline/owner'
 import {taskPatchBody, taskWriteBody} from './taskWrite'
 import {sortTaskPlaces} from '@/helpers/places'
 import {i18n} from '@/i18n'
@@ -155,17 +160,38 @@ async function afterUpdateInFlight<T>(taskId: number, send: () => Promise<T>): P
 	}
 }
 
+// Offline a change is queued or refused at once, so it overlaps with nothing.
+const taskRollbackKey = ({id}: {id: number}) => isBrowserOffline() ? undefined : `task-${id}`
+
+// An edit queued offline while a request hung: what came of that request knows nothing of the edit.
+function showQueuedEdit(client: QueryClient, id: number) {
+	const owner = currentOfflineOwner()
+	for (const entry of outboxEntries.value) {
+		if (entry.kind === 'update' && entry.taskId === id && entry.owner === owner) {
+			replaceTaskEverywhere(client, {...entry.changes as TaskWritable, id})
+		}
+	}
+}
+
 export function updateTaskMutationOptions(optimistic = false) {
 	return contextMutationOptions({
-		mutationFn: (task: Task & Required<Pick<Task, 'id'>>, {client, request}): Promise<Task> =>
-			afterUpdateInFlight(task.id, async () => {
+		mutationFn: async (task: Task & Required<Pick<Task, 'id'>>, {client, request}): Promise<Task> => {
+			// Before waiting: the request in flight may hang for as long as the connection is gone.
+			if (isBrowserOffline()) return queueTaskUpdate(task, client)
+			return afterUpdateInFlight(task.id, async () => {
 				assertClientRequestContext(request)
-				if (isBrowserOffline()) return queueTaskUpdate(task, client)
+				if (isBrowserOffline()) {
+					// The cache already shows the edit, so the queue would find nothing changed and drop it.
+					if (optimistic) throw new OfflineError()
+					return queueTaskUpdate(task, client)
+				}
 				return (await patchTasksRead({
 					path: {task: await sendQueuedChangesFirst(task.id, client)},
 					body: taskPatchBody(task),
 				})).data
-			}),
+			})
+		},
+		rollbackKey: taskRollbackKey,
 		optimistic: optimistic ? {
 			queryKeys: ({id}, client) => taskQueryKeys(client, id),
 			// Offline the queue answers at once, and it diffs the edit against the cache it would overwrite.
@@ -178,7 +204,10 @@ export function updateTaskMutationOptions(optimistic = false) {
 			// its subtasks. The response doesn't carry them, so fetch what is shown.
 			if (input.done && task.done === false) void invalidateAfterRepeat(client)
 		},
-		onSettled: ({id}, client) => invalidateTaskMembership(client, id),
+		onSettled: ({id}, client) => {
+			showQueuedEdit(client, id)
+			return invalidateTaskMembership(client, id)
+		},
 	})
 }
 
@@ -248,12 +277,19 @@ export type BulkUpdateTasksInput = {
 
 // A new due date moves the whole task, so its plan moves along: by a number of days of its own,
 // which the one request for all tasks can't say.
-async function movePlansAlong(before: TaskResponse[], due: Date): Promise<Map<number, Task>> {
+async function movePlansAlong(
+	before: TaskResponse[],
+	due: Date,
+	request: ClientRequestContext,
+): Promise<Map<number, Task>> {
 	const moved = new Map<number, Task>()
 	for (const task of before) {
 		const {due_date: _due, ...plan} = moveTaskTo(task, due)
 		if (Object.keys(plan).length > 0) {
-			moved.set(task.id, (await patchTasksRead({path: {task: task.id}, body: taskPatchBody(plan)})).data)
+			moved.set(task.id, await afterUpdateInFlight(task.id, async () => {
+				assertClientRequestContext(request)
+				return (await patchTasksRead({path: {task: task.id}, body: taskPatchBody(plan)})).data
+			}))
 		}
 	}
 	return moved
@@ -261,7 +297,7 @@ async function movePlansAlong(before: TaskResponse[], due: Date): Promise<Map<nu
 
 export function bulkUpdateTasksMutationOptions() {
 	return contextMutationOptions({
-		mutationFn: async ({target, values, labelChanges, tasks}: BulkUpdateTasksInput, {client}): Promise<Task[]> => {
+		mutationFn: async ({target, values, labelChanges, tasks}: BulkUpdateTasksInput, {client, request}): Promise<Task[]> => {
 			// Offline a query waits for the connection, so fetching the tasks below would hang and then
 			// send the change whenever that is back.
 			if (isBrowserOffline()) throw new OfflineError()
@@ -278,7 +314,7 @@ export function bulkUpdateTasksMutationOptions() {
 			}
 			const updated = (await tasksBulkUpdate({body})).data.tasks ?? []
 			if (!due) return updated
-			const moved = await movePlansAlong(before, due)
+			const moved = await movePlansAlong(before, due, request)
 			return updated.map(task => moved.get(task.id ?? 0) ?? task)
 		},
 		onSuccess: (tasks, _input, client) => tasks.forEach(task => {
@@ -312,10 +348,18 @@ export function duplicateTaskMutationOptions() {
 
 export function favoriteTaskMutationOptions() {
 	return contextMutationOptions({
-		mutationFn: async (task: Task & Required<Pick<Task, 'id'>>) => (await patchTasksRead({
-			path: {task: task.id},
-			body: taskPatchBody({is_favorite: !task.is_favorite}),
-		})).data,
+		mutationFn: async (task: Task & Required<Pick<Task, 'id'>>, {request}) => {
+			// Before waiting for a request that may hang while the connection is gone.
+			if (isBrowserOffline()) throw new OfflineError()
+			return afterUpdateInFlight(task.id, async () => {
+				assertClientRequestContext(request)
+				return (await patchTasksRead({
+					path: {task: task.id},
+					body: taskPatchBody({is_favorite: !task.is_favorite}),
+				})).data
+			})
+		},
+		rollbackKey: taskRollbackKey,
 		optimistic: {
 			queryKeys: ({id}, client) => taskQueryKeys(client, id),
 			update: (task, client) => mapTaskEverywhere(client, task.id, current => ({
@@ -325,6 +369,7 @@ export function favoriteTaskMutationOptions() {
 		},
 		onSuccess: (task, _input, client) => replaceTaskEverywhere(client, task),
 		onSettled: async ({id}, client) => {
+			showQueuedEdit(client, id)
 			await invalidateTaskMembership(client, id)
 			await client.invalidateQueries({queryKey: projectKeys.list()})
 		},

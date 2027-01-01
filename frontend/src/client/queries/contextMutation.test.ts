@@ -210,3 +210,107 @@ describe('contextMutationOptions optimistic updates', () => {
 		expect(error).not.toHaveBeenCalled()
 	})
 })
+
+describe('contextMutationOptions overlapping optimistic updates', () => {
+	const key = ['thing'] as const
+
+	// Each change appends its name and is answered by the test.
+	function start(name: string) {
+		let answer = {resolve: (_data: string) => {}, reject: (_cause: Error) => {}}
+		const result = client.getMutationCache()
+			.build(client, contextMutationOptions({
+				mutationFn: () => new Promise<string>((resolve, reject) => {
+					answer = {
+						resolve,
+						reject,
+					}
+				}),
+				rollbackKey: () => 'thing',
+				optimistic: {
+					queryKeys: () => [key],
+					update: (input: string, queryClient) => {
+						queryClient.setQueryData<string>(key, current => `${current} ${input}`)
+					},
+				},
+				onSuccess: (data, _input, queryClient) => queryClient.setQueryData(key, data),
+			}))
+			.execute(name)
+			.catch((cause: Error) => cause.message)
+		return {
+			save: async (data: string) => {
+				answer.resolve(data)
+				await result
+			},
+			refuse: async () => {
+				answer.reject(new Error('denied'))
+				await result
+			},
+		}
+	}
+	const shown = () => client.getQueryData(key)
+
+	beforeEach(() => client.setQueryData(key, 'original'))
+
+	it('goes back to the original once all of them failed', async () => {
+		const first = start('first')
+		const second = start('second')
+		await vi.waitFor(() => expect(shown()).toBe('original first second'))
+		await first.refuse()
+		await second.refuse()
+		expect(shown()).toBe('original')
+	})
+
+	it('goes back to the answer to the one before', async () => {
+		const first = start('first')
+		const second = start('second')
+		await vi.waitFor(() => expect(shown()).toBe('original first second'))
+		await first.save('first saved')
+		await second.refuse()
+		expect(shown()).toBe('first saved')
+	})
+
+	it('takes back one that started while only a later one was still pending', async () => {
+		const first = start('first')
+		const second = start('second')
+		await vi.waitFor(() => expect(shown()).toBe('original first second'))
+		await first.save('first saved')
+		const third = start('third')
+		await vi.waitFor(() => expect(shown()).toBe('first saved third'))
+		await second.refuse()
+		await third.refuse()
+		expect(shown()).toBe('first saved')
+	})
+
+	it('also takes back what was loaded since the first one started', async () => {
+		const other = ['other'] as const
+		const first = start('first')
+		await vi.waitFor(() => expect(shown()).toBe('original first'))
+		client.setQueryData(other, 'loaded')
+		const second = client.getMutationCache()
+			.build(client, contextMutationOptions({
+				mutationFn: async () => { throw new Error('denied') },
+				rollbackKey: () => 'thing',
+				optimistic: {
+					queryKeys: () => [key, other],
+					update: (_input: number, queryClient) => { queryClient.setQueryData(other, 'optimistic') },
+				},
+			}))
+			.execute(1)
+		await expect(second).rejects.toThrow('denied')
+		expect(client.getQueryData(other)).toBe('loaded')
+		await first.refuse()
+		expect(shown()).toBe('original')
+	})
+
+	it('never goes back to what another account saw', async () => {
+		const old = start('old')
+		await vi.waitFor(() => expect(shown()).toBe('original old'))
+		session.epoch++
+		client.setQueryData(key, 'next session')
+		const next = start('next')
+		await vi.waitFor(() => expect(shown()).toBe('next session next'))
+		await old.refuse()
+		await next.refuse()
+		expect(shown()).toBe('next session')
+	})
+})
