@@ -1,5 +1,5 @@
-import {beforeEach, describe, expect, it, vi} from 'vitest'
-import {QueryClient, QueryObserver} from '@tanstack/vue-query'
+import {beforeEach, describe, expect, it, onTestFinished, vi} from 'vitest'
+import {onlineManager, QueryClient, QueryObserver} from '@tanstack/vue-query'
 import {normalizeTask, taskKeys, tasksQuery} from './tasks'
 import {
 	bucketKeys,
@@ -25,8 +25,9 @@ import {
 import {trashKeys} from './trash'
 import {timeEntryKeys} from './timeEntries'
 import type {Task, PaginatedTask} from '@/client/generated'
-import {success} from '@/message'
+import {error, success} from '@/message'
 import {assertClientRequestContext, isClientRequestContextCurrent} from '@/client/requestContext'
+import {OfflineError} from '@/client/offline/network'
 
 const sdk = vi.hoisted(() => ({
 	bucketsList: vi.fn(),
@@ -303,6 +304,26 @@ describe('task mutations', () => {
 		expect(sdk.patchTasksRead).toHaveBeenCalledWith({path: {task: 3}, body: [
 			{op: 'add', path: '/start_date', value: at(15, 9)},
 		]})
+	})
+
+	it('fails at once offline instead of waiting to fetch the tasks a query stands for', async () => {
+		const offline = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+		onlineManager.setOnline(false)
+		onTestFinished(() => {
+			onlineManager.setOnline(true)
+			offline.mockRestore()
+		})
+		const client = new QueryClient({defaultOptions: {mutations: {networkMode: 'always'}}})
+
+		await expect(client.getMutationCache()
+			.build(client, bulkUpdateTasksMutationOptions())
+			.execute({
+				target: {kind: 'query', selector: {project_id: 1, project_view_id: 2}, total: 60},
+				values: {due_date: '2026-12-16T17:00:00Z'},
+			}),
+		).rejects.toBeInstanceOf(OfflineError)
+		expect(error).toHaveBeenCalledOnce()
+		expect(sdk.tasksBulkUpdate).not.toHaveBeenCalled()
 	})
 
 	describe('several updates at a time', () => {

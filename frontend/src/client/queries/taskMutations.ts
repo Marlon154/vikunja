@@ -51,7 +51,7 @@ import {moveTaskTo} from '@/helpers/taskDates'
 import type {RelationEdge} from '@/helpers/taskRelations'
 import {translatedError} from '@/message'
 import {parseDateOrNull} from '@/helpers/parseDateOrNull'
-import {isBrowserOffline} from '@/client/offline/network'
+import {isBrowserOffline, OfflineError} from '@/client/offline/network'
 import {queueTaskCreates, queueTaskUpdate, sendQueuedChangesFirst} from '@/client/offline/outbox'
 import {taskPatchBody, taskWriteBody} from './taskWrite'
 import {sortTaskPlaces} from '@/helpers/places'
@@ -262,6 +262,9 @@ async function movePlansAlong(before: TaskResponse[], due: Date): Promise<Map<nu
 export function bulkUpdateTasksMutationOptions() {
 	return contextMutationOptions({
 		mutationFn: async ({target, values, labelChanges, tasks}: BulkUpdateTasksInput, {client}): Promise<Task[]> => {
+			// Offline a query waits for the connection, so fetching the tasks below would hang and then
+			// send the change whenever that is back.
+			if (isBrowserOffline()) throw new OfflineError()
 			const {assignees} = values
 			const due = parseDateOrNull(values.due_date)
 			const before = due && target.kind === 'query'
