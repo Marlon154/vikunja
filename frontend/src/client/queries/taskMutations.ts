@@ -56,7 +56,8 @@ import type {RelationEdge} from '@/helpers/taskRelations'
 import {translatedError} from '@/message'
 import {parseDateOrNull} from '@/helpers/parseDateOrNull'
 import {isBrowserOffline, OfflineError} from '@/client/offline/network'
-import {queueTaskCreates, queueTaskUpdate, sendQueuedChangesFirst} from '@/client/offline/outbox'
+import {outboxEntries, queueTaskCreates, queueTaskUpdate, sendQueuedChangesFirst} from '@/client/offline/outbox'
+import {currentOfflineOwner} from '@/client/offline/owner'
 import {taskPatchBody, taskWriteBody} from './taskWrite'
 import {sortTaskPlaces} from '@/helpers/places'
 import {i18n} from '@/i18n'
@@ -162,17 +163,34 @@ async function afterUpdateInFlight<T>(taskId: number, send: () => Promise<T>): P
 // Offline a change is queued or refused at once, so it overlaps with nothing.
 const taskRollbackKey = ({id}: {id: number}) => isBrowserOffline() ? undefined : `task-${id}`
 
+// An edit queued offline while a request hung: what came of that request knows nothing of the edit.
+function showQueuedEdit(client: QueryClient, id: number) {
+	const owner = currentOfflineOwner()
+	for (const entry of outboxEntries.value) {
+		if (entry.kind === 'update' && entry.taskId === id && entry.owner === owner) {
+			replaceTaskEverywhere(client, {...entry.changes as TaskWritable, id})
+		}
+	}
+}
+
 export function updateTaskMutationOptions(optimistic = false) {
 	return contextMutationOptions({
-		mutationFn: (task: Task & Required<Pick<Task, 'id'>>, {client, request}): Promise<Task> =>
-			afterUpdateInFlight(task.id, async () => {
+		mutationFn: async (task: Task & Required<Pick<Task, 'id'>>, {client, request}): Promise<Task> => {
+			// Before waiting: the request in flight may hang for as long as the connection is gone.
+			if (isBrowserOffline()) return queueTaskUpdate(task, client)
+			return afterUpdateInFlight(task.id, async () => {
 				assertClientRequestContext(request)
-				if (isBrowserOffline()) return queueTaskUpdate(task, client)
+				if (isBrowserOffline()) {
+					// The cache already shows the edit, so the queue would find nothing changed and drop it.
+					if (optimistic) throw new OfflineError()
+					return queueTaskUpdate(task, client)
+				}
 				return (await patchTasksRead({
 					path: {task: await sendQueuedChangesFirst(task.id, client)},
 					body: taskPatchBody(task),
 				})).data
-			}),
+			})
+		},
 		rollbackKey: taskRollbackKey,
 		optimistic: optimistic ? {
 			queryKeys: ({id}, client) => taskQueryKeys(client, id),
@@ -186,7 +204,10 @@ export function updateTaskMutationOptions(optimistic = false) {
 			// its subtasks. The response doesn't carry them, so fetch what is shown.
 			if (input.done && task.done === false) void invalidateAfterRepeat(client)
 		},
-		onSettled: ({id}, client) => invalidateTaskMembership(client, id),
+		onSettled: ({id}, client) => {
+			showQueuedEdit(client, id)
+			return invalidateTaskMembership(client, id)
+		},
 	})
 }
 
@@ -327,14 +348,17 @@ export function duplicateTaskMutationOptions() {
 
 export function favoriteTaskMutationOptions() {
 	return contextMutationOptions({
-		mutationFn: (task: Task & Required<Pick<Task, 'id'>>, {request}) =>
-			afterUpdateInFlight(task.id, async () => {
+		mutationFn: async (task: Task & Required<Pick<Task, 'id'>>, {request}) => {
+			// Before waiting for a request that may hang while the connection is gone.
+			if (isBrowserOffline()) throw new OfflineError()
+			return afterUpdateInFlight(task.id, async () => {
 				assertClientRequestContext(request)
 				return (await patchTasksRead({
 					path: {task: task.id},
 					body: taskPatchBody({is_favorite: !task.is_favorite}),
 				})).data
-			}),
+			})
+		},
 		rollbackKey: taskRollbackKey,
 		optimistic: {
 			queryKeys: ({id}, client) => taskQueryKeys(client, id),
@@ -345,6 +369,7 @@ export function favoriteTaskMutationOptions() {
 		},
 		onSuccess: (task, _input, client) => replaceTaskEverywhere(client, task),
 		onSettled: async ({id}, client) => {
+			showQueuedEdit(client, id)
 			await invalidateTaskMembership(client, id)
 			await client.invalidateQueries({queryKey: projectKeys.list()})
 		},
