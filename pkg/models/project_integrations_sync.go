@@ -51,6 +51,8 @@ const (
 	integrationMaxBackoff    = 6 * time.Hour
 
 	integrationMaxExternalIDLength = 250
+	// MySQL only stores 64 KB in the column, and nobody needs such a link.
+	integrationMaxURLLength = 2000
 )
 
 // Someone changed or deleted the integration, or another worker took over after the claim ran out.
@@ -655,18 +657,30 @@ func cleanExternalTask(external *ExternalTask) *ExternalTask {
 		URL:         clean(external.URL),
 		Title:       strings.TrimSpace(clean(external.Title)),
 		Description: clean(external.Description),
-		StartDate:   external.StartDate,
-		EndDate:     external.EndDate,
-		DueDate:     external.DueDate,
+		StartDate:   cleanExternalDate(external.StartDate),
+		EndDate:     cleanExternalDate(external.EndDate),
+		DueDate:     cleanExternalDate(external.DueDate),
 		Done:        external.Done,
 	}
 	if cleaned.Title == "" {
 		cleaned.Title = cleaned.ID
 	}
+	if len(cleaned.URL) > integrationMaxURLLength {
+		cleaned.URL = ""
+	}
 	if title := []rune(cleaned.Title); len(title) > MaxTaskTitleLength {
 		cleaned.Title = string(title[:MaxTaskTitleLength])
 	}
 	return cleaned
+}
+
+// cleanExternalDate drops dates outside of a sane range. Databases only store some of them, and a year after 9999 can't
+// be sent as JSON, which would break every list with the task.
+func cleanExternalDate(date time.Time) time.Time {
+	if year := date.UTC().Year(); year < 1970 || year > 9998 {
+		return time.Time{}
+	}
+	return date
 }
 
 func (p *ProjectIntegration) finishSync(hasMore bool, syncErr error) error {

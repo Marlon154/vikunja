@@ -198,6 +198,11 @@ func TestSyncDueIntegrations_Import(t *testing.T) {
 				Description: "nul \x00 and invalid \xff",
 			},
 			&ExternalTask{
+				ID:    "link",
+				URL:   "https://example.com/" + strings.Repeat("a", 70000),
+				Title: "Long link",
+			},
+			&ExternalTask{
 				Title: "No id",
 			},
 			&ExternalTask{
@@ -215,6 +220,10 @@ func TestSyncDueIntegrations_Import(t *testing.T) {
 		long, exists := getImportedTask(t, "long")
 		require.True(t, exists)
 		assert.Equal(t, strings.Repeat("ä", MaxTaskTitleLength), long.Title)
+		db.AssertExists(t, "project_integration_items", map[string]any{
+			"external_id":  "link",
+			"external_url": "",
+		}, false)
 		db.AssertMissing(t, "tasks", map[string]any{"title": "No id"})
 		db.AssertMissing(t, "tasks", map[string]any{"title": "Id too long"})
 	})
@@ -790,6 +799,38 @@ func TestSyncDueIntegrations_Dates(t *testing.T) {
 		task, _ := getImportedTask(t, "event")
 		assert.True(t, task.StartDate.IsZero())
 		assert.True(t, task.DueDate.IsZero())
+	})
+	t.Run("out of range", func(t *testing.T) {
+		provider := setupIntegrationTest(t)
+		broken := event(1)
+		broken.EndDate = time.Date(11609, 9, 5, 0, 0, 0, 0, time.UTC)
+		// In the year 10000 in UTC.
+		broken.DueDate = time.Date(9999, 12, 31, 23, 59, 59, 0, time.FixedZone("west", -5*60*60))
+		far := event(1)
+		far.ID = "far"
+		far.StartDate = time.Date(1900000, 1, 1, 0, 0, 0, 0, time.UTC)
+		far.EndDate = time.Time{}
+		provider.fetch = serveExternalTasks(broken, far)
+
+		integration := syncTestIntegration(t, 1)
+
+		assert.Empty(t, integration.LastError)
+		task, exists := getImportedTask(t, "event")
+		require.True(t, exists)
+		assert.True(t, day(1).Equal(task.StartDate))
+		assert.True(t, task.EndDate.IsZero(), task.EndDate)
+		assert.True(t, task.DueDate.IsZero(), task.DueDate)
+		task, exists = getImportedTask(t, "far")
+		require.True(t, exists)
+		assert.True(t, task.StartDate.IsZero(), task.StartDate)
+		assert.True(t, day(1).Equal(task.DueDate))
+		// The values of the last sync are compared with the task, so they must not hold the dropped dates.
+		inTestSession(t, func(s *xorm.Session) {
+			item := &ProjectIntegrationItem{}
+			_, err := s.Where("external_id = ?", "event").Get(item)
+			require.NoError(t, err)
+			assert.Zero(t, item.Synced.EndDate)
+		})
 	})
 	t.Run("set by the user on an item without dates", func(t *testing.T) {
 		provider := setupIntegrationTest(t)
