@@ -9,6 +9,7 @@ import {
 	useDeleteProjectIntegrationMutation,
 	useProjectIntegrationSyncedMutation,
 	useSyncProjectIntegrationMutation,
+	type CaldavConfig,
 	type IntegrationProvider,
 	type IssuesConfig,
 } from '@/client/queries/projectIntegrations'
@@ -43,10 +44,14 @@ const CREATE_BUTTONS: {provider: IntegrationProvider, label: string}[] = [
 		provider: 'outlook',
 		label: 'project.integrations.outlook.create',
 	},
+	{
+		provider: 'caldav',
+		label: 'project.integrations.caldav.create',
+	},
 ]
 const createButtons = computed(() => CREATE_BUTTONS.filter(({provider}) =>
 	configStore.integration_providers?.includes(provider)))
-const hasIssueProviders = computed(() => createButtons.value.some(({provider}) => provider !== 'outlook'))
+const hasIssueProviders = computed(() => createButtons.value.some(({provider}) => ['github', 'gitea'].includes(provider)))
 
 const currentPage = ref(1)
 const {data, isPending, isPlaceholderData} = useQuery(computed(() =>
@@ -80,6 +85,10 @@ function repositoryOf(integration: ProjectIntegration): string {
 function repositoryUrl(integration: ProjectIntegration): string {
 	const repository = repositoryOf(integration)
 	return repository.includes('://') ? repository : `https://github.com/${repository}`
+}
+
+function calendarOf(integration: ProjectIntegration): string {
+	return (integration.config as CaldavConfig).url.replace(/^https?:\/\//, '')
 }
 
 // Only the owner has access to the account.
@@ -176,6 +185,9 @@ function doDelete() {
 						<td class="source">
 							<template v-if="integration.provider === 'outlook'">
 								{{ $t('project.integrations.outlook.name') }}
+							</template>
+							<template v-else-if="integration.provider === 'caldav'">
+								{{ calendarOf(integration) }}
 							</template>
 							<BaseButton
 								v-else

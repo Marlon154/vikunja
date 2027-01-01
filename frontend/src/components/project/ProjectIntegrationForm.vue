@@ -8,6 +8,7 @@ import {allIntegrationAccountsQuery} from '@/client/queries/integrationAccounts'
 import {
 	useConnectProjectIntegrationMutation,
 	useSaveProjectIntegrationMutation,
+	type CaldavConfig,
 	type IntegrationProvider,
 	type IssuesConfig,
 	type OutlookConfig,
@@ -46,6 +47,13 @@ const isSaving = computed(() =>
 
 function createDraft() {
 	const config = props.integration?.config as (IssuesConfig & OutlookConfig) | undefined
+	const calendar: CaldavConfig = {
+		url: '',
+		username: '',
+		import_events: true,
+		import_tasks: true,
+		...props.integration?.config,
+	}
 	return {
 		repository: config?.repository ?? '',
 		token: '',
@@ -54,6 +62,10 @@ function createDraft() {
 		includePullRequests: config?.include_pull_requests ?? false,
 		daysAhead: config?.days_ahead ?? 30,
 		includePrivate: config?.include_private ?? false,
+		url: calendar.url,
+		username: calendar.username,
+		importEvents: calendar.import_events,
+		importTasks: calendar.import_tasks,
 		pollInterval: props.integration?.poll_interval_minutes ?? 10,
 		enabled: !props.integration?.disabled,
 	}
@@ -65,7 +77,7 @@ const isOwnedBySomeoneElse = computed(() =>
 
 const {data: accounts} = useQuery(computed(() => ({
 	...allIntegrationAccountsQuery(),
-	enabled: props.provider !== 'outlook',
+	enabled: props.provider === 'github' || props.provider === 'gitea',
 })))
 const savedAccountId = props.integration?.account_id ?? 0
 const accountOptions = computed(() => {
@@ -120,19 +132,31 @@ const PROVIDER_TEXTS = {
 		tokenHint: 'project.integrations.gitea.tokenHint',
 		assigneeHint: 'project.integrations.gitea.assigneeHint',
 	},
-} satisfies Record<Exclude<IntegrationProvider, 'outlook'>, Record<string, string>>
+} satisfies Partial<Record<IntegrationProvider, Record<string, string>>>
 const texts = computed(() => PROVIDER_TEXTS[props.provider === 'gitea' ? 'gitea' : 'github'])
 
 const fieldErrors = computed<Record<string, string>>(() => ({
-	'config.days_ahead': 'project.integrations.outlook.daysAheadInvalid',
+	'config.days_ahead': props.provider === 'caldav'
+		? 'project.integrations.caldav.daysAheadInvalid'
+		: 'project.integrations.outlook.daysAheadInvalid',
+	'config.import_events': 'project.integrations.caldav.nothingToImport',
 	'config.repository': texts.value.repositoryInvalid,
+	'config.url': 'project.integrations.caldav.urlInvalid',
+	'config.username': 'project.integrations.caldav.usernameInvalid',
 	account_id: 'project.integrations.accountInvalid',
-	credential: 'project.integrations.tokenRequired',
+	credential: props.provider === 'caldav'
+		? 'project.integrations.caldav.passwordRequired'
+		: 'project.integrations.tokenRequired',
 	poll_interval_minutes: 'project.integrations.pollIntervalInvalid',
 }))
 const errors = ref<Record<string, string>>({})
 
-function buildConfig(): IssuesConfig | OutlookConfig {
+const OWNER_HINTS: Partial<Record<IntegrationProvider, string>> = {
+	outlook: 'project.integrations.outlook.ownerHint',
+	caldav: 'project.integrations.caldav.ownerHint',
+}
+
+function buildConfig(): IssuesConfig | OutlookConfig | CaldavConfig {
 	if (props.integration?.only_selected) {
 		// Can't be changed.
 		return props.integration.config as IssuesConfig
@@ -140,6 +164,17 @@ function buildConfig(): IssuesConfig | OutlookConfig {
 	if (props.provider === 'outlook') {
 		return {
 			days_ahead: Number(draft.value.daysAhead),
+			include_private: draft.value.includePrivate,
+		}
+	}
+	if (props.provider === 'caldav') {
+		return {
+			url: draft.value.url,
+			username: draft.value.username,
+			import_events: draft.value.importEvents,
+			import_tasks: draft.value.importTasks,
+			// The field is hidden otherwise, so nobody could see an error of it.
+			days_ahead: draft.value.importEvents ? Number(draft.value.daysAhead) : undefined,
 			include_private: draft.value.includePrivate,
 		}
 	}
@@ -216,7 +251,7 @@ async function save() {
 			class="mbe-4"
 		>
 			{{ $t(
-				provider === 'outlook' ? 'project.integrations.outlook.ownerHint' : 'project.integrations.ownerHint',
+				OWNER_HINTS[provider] ?? 'project.integrations.ownerHint',
 				{owner: integration?.owner?.name || integration?.owner?.username},
 			) }}
 		</Message>
@@ -242,6 +277,87 @@ async function save() {
 			>
 				{{ $t('project.integrations.outlook.daysAheadHint') }}
 			</p>
+		</template>
+		<template v-else-if="provider === 'caldav'">
+			<FormField
+				id="integration-url"
+				v-model="draft.url"
+				:label="$t('project.integrations.caldav.url')"
+				placeholder="https://"
+				:error="errors['config.url']"
+				aria-describedby="integration-url-help"
+				type="url"
+				autocomplete="off"
+				required
+			/>
+			<p
+				id="integration-url-help"
+				class="help"
+			>
+				{{ $t('project.integrations.caldav.urlHint') }}
+				{{ $t('project.integrations.caldav.visibilityHint') }}
+			</p>
+			<FormField
+				id="integration-username"
+				v-model="draft.username"
+				:label="$t('user.auth.username')"
+				:error="errors['config.username']"
+				type="text"
+				autocomplete="off"
+				required
+			/>
+			<FormField
+				id="integration-password"
+				v-model="draft.token"
+				:label="$t('user.auth.password')"
+				:placeholder="hasSavedToken ? $t('project.integrations.caldav.passwordKeep') : undefined"
+				:error="errors.credential"
+				aria-describedby="integration-password-help"
+				type="password"
+				autocomplete="new-password"
+				:required="!hasSavedToken"
+			/>
+			<p
+				id="integration-password-help"
+				class="help"
+			>
+				{{ $t('project.integrations.caldav.passwordHint') }}
+			</p>
+			<fieldset
+				class="what-to-import"
+				:aria-describedby="errors['config.import_events'] ? 'integration-import-error' : undefined"
+			>
+				<legend class="label">
+					{{ $t('project.integrations.caldav.whatToImport') }}
+				</legend>
+				<FormCheckbox
+					v-model="draft.importTasks"
+					:label="$t('project.integrations.caldav.importTasks')"
+				/>
+				<FormCheckbox
+					v-model="draft.importEvents"
+					:label="$t('project.integrations.caldav.importEvents')"
+				/>
+				<p
+					v-if="errors['config.import_events']"
+					id="integration-import-error"
+					class="help is-danger"
+					role="alert"
+				>
+					{{ errors['config.import_events'] }}
+				</p>
+			</fieldset>
+			<FormField
+				v-if="draft.importEvents"
+				id="integration-days-ahead"
+				v-model="draft.daysAhead"
+				:label="$t('project.integrations.caldav.daysAhead')"
+				:error="errors['config.days_ahead']"
+				type="number"
+				min="1"
+				max="90"
+				required
+			/>
 		</template>
 		<template v-else>
 			<p
@@ -355,6 +471,11 @@ async function save() {
 			:label="$t('project.integrations.outlook.includePrivate')"
 		/>
 		<FormCheckbox
+			v-else-if="provider === 'caldav'"
+			v-model="draft.includePrivate"
+			:label="$t('project.integrations.caldav.includePrivate')"
+		/>
+		<FormCheckbox
 			v-else-if="!integration?.only_selected"
 			v-model="draft.includePullRequests"
 			:label="$t('project.integrations.includePullRequests')"
@@ -383,6 +504,21 @@ async function save() {
 <style lang="scss" scoped>
 .help {
 	margin-block: -.5rem 1rem;
+}
+
+.what-to-import {
+	margin-block-end: 1rem;
+
+	.help {
+		margin-block: 0;
+	}
+
+	@media (pointer: coarse) {
+		:deep(.checkbox) {
+			min-block-size: 44px;
+			margin-block-end: 0;
+		}
+	}
 }
 
 .form-actions {
