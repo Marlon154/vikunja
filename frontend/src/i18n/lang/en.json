@@ -75,7 +75,8 @@
       "tooMuch": "{duration} more than the working hours left today.",
       "noEstimates": "Give tasks a duration, like “for 1h” when you add them, to see whether today fits.",
       "unestimated": "{count} task has no duration. | {count} tasks have no duration.",
-      "newForYou": "New for you"
+      "newForYou": "New for you",
+      "hideDone": "Hide done tasks"
     },
     "dayPlan": {
       "planned": "{planned} planned of {workday}",
@@ -94,7 +95,13 @@
       "queue": "Not scheduled yet",
       "queueHint": "Most important first. Drag one into the day, or pick it and choose a time.",
       "queueEmpty": "Everything due this week has a time slot.",
-      "moreInPlanner": "{count} more in the planner"
+      "moreInPlanner": "{count} more in the planner",
+      "plannedTime": "{duration} planned",
+      "loadEmpty": "No time planned yet.",
+      "loadLight": "Light day, with {duration} to spare.",
+      "loadBusy": "Busy day, with {duration} to spare.",
+      "loadFull": "Full day, hardly any time left.",
+      "loadOver": "Full day, {duration} more than your working hours."
     }
   },
   "demo": {
@@ -579,6 +586,7 @@
     "archivedMessage": "This project is archived. It is not possible to create new or edit tasks for it.",
     "archived": "Archived",
     "sharedWithOthers": "Shared with others",
+    "tasksDone": "{done} of {total} tasks done",
     "showArchived": "Show Archived",
     "title": "Title",
     "color": "Color",
@@ -1369,6 +1377,7 @@
     }
   },
   "misc": {
+    "doneOfTotal": "{done} of {total}",
     "loading": "Loading…",
     "save": "Save",
     "delete": "Delete",
@@ -1658,6 +1667,7 @@
     "undo": "Undo",
     "checklistTotal": "{checked} of {total} tasks",
     "checklistAllDone": "{total} tasks",
+    "checklistProgress": "Checklist: {checked} of {total} done",
     "show": {
       "titleCurrent": "Current Tasks",
       "noDates": "Show tasks without date",

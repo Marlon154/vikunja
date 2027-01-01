@@ -99,6 +99,70 @@ test.describe('Dashboard', () => {
 		await expect(page.getByTestId('dashboardSummary')).toContainText('1 done today')
 	})
 
+	test('lists the tasks done today and opens one again', async ({authenticatedPage: page, apiContext, currentUser, userToken}) => {
+		const project = await seedProject(currentUser.id)
+		await TaskFactory.seed(TaskFactory.table, [
+			task(1, project.id, currentUser.id, {
+				title: 'Call the landlord',
+				due_date: dayjs().subtract(1, 'day').toISOString(),
+				done: true,
+				done_at: dayjs().startOf('day').add(1, 'second').toISOString(),
+			}),
+			task(2, project.id, currentUser.id, {
+				title: 'Finished last week',
+				done: true,
+				done_at: dayjs().subtract(7, 'day').toISOString(),
+			}),
+		])
+
+		await page.goto('/')
+		const list = page.getByTestId('focusDoneToday')
+		await expect(page.getByTestId('dashboardSummary')).toContainText('1 done today')
+		await expect(list).toBeHidden()
+
+		await page.getByRole('button', {name: 'Show done tasks'}).click()
+		await expect(list.locator('.focus-task')).toHaveCount(1)
+		await expect(list).toContainText('Call the landlord')
+
+		await page.getByRole('button', {name: 'Hide done tasks'}).click()
+		await expect(list).toBeHidden()
+
+		await page.getByRole('button', {name: 'Show done tasks'}).click()
+		await list.locator('.fancy-checkbox').click()
+		await expect(page.getByTestId('focusNeedsNow')).toContainText('Call the landlord')
+		await expect(list).toHaveCount(0)
+
+		const stored = await apiContext.get('tasks/1', {headers: {Authorization: `Bearer ${userToken}`}})
+		expect((await stored.json()).done).toBe(false)
+	})
+
+	test('shows how far the last viewed projects are', async ({authenticatedPage: page, currentUser}) => {
+		const project = await seedProject(currentUser.id)
+		await ProjectFactory.create(1, {
+			id: 2,
+			title: 'Nothing in here',
+			owner_id: currentUser.id,
+		}, false)
+		await TaskFactory.seed(TaskFactory.table, [1, 2, 3].map(id => task(id, project.id, currentUser.id, {
+			title: `Step ${id}`,
+			due_date: dayjs().subtract(id, 'day').toISOString(),
+			done: id === 3,
+			done_at: id === 3 ? dayjs().subtract(2, 'day').toISOString() : undefined,
+		})))
+		await page.addInitScript(() => localStorage.setItem('projectHistory', JSON.stringify([{id: 1}, {id: 2}])))
+
+		await page.goto('/')
+		const projects = page.getByTestId('projectCardGrid')
+		await expect(projects.getByRole('link', {name: 'Website relaunch 1 of 3 tasks done'})).toBeVisible()
+		await expect(projects.locator('progress')).toHaveCount(1)
+		await expect(projects.locator('progress')).toHaveAttribute('value', '33')
+		await expect(projects.getByRole('link', {name: 'Nothing in here', exact: true})).toBeVisible()
+
+		await page.getByTestId('focusNeedsNow').locator('.focus-task', {hasText: 'Step 1'})
+			.locator('.fancy-checkbox').click()
+		await expect(projects).toContainText('2 of 3')
+	})
+
 	test('keeps the chosen tab across reloads', async ({authenticatedPage: page, currentUser}) => {
 		await seedProject(currentUser.id)
 
@@ -128,6 +192,42 @@ test.describe('Dashboard', () => {
 		await created
 
 		await expect(page.getByTestId('dayPlanQueue')).toContainText('Write the release notes')
+	})
+
+	test('shows how full tomorrow is', async ({authenticatedPage: page, apiContext, currentUser, userToken}) => {
+		const project = await seedProject(currentUser.id)
+		const tomorrow = dayjs().add(1, 'day').startOf('day')
+		await TaskFactory.seed(TaskFactory.table, [
+			task(1, project.id, currentUser.id, {
+				title: 'Order lab supplies',
+				start_date: tomorrow.hour(10).toISOString(),
+				end_date: tomorrow.hour(11).toISOString(),
+			}),
+		])
+
+		await page.goto('/')
+		await page.getByRole('tab', {name: 'Day plan'}).click()
+
+		const card = page.getByTestId('dayPlanTomorrow')
+		await expect(card).toContainText('1h planned')
+		await expect(card).toContainText('Light day')
+
+		const stretched = await apiContext.patch('/api/v2/tasks/1', {
+			headers: {
+				Authorization: `Bearer ${userToken}`,
+				'Content-Type': 'application/merge-patch+json',
+			},
+			data: {end_date: tomorrow.hour(23).toISOString()},
+		})
+		expect(stretched.ok()).toBe(true)
+		await page.reload()
+		await expect(card).toContainText('13h planned')
+		await expect(card).toContainText('more than your working hours')
+
+		// The card is about the day after today, so it goes when another day is open.
+		await page.locator('.plan-nav').getByRole('button', {name: 'Next'}).click()
+		await expect(page.getByTestId('dayPlanCapacity')).toContainText('13h planned')
+		await expect(card).toHaveCount(0)
 	})
 
 	test('plans the suggested task into a free gap', async ({authenticatedPage: page, currentUser}) => {

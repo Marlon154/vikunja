@@ -178,7 +178,7 @@
 					<span
 						v-if="task.percent_done > 0"
 						class="task-percent"
-					>{{ Math.round(task.percent_done * 100) }}%</span>
+					>{{ toPercent(task.percent_done) }}%</span>
 					<button
 						v-if="access.canEdit(task)"
 						type="button"
@@ -215,6 +215,7 @@ import {useI18n} from 'vue-i18n'
 import type {TaskResponse} from '@/client/queries/tasks'
 import type {TaskFilterParams} from '@/client/queries/tasks'
 import type {ProjectView} from '@/client/generated'
+import {toPercent} from '@/helpers/progress'
 import {formatDate} from '@/helpers/time/formatDate'
 import {formatDuration} from '@/helpers/time/taskDuration'
 import {PLANNER_SIDEBAR_SORTS, type PlannerSidebarSort} from './helpers/usePlannerTasks'

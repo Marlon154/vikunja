@@ -48,6 +48,46 @@ export function freeSpans(busy: Span[], from: number, to: number): Span[] {
 	return free
 }
 
+export type DayLoadLevel = 'empty' | 'light' | 'busy' | 'full' | 'over'
+
+export interface DayLoad {
+	workdaySeconds: number
+	plannedSeconds: number
+	/** Working time nothing is planned in; time planned outside the working hours takes none. */
+	freeSeconds: number
+	overSeconds: number
+	level: DayLoadLevel
+}
+
+/** How much of the working hours the planned spans take, and how full that makes the day. */
+export function dayLoad(planned: Span[], hours: Span): DayLoad {
+	const workdaySeconds = Math.max((hours.end - hours.start) / 1000, 0)
+	const plannedSeconds = coveredMs(planned) / 1000
+	const plannedInHours = coveredMs(clipSpans(planned, hours.start, hours.end)) / 1000
+	const freeSeconds = Math.max(workdaySeconds - plannedInHours, 0)
+	const overSeconds = Math.max(plannedSeconds - workdaySeconds, 0)
+	return {
+		workdaySeconds,
+		plannedSeconds,
+		freeSeconds,
+		overSeconds,
+		level: loadLevel(plannedSeconds, overSeconds, workdaySeconds > 0 ? freeSeconds / workdaySeconds : 0),
+	}
+}
+
+function loadLevel(plannedSeconds: number, overSeconds: number, freeShare: number): DayLoadLevel {
+	if (plannedSeconds === 0) {
+		return 'empty'
+	}
+	if (overSeconds > 0) {
+		return 'over'
+	}
+	if (freeShare >= .5) {
+		return 'light'
+	}
+	return freeShare > .1 ? 'busy' : 'full'
+}
+
 export interface GapCandidate<T> {
 	item: T
 	seconds: number

@@ -60,7 +60,31 @@
 					>
 						{{ $t('home.focus.showMore', {count: hiddenNeedsNow}) }}
 					</BaseButton>
+					<BaseButton
+						v-if="focus.doneToday.value.length > 0"
+						class="focus-link"
+						:aria-expanded="showDone"
+						aria-controls="focus-done-list"
+						@click="showDone = !showDone"
+					>
+						{{ showDone ? $t('home.focus.hideDone') : $t('planner.settings.showDone') }}
+					</BaseButton>
 				</footer>
+				<ul
+					v-if="focus.doneToday.value.length > 0"
+					v-show="showDone"
+					id="focus-done-list"
+					v-cy="'focusDoneToday'"
+					class="focus-list"
+				>
+					<FocusTaskRow
+						v-for="task in focus.doneToday.value"
+						:key="task.id"
+						:task="task"
+						:at="parseDateOrNull(task.done_at)"
+						@toggleDone="focus.reopen(task)"
+					/>
+				</ul>
 			</section>
 
 			<section
@@ -185,15 +209,31 @@
 					class="focus-projects"
 				>
 					<li
-						v-for="project in recentProjects"
+						v-for="{project, progress} in recentProjects"
 						:key="project.id"
 					>
 						<RouterLink :to="{name: 'project.index', params: {projectId: project.id}}">
-							<ColorBubble
-								v-if="project.hex_color"
-								:color="project.hex_color"
+							<span class="focus-project-head">
+								<ColorBubble
+									v-if="project.hex_color"
+									:color="project.hex_color"
+								/>
+								<span class="focus-project-title">{{ project.title }}</span>
+								<template v-if="progress">
+									<span
+										class="focus-project-count"
+										aria-hidden="true"
+									>{{ $t('misc.doneOfTotal', {done: progress.done_tasks, total: progress.total_tasks}) }}</span>
+									<span class="is-sr-only">{{ $t('project.tasksDone', {done: progress.done_tasks, total: progress.total_tasks}) }}</span>
+								</template>
+							</span>
+							<ProgressBar
+								v-if="progress"
+								:value="percentOf(progress.done_tasks, progress.total_tasks)"
+								is-thin
+								is-primary
+								aria-hidden="true"
 							/>
-							{{ project.title }}
 						</RouterLink>
 					</li>
 				</ul>
@@ -241,15 +281,18 @@ import BaseButton from '@/components/base/BaseButton.vue'
 import ColorBubble from '@/components/misc/ColorBubble.vue'
 import Icon from '@/components/misc/Icon'
 import Message from '@/components/misc/Message.vue'
+import ProgressBar from '@/components/misc/ProgressBar.vue'
 import FocusTaskRow from './FocusTaskRow.vue'
 
 import {notificationsQuery, useMarkNotificationReadMutation} from '@/client/queries/notifications'
 import {useWebSocket} from '@/composables/useWebSocket'
 import {useProjects} from '@/composables/useProjects'
+import {useProjectProgress} from '@/composables/useProjectProgress'
 import {useAuthStore} from '@/stores/auth'
 import {getHistory} from '@/modules/projectHistory'
 import {notificationDoer, notificationRoute, notificationText} from '@/helpers/notification'
 import {getDisplayName} from '@/helpers/user'
+import {percentOf} from '@/helpers/progress'
 import {parseDateOrNull} from '@/helpers/parseDateOrNull'
 import {formatDate, formatDisplayDate} from '@/helpers/time/formatDate'
 import {formatDuration} from '@/helpers/time/taskDuration'
@@ -276,6 +319,7 @@ const authStore = useAuthStore()
 const projectList = useProjects()
 const {settings: calendarSettings} = useCalendarSettings()
 
+const showDone = ref(false)
 const showAllNeedsNow = ref(false)
 const shownNeedsNow = computed(() => showAllNeedsNow.value
 	? props.focus.needsNow.value
@@ -314,7 +358,7 @@ const day = computed(() => {
 	}
 })
 
-const recentProjects = computed(() => {
+const recentlyViewed = computed(() => {
 	if (!authStore.authenticated || authStore.settings.frontend_settings.show_last_viewed === false) {
 		return []
 	}
@@ -322,6 +366,11 @@ const recentProjects = computed(() => {
 		.map(entry => projectList.projects[entry.id])
 		.filter(project => Boolean(project))
 })
+const projectProgress = useProjectProgress(() => recentlyViewed.value.map(project => project.id))
+const recentProjects = computed(() => recentlyViewed.value.map(project => ({
+	project,
+	progress: projectProgress.value.get(project.id),
+})))
 
 const {isAwaitingFirstConnection} = useWebSocket()
 const inbox = useInfiniteQuery(computed(() => ({
@@ -429,6 +478,14 @@ function openNotification(n: typeof unread.value[number]) {
 	color: var(--primary);
 }
 
+.focus-card-footer .focus-link {
+	@media screen and (max-width: $tablet) {
+		display: inline-flex;
+		align-items: center;
+		min-block-size: 2.75rem;
+	}
+}
+
 .focus-done {
 	display: inline-flex;
 	align-items: center;
@@ -533,8 +590,10 @@ function openNotification(n: typeof unread.value[number]) {
 
 .focus-projects a {
 	display: flex;
-	align-items: center;
-	gap: .5rem;
+	flex-direction: column;
+	justify-content: center;
+	gap: .45rem;
+	min-block-size: 2.75rem;
 	padding: .6rem 0;
 	font-weight: 600;
 	color: var(--text-strong);
@@ -542,6 +601,26 @@ function openNotification(n: typeof unread.value[number]) {
 	&:hover {
 		color: var(--primary);
 	}
+}
+
+.focus-project-head {
+	display: flex;
+	align-items: center;
+	gap: .5rem;
+}
+
+.focus-project-title {
+	flex: 1;
+	min-inline-size: 0;
+	overflow-wrap: break-word;
+}
+
+.focus-project-count {
+	flex: none;
+	font-size: .85rem;
+	font-weight: 400;
+	font-variant-numeric: tabular-nums;
+	color: var(--text-muted);
 }
 
 .focus-news-item {

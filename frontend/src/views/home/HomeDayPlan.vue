@@ -62,7 +62,8 @@
 				</div>
 				<div
 					class="plan-bar"
-					aria-hidden="true"
+					role="img"
+					:aria-label="capacityLabel"
 				>
 					<span
 						class="is-done"
@@ -250,6 +251,38 @@
 						</RouterLink>
 					</footer>
 				</section>
+
+				<section
+					v-if="tomorrow"
+					v-cy="'dayPlanTomorrow'"
+					class="plan-card plan-tomorrow"
+					aria-labelledby="plan-tomorrow-title"
+				>
+					<div class="plan-tomorrow-head">
+						<h2 id="plan-tomorrow-title">
+							{{ $t('home.focus.tomorrow') }}
+						</h2>
+						<span>{{ $t('home.dayPlan.plannedTime', {
+							duration: formatDuration(tomorrow.plannedSeconds) || '0m',
+						}) }}</span>
+					</div>
+					<div
+						class="plan-bar"
+						aria-hidden="true"
+					>
+						<span
+							v-if="tomorrow.plannedSeconds > 0"
+							:class="tomorrow.level === 'over' ? 'is-over' : 'is-planned'"
+							:style="{flexGrow: tomorrow.plannedSeconds}"
+						/>
+						<span
+							v-if="tomorrow.freeSeconds > 0"
+							class="is-free"
+							:style="{flexGrow: tomorrow.freeSeconds}"
+						/>
+					</div>
+					<p>{{ tomorrowText }}</p>
+				</section>
 			</aside>
 		</div>
 
@@ -272,9 +305,10 @@
 <script setup lang="ts">
 import {computed, provide, ref} from 'vue'
 import {useI18n} from 'vue-i18n'
+import {useQuery} from '@tanstack/vue-query'
 import dayjs from 'dayjs'
 
-import type {TaskFilterParams, TaskResponse} from '@/client/queries/tasks'
+import {allTasksQuery, type TaskFilterParams, type TaskResponse} from '@/client/queries/tasks'
 import BaseButton from '@/components/base/BaseButton.vue'
 import Loading from '@/components/misc/Loading.vue'
 import Message from '@/components/misc/Message.vue'
@@ -288,7 +322,13 @@ import {parseDateOrNull} from '@/helpers/parseDateOrNull'
 import {formatDate} from '@/helpers/time/formatDate'
 import {formatDuration} from '@/helpers/time/taskDuration'
 import {useCalendarSettings} from '@/views/planner/helpers/useCalendarSettings'
-import {usePlannerTasks, type PlannerRange, type PlannerSidebarSort} from '@/views/planner/helpers/usePlannerTasks'
+import {
+	plannerGridParams,
+	plannerTaskScope,
+	usePlannerTasks,
+	type PlannerRange,
+	type PlannerSidebarSort,
+} from '@/views/planner/helpers/usePlannerTasks'
 import type {PlannerHours} from '@/views/planner/helpers/plannerRelations'
 import {usePlannerGridActions} from '@/views/planner/helpers/usePlannerGridActions'
 import {usePlannerRelations} from '@/views/planner/helpers/usePlannerRelations'
@@ -303,7 +343,15 @@ import {minutesOfDay} from '@/views/planner/helpers/plannerDates'
 import {dayKey, timedBlocksByDay} from '@/views/planner/helpers/dayLayout'
 import {IMPORTANCE_TIER, rankByImportance, type ImportanceReason} from './helpers/importance'
 import {isWaiting} from '@/helpers/taskRelations'
-import {clipSpans, coveredMs, freeSpans, suggestGapFill, type Span} from './helpers/dayCapacity'
+import {
+	clipSpans,
+	coveredMs,
+	dayLoad,
+	freeSpans,
+	suggestGapFill,
+	type DayLoadLevel,
+	type Span,
+} from './helpers/dayCapacity'
 import {workingHours} from './helpers/workingHours'
 import {PRIORITIES} from '@/constants/priorities'
 
@@ -449,36 +497,90 @@ const visibleGridTasks = computed(() =>
 	[...gridTasks.value.values()].filter(task => settings.value.show_done || !task.done || isLingering(task.id)),
 )
 
-const blockSpans = computed(() => {
-	const blocks = timedBlocksByDay([...gridTasks.value.values()], [day.value]).get(dayKey(day.value)) ?? []
-	const dayStart = dayjs(day.value).startOf('day').valueOf()
-	const dayEnd = dayjs(day.value).endOf('day').valueOf()
+function blockSpansOn(date: Date, tasks: Iterable<TaskResponse>) {
+	const blocks = timedBlocksByDay([...tasks], [date]).get(dayKey(date)) ?? []
+	const dayStart = dayjs(date).startOf('day').valueOf()
+	const dayEnd = dayjs(date).endOf('day').valueOf()
 	return blocks.map(block => ({
 		task: block.occurrence.task,
 		...clipSpans([{start: block.occurrence.start.getTime(), end: block.occurrence.end.getTime()}], dayStart, dayEnd)[0]
 			?? {start: dayStart, end: dayStart},
 	}))
-})
+}
+
+const blockSpans = computed(() => blockSpansOn(day.value, gridTasks.value.values()))
 
 const hours = computed(() => workingHours(day.value, settings.value.day_start, settings.value.day_end))
 
 const capacity = computed(() => {
 	const spans = blockSpans.value
 	const toSpans = (list: typeof spans): Span[] => list.map(({start, end}) => ({start, end}))
-	const workdaySeconds = Math.max((hours.value.end - hours.value.start) / 1000, 0)
-	const plannedSeconds = coveredMs(toSpans(spans)) / 1000
-	const plannedInHours = coveredMs(clipSpans(toSpans(spans), hours.value.start, hours.value.end)) / 1000
+	const load = dayLoad(toSpans(spans), hours.value)
 	const doneSeconds = coveredMs(toSpans(spans.filter(span => span.task.done))) / 1000
 	const doNowSeconds = coveredMs(toSpans(spans.filter(span => !span.task.done && span.task.priority >= PRIORITIES.DO_NOW))) / 1000
 	return {
-		workdaySeconds,
-		plannedSeconds,
+		...load,
 		doneSeconds,
 		doNowSeconds,
-		otherSeconds: Math.max(plannedSeconds - doneSeconds - doNowSeconds, 0),
-		freeSeconds: Math.max(workdaySeconds - plannedInHours, 0),
-		overSeconds: Math.max(plannedSeconds - workdaySeconds, 0),
+		otherSeconds: Math.max(load.plannedSeconds - doneSeconds - doNowSeconds, 0),
 	}
+})
+
+const capacityLabel = computed(() => [
+	{
+		name: t('home.dayPlan.legendDone'),
+		seconds: capacity.value.doneSeconds,
+	},
+	{
+		name: t('task.priority.doNow'),
+		seconds: capacity.value.doNowSeconds,
+	},
+	{
+		name: t('home.dayPlan.legendPlanned'),
+		seconds: capacity.value.otherSeconds,
+	},
+	{
+		name: t('home.dayPlan.legendFree'),
+		seconds: capacity.value.freeSeconds,
+	},
+].map(({name, seconds}) => `${name}: ${formatDuration(seconds) || '0m'}`).join(', '))
+
+// The grid's own fetch for the next day, so paging there finds it in the cache.
+const tomorrowDay = computed(() => dayjs(props.now).startOf('day').add(1, 'day').toDate())
+const tomorrowQuery = useQuery(computed(() => ({
+	...allTasksQuery(plannerTaskScope(null, plannerGridParams({
+		from: tomorrowDay.value,
+		to: dayjs(tomorrowDay.value).endOf('day').toDate(),
+	}, authStore.settings.timezone))),
+	enabled: isToday.value,
+})))
+
+const tomorrow = computed(() => {
+	if (!isToday.value || !tomorrowQuery.data.value) {
+		return null
+	}
+	// A task just moved to tomorrow is in today's lists before tomorrow's are fetched again.
+	const tasks = new Map([...tomorrowQuery.data.value, ...tasksById.value.values()].map(task => [task.id, task]))
+	return dayLoad(
+		blockSpansOn(tomorrowDay.value, tasks.values()).map(({start, end}) => ({start, end})),
+		workingHours(tomorrowDay.value, settings.value.day_start, settings.value.day_end),
+	)
+})
+
+const LOAD_LABELS: Record<DayLoadLevel, string> = {
+	empty: 'home.dayPlan.loadEmpty',
+	light: 'home.dayPlan.loadLight',
+	busy: 'home.dayPlan.loadBusy',
+	full: 'home.dayPlan.loadFull',
+	over: 'home.dayPlan.loadOver',
+}
+
+const tomorrowText = computed(() => {
+	if (!tomorrow.value) {
+		return ''
+	}
+	const {level, freeSeconds, overSeconds} = tomorrow.value
+	return t(LOAD_LABELS[level], {duration: formatDuration(level === 'over' ? overSeconds : freeSeconds)})
 })
 
 function hasAnyDate(task: TaskResponse): boolean {
@@ -691,7 +793,8 @@ async function planSuggestion() {
 	background: var(--success);
 }
 
-.is-do-now {
+.is-do-now,
+.is-over {
 	background: var(--danger);
 }
 
@@ -814,6 +917,32 @@ async function planSuggestion() {
 			color: var(--text-light);
 			font-size: .8rem;
 		}
+	}
+}
+
+.plan-tomorrow {
+	padding: 1rem 1.1rem;
+
+	p {
+		margin: .5rem 0 0;
+		font-size: .9rem;
+	}
+
+	.plan-bar {
+		block-size: .5rem;
+	}
+}
+
+.plan-tomorrow-head {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: .5rem;
+
+	span {
+		font-size: .85rem;
+		color: var(--text-muted);
 	}
 }
 

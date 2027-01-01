@@ -1751,6 +1751,18 @@ export type PaginatedProjectIntegration = {
     total_pages?: number;
 };
 
+export type PaginatedProjectProgress = {
+    /**
+     * A URL to the JSON Schema for this object.
+     */
+    readonly $schema?: string;
+    items?: Array<ProjectProgress> | null;
+    page?: number;
+    per_page?: number;
+    total?: number;
+    total_pages?: number;
+};
+
 export type PaginatedProjectView = {
     /**
      * A URL to the JSON Schema for this object.
@@ -2328,6 +2340,30 @@ export type ProjectIntegration = {
      * A timestamp when this integration was last changed by a user. You cannot change this value.
      */
     readonly updated?: string;
+};
+
+export type ProjectProgress = {
+    done_tasks?: number;
+    /**
+     * The earliest due date of an open task. It lies in the past when that task is overdue. Not present when no open task has a due date.
+     */
+    next_due_date?: string;
+    /**
+     * The planned duration of all open tasks in seconds. Tasks without a duration count as 0.
+     */
+    open_duration?: number;
+    /**
+     * Open tasks whose due date has passed.
+     */
+    overdue_tasks?: number;
+    /**
+     * The id of the project.
+     */
+    project_id?: number;
+    /**
+     * Tasks in the project, done or not. Tasks of subprojects and tasks in the trash are not counted.
+     */
+    total_tasks?: number;
 };
 
 export type ProjectReadBody = {
@@ -5771,6 +5807,14 @@ export type PaginatedProjectWritable = {
 
 export type PaginatedProjectIntegrationWritable = {
     items?: Array<ProjectIntegrationWritable> | null;
+    page?: number;
+    per_page?: number;
+    total?: number;
+    total_pages?: number;
+};
+
+export type PaginatedProjectProgressWritable = {
+    items?: Array<ProjectProgress> | null;
     page?: number;
     per_page?: number;
     total?: number;
@@ -9652,6 +9696,44 @@ export type ProjectsTrashCountResponses = {
 };
 
 export type ProjectsTrashCountResponse = ProjectsTrashCountResponses[keyof ProjectsTrashCountResponses];
+
+export type ProjectsProgressListData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * 1-based page number.
+         */
+        page?: number;
+        /**
+         * Items per page. Defaults to the instance's configured maximum (service.maxitemsperpage, reported as max_items_per_page by /info) and is silently capped at it; asking for more is not an error.
+         */
+        per_page?: number;
+        /**
+         * Only return these projects. Repeatable.
+         */
+        project_ids?: Array<number> | null;
+    };
+    url: '/projects/progress';
+};
+
+export type ProjectsProgressListErrors = {
+    /**
+     * Error
+     */
+    default: VikunjaErrorModel;
+};
+
+export type ProjectsProgressListError = ProjectsProgressListErrors[keyof ProjectsProgressListErrors];
+
+export type ProjectsProgressListResponses = {
+    /**
+     * OK
+     */
+    200: PaginatedProjectProgress;
+};
+
+export type ProjectsProgressListResponse = ProjectsProgressListResponses[keyof ProjectsProgressListResponses];
 
 export type ProjectsDeleteData = {
     body?: never;

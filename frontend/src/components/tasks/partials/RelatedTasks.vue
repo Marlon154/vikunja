@@ -123,6 +123,18 @@
 			class="related-tasks"
 		>
 			<span class="title">{{ rts.title }}</span>
+			<div
+				v-if="rts.kind === RELATION_KIND.SUBTASK && rts.tasks.length > 0"
+				class="subtask-progress"
+			>
+				<ProgressBar
+					:value="percentOf(rts.done, rts.tasks.length)"
+					:aria-label="$t('task.relation.subtasksDone', {done: rts.done, total: rts.tasks.length})"
+					is-thin
+					is-primary
+				/>
+				<span aria-hidden="true">{{ $t('misc.doneOfTotal', {done: rts.done, total: rts.tasks.length}) }}</span>
+			</div>
 			<div class="tasks">
 				<div
 					v-for="task in rts.tasks"
@@ -203,13 +215,15 @@ import {useTasks} from '@/composables/useTasks'
 import {useDelayedLoading} from '@/composables/useDelayedLoading'
 import {useCreateTaskRelationMutation, useDeleteTaskRelationMutation} from '@/client/queries/taskMutations'
 import {createTaskDraft, getTaskIdentifier} from '@/helpers/task'
+import {percentOf} from '@/helpers/progress'
 import type {Task as ITask} from '@/client/generated'
 import type {TaskRelation as ITaskRelation} from '@/client/generated'
-import {RELATION_KINDS, type IRelationKind} from '@/types/IRelationKind'
+import {RELATION_KIND, RELATION_KINDS, type IRelationKind} from '@/types/IRelationKind'
 
 
 import CustomTransition from '@/components/misc/CustomTransition.vue'
 import BaseButton from '@/components/base/BaseButton.vue'
+import ProgressBar from '@/components/misc/ProgressBar.vue'
 import Multiselect from '@/components/input/Multiselect.vue'
 import FancyCheckbox from '@/components/input/FancyCheckbox.vue'
 import QuickAddAssist from '@/components/tasks/partials/QuickAddAssist.vue'
@@ -321,6 +335,7 @@ const mappedRelatedTasks = computed(() => Object.entries(relatedTasks.value).map
 	([kind, tasks]) => ({
 		title: mapRelationKindsTitleGetter.value[kind as IRelationKind]((tasks ?? []).length),
 		tasks: tasks ?? [],
+		done: (tasks ?? []).filter(task => task.done).length,
 		kind: kind as IRelationKind,
 	}),
 ))
@@ -418,6 +433,18 @@ async function createAndRelateTask(title: string) {
 .title {
 	font-size: 1rem;
 	margin: 0;
+}
+
+.subtask-progress {
+	display: flex;
+	align-items: center;
+	gap: .75rem;
+	max-inline-size: 20rem;
+	margin-block-start: .35rem;
+	font-size: .85rem;
+	white-space: nowrap;
+	font-variant-numeric: tabular-nums;
+	color: var(--text-muted);
 }
 
 .tasks {

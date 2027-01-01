@@ -28,6 +28,7 @@ import {
 	type Paginated,
 } from './pagination'
 import {projectIntegrationKeys} from './projectIntegrations'
+import {projectKeys} from './projects'
 import {useSecretMutation} from './secretMutation'
 import {taskKeys} from './tasks'
 
@@ -188,6 +189,7 @@ export function importIntegrationIssuesMutationOptions() {
 			client.invalidateQueries({queryKey: projectIntegrationKeys.project(projectId)}),
 			client.invalidateQueries({queryKey: taskKeys.all}),
 			client.invalidateQueries({queryKey: kanbanKeys.all}),
+			client.invalidateQueries({queryKey: projectKeys.progressAll}),
 		]),
 		// The page shows it.
 		toastError: () => false,

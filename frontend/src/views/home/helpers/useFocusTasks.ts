@@ -6,6 +6,7 @@ import {allTasksQuery, tasksQuery, type TaskFilterParams, type TaskResponse} fro
 import {useUpdateTaskMutation} from '@/client/queries/taskMutations'
 import {useAuthStore} from '@/stores/auth'
 import {useProjects} from '@/composables/useProjects'
+import {parseDateOrNull} from '@/helpers/parseDateOrNull'
 import {useQuickDoneToggle} from '@/views/planner/helpers/useQuickDoneToggle'
 import {IMPORTANCE_TIER, groupByDueDay, rankByImportance} from './importance'
 
@@ -94,6 +95,13 @@ export function useFocusTasks(now: Ref<Date>) {
 
 	const {toggleDone, isLingering} = useQuickDoneToggle(useUpdateTaskMutation(true))
 
+	// The open lists don't hold a task from the done list, so it would be missing until they are
+	// fetched again.
+	async function reopen(task: TaskResponse) {
+		await toggleDone(task)
+		await Promise.all([todayQuery, upcomingQuery, doneTodayQuery, openQuery].map(query => query.refetch()))
+	}
+
 	function isShown(task: TaskResponse): boolean {
 		return !task.done || isLingering(task.id)
 	}
@@ -109,18 +117,19 @@ export function useFocusTasks(now: Ref<Date>) {
 		UPCOMING_DAYS,
 	))
 
-	// A task marked done here stays in the cached lists with done set until they refetch.
+	// A task marked done here stays in the cached lists with done set until they refetch, and one
+	// opened again stays in the done list without it.
 	const doneToday = computed(() => {
 		const done = new Map<number, TaskResponse>()
-		for (const task of [...(todayQuery.data.value ?? []), ...(upcomingQuery.data.value ?? [])]) {
-			if (task.done) {
-				done.set(task.id, task)
+		for (const list of [todayQuery.data.value, upcomingQuery.data.value, doneTodayQuery.data.value]) {
+			for (const task of list ?? []) {
+				if (task.done) {
+					done.set(task.id, task)
+				}
 			}
 		}
-		for (const task of doneTodayQuery.data.value ?? []) {
-			done.set(task.id, task)
-		}
-		return [...done.values()]
+		const doneAt = (task: TaskResponse) => parseDateOrNull(task.done_at)?.getTime() ?? Number.MAX_SAFE_INTEGER
+		return [...done.values()].sort((a, b) => doneAt(b) - doneAt(a))
 	})
 
 	const laterCount = computed(() => {
@@ -149,6 +158,7 @@ export function useFocusTasks(now: Ref<Date>) {
 		isFetching,
 		loadError,
 		toggleDone,
+		reopen,
 		isLingering,
 	}
 }

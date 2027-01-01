@@ -207,6 +207,27 @@ func TestTask_Create(t *testing.T) {
 		require.ErrorAs(t, err, &invalid)
 		assert.Equal(t, []string{"duration"}, invalid.InvalidFields)
 	})
+	t.Run("a percentage out of range is refused", func(t *testing.T) {
+		for _, percentDone := range []float64{-0.1, 1.1, 50} {
+			db.LoadAndAssertFixtures(t)
+			s := db.NewSession()
+
+			task := &Task{Title: "too much", ProjectID: 1, PercentDone: percentDone}
+			err := task.Create(s, usr)
+			var invalid ValidationHTTPError
+			require.ErrorAs(t, err, &invalid)
+			assert.Equal(t, []string{"percent_done"}, invalid.InvalidFields)
+			s.Close()
+		}
+	})
+	t.Run("importers can still bring a percentage out of range", func(t *testing.T) {
+		db.LoadAndAssertFixtures(t)
+		s := db.NewSession()
+		defer s.Close()
+
+		task := &Task{Title: "imported", ProjectID: 1, PercentDone: 50}
+		require.NoError(t, CreateTasksForImport(s, 1, []*Task{task}, usr))
+	})
 	t.Run("nonexistant project", func(t *testing.T) {
 		db.LoadAndAssertFixtures(t)
 		s := db.NewSession()
@@ -848,6 +869,33 @@ func TestTask_Update(t *testing.T) {
 			assert.Equal(t, []string{"duration"}, invalid.InvalidFields)
 			s.Close()
 		}
+	})
+	t.Run("a percentage out of range is refused", func(t *testing.T) {
+		for _, percentDone := range []float64{-0.1, 1.1} {
+			db.LoadAndAssertFixtures(t)
+			s := db.NewSession()
+
+			task := &Task{ID: 1, Title: "test", ProjectID: 1, PercentDone: percentDone}
+			err := task.Update(s, u)
+			var invalid ValidationHTTPError
+			require.ErrorAs(t, err, &invalid)
+			assert.Equal(t, []string{"percent_done"}, invalid.InvalidFields)
+			s.Close()
+		}
+	})
+	t.Run("a task that already has a percentage out of range stays editable", func(t *testing.T) {
+		db.LoadAndAssertFixtures(t)
+		s := db.NewSession()
+		defer s.Close()
+		_, err := s.ID(1).Cols("percent_done").Update(&Task{PercentDone: 50})
+		require.NoError(t, err)
+
+		task := &Task{ID: 1, Title: "renamed", ProjectID: 1, PercentDone: 50}
+		require.NoError(t, task.Update(s, u))
+		task = &Task{ID: 1, Title: "renamed", ProjectID: 1, PercentDone: 1}
+		require.NoError(t, task.Update(s, u))
+		require.NoError(t, s.Commit())
+		db.AssertExists(t, "tasks", map[string]interface{}{"id": 1, "title": "renamed", "percent_done": 1}, false)
 	})
 }
 

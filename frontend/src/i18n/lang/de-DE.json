@@ -79,7 +79,8 @@
 			"tooMuch": "{duration} mehr, als heute noch an Arbeitszeit übrig ist.",
 			"noEstimates": "Gib Aufgaben beim Hinzufügen eine Dauer mit, zum Beispiel „für 1h“. Dann siehst du, ob heute alles passt.",
 			"unestimated": "{count} Aufgabe hat keine Dauer. | {count} Aufgaben haben keine Dauer.",
-			"newForYou": "Neu für dich"
+			"newForYou": "Neu für dich",
+			"hideDone": "Erledigte Aufgaben ausblenden"
 		},
 		"dayPlan": {
 			"planned": "{planned} von {workday} geplant",
@@ -98,7 +99,13 @@
 			"queue": "Noch nicht eingeplant",
 			"queueHint": "Das Wichtigste zuerst. Zieh eine Aufgabe in den Tag oder wähle sie aus und leg dann eine Uhrzeit fest.",
 			"queueEmpty": "Alles, was in den nächsten 7 Tagen fällig ist, ist eingeplant.",
-			"moreInPlanner": "{count} weitere im Planer"
+			"moreInPlanner": "{count} weitere im Planer",
+			"plannedTime": "{duration} geplant",
+			"loadEmpty": "Noch keine Zeit verplant.",
+			"loadLight": "Ruhiger Tag, mit {duration} Luft.",
+			"loadBusy": "Gut gefüllter Tag, mit {duration} Luft.",
+			"loadFull": "Voller Tag, kaum noch Luft.",
+			"loadOver": "Voller Tag, {duration} mehr als deine Arbeitszeit."
 		}
 	},
 	"demo": {
@@ -579,6 +586,7 @@
 		"archivedMessage": "Dieses Projekt ist archiviert. Es ist nicht möglich, neue Aufgaben zu erstellen oder es zu bearbeiten.",
 		"archived": "Archiviert",
 		"sharedWithOthers": "Mit anderen geteilt",
+		"tasksDone": "{done} von {total} Aufgaben erledigt",
 		"showArchived": "Archivierte anzeigen",
 		"title": "Titel",
 		"color": "Farbe",
@@ -1345,6 +1353,7 @@
 		}
 	},
 	"misc": {
+		"doneOfTotal": "{done} von {total}",
 		"loading": "Wird geladen…",
 		"save": "Speichern",
 		"delete": "Löschen",
@@ -1634,6 +1643,7 @@
 		"undo": "Rückgängig",
 		"checklistTotal": "{checked} von {total} Aufgaben",
 		"checklistAllDone": "{total} Aufgaben",
+		"checklistProgress": "Checkliste: {checked} von {total} erledigt",
 		"show": {
 			"titleCurrent": "Aktuelle Aufgaben",
 			"noDates": "Aufgaben ohne Datum anzeigen",

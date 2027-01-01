@@ -3,32 +3,43 @@
 		class="progress-bar"
 		:class="{
 			'is-small': isSmall,
+			'is-thin': isThin,
 			'is-primary': isPrimary,
 		}"
-		:value="value"
+		:value="percent"
 		max="100"
+		:aria-label="$t('task.attributes.percentDone')"
 	>
-		{{ value === undefined ? '' : `${value}%` }}
+		{{ percent === undefined ? '' : `${percent}%` }}
 	</progress>
 </template>
 
 <script setup lang="ts">
+import {computed} from 'vue'
+
+import {toPercent} from '@/helpers/progress'
+
 // an omitted value renders the browser's indeterminate bar
-withDefaults(defineProps<{
+const props = withDefaults(defineProps<{
 	value?: number
 	isSmall?: boolean
+	// A hairline across the full width, for a bar below the text it belongs to.
+	isThin?: boolean
 	isPrimary?: boolean
 }>(), {
 	value: undefined,
 	isSmall: false,
+	isThin: false,
 	isPrimary: false,
 })
+
+const percent = computed(() => props.value === undefined ? undefined : toPercent(props.value / 100))
 </script>
 
 <style lang="scss" scoped>
 .progress-bar {
 	--progress-height: #{$size-normal};
-	--progress-bar-background-color: var(--border-light, #{$border-light});
+	--progress-bar-background-color: var(--grey-200);
 	--progress-value-background-color: var(--grey-500, #{$text});
 	--progress-border-radius: #{$radius};
 	--progress-indeterminate-duration: 1.5s;
@@ -120,6 +131,17 @@ withDefaults(defineProps<{
 
 	&.is-small {
 		--progress-height: #{$size-small};
+	}
+
+	&.is-thin {
+		--progress-height: .375rem;
+		--progress-border-radius: .1875rem;
+
+		display: block;
+		inline-size: 100%;
+		min-inline-size: 0;
+		margin: 0;
+		order: 0;
 	}
 }
 
