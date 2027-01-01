@@ -275,6 +275,16 @@ export function usePlannerGridActions({
 		updateTask(partial, task)
 	}
 
+	// A drop on a month cell says nothing about the time, so a task that has dates keeps its time
+	// and length, also when it comes from the sidebar instead of another cell.
+	function onDropMonthDay({taskId, day, fromDay}: {taskId: number, day: Date, fromDay?: Date}) {
+		const task = findTask(taskId)
+		const firstDate = task && (parseDateOrNull(task.start_date)
+			?? parseDateOrNull(task.end_date)
+			?? parseDateOrNull(task.due_date))
+		onDropAllDay({taskId, day, fromDay: fromDay ?? firstDate ?? undefined})
+	}
+
 	const formatTime = usePlannerTimeFormatter()
 
 	// The pending create gesture: target dates plus a label shown in the modal.
@@ -355,6 +365,7 @@ export function usePlannerGridActions({
 		unscheduleTask,
 		onUpdateBlock,
 		onDropAllDay,
+		onDropMonthDay,
 		onCreateTask,
 		onCreateAllDay,
 		onCreated,

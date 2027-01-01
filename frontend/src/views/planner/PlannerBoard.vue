@@ -160,7 +160,7 @@
 				:work-days="workWeek ? workDays : null"
 				:opened-weekdays="openedWeekdays"
 				@openTask="openTask"
-				@dropAllDay="onDropAllDay"
+				@dropAllDay="onDropMonthDay"
 				@createAllDay="onCreateAllDay"
 				@openWeekday="weekday => openedWeekdays.add(weekday)"
 				@foldWeekday="weekday => openedWeekdays.delete(weekday)"
@@ -573,6 +573,7 @@ const {
 	unscheduleTask,
 	onUpdateBlock,
 	onDropAllDay,
+	onDropMonthDay,
 	onCreateTask,
 	onCreateAllDay,
 	onCreated,

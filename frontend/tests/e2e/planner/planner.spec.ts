@@ -1,5 +1,5 @@
 import {test, expect} from '../../support/fixtures'
-import type {Page} from '@playwright/test'
+import type {APIRequestContext, Page} from '@playwright/test'
 import dayjs from 'dayjs'
 
 import {TaskFactory} from '../../factories/task'
@@ -625,6 +625,67 @@ test.describe('Planner', () => {
 
 			await expect(cell.locator('.month-chip')).toHaveCount(15)
 			await expect(cell.locator('.month-more')).toBeHidden()
+		})
+
+		// Yesterday, so the task is always overdue and today's cell is always another day.
+		const yesterdayAt = (hour: number) => dayjs(todayAt(hour)).subtract(1, 'day').toISOString()
+		const todayCell = (page: Page) => page.locator('.month-cell.is-today')
+
+		async function datesOf(page: Page, apiContext: APIRequestContext, id: number) {
+			const token = await page.evaluate(() => localStorage.getItem('token'))
+			const task = await (await apiContext.get(`tasks/${id}`, {headers: {Authorization: `Bearer ${token}`}})).json()
+			return [task.start_date, task.end_date, task.due_date]
+				.map(date => date.startsWith('0001') ? null : new Date(date).toISOString())
+		}
+
+		test('an overdue task dragged onto a day keeps its time and length', async ({authenticatedPage: page, apiContext, userToken}) => {
+			await seedPlannerSettings(apiContext, userToken, {show_overdue: true})
+			await TaskFactory.create(1, {
+				id: 912,
+				title: 'Missed meeting',
+				project_id: projects[0].id,
+				start_date: yesterdayAt(14),
+				end_date: yesterdayAt(16),
+			}, false)
+			await openMonth(page)
+
+			await page.locator('.overdue-list .sidebar-task', {hasText: 'Missed meeting'}).dragTo(todayCell(page))
+
+			await expect(todayCell(page).locator('.month-chip')).toContainText('Missed meeting')
+			await expect.poll(() => datesOf(page, apiContext, 912)).toEqual([todayAt(14), todayAt(16), null])
+		})
+
+		test('an overdue deadline picked in the sidebar keeps its time on the clicked day', async ({authenticatedPage: page, apiContext, userToken}) => {
+			await seedPlannerSettings(apiContext, userToken, {show_overdue: true})
+			await TaskFactory.create(1, {
+				id: 913,
+				title: 'Missed deadline',
+				project_id: projects[0].id,
+				due_date: yesterdayAt(17),
+			}, false)
+			await openMonth(page)
+
+			const row = page.locator('.overdue-list .sidebar-task', {hasText: 'Missed deadline'})
+			await row.hover()
+			await row.locator('.task-plan').click()
+			await todayCell(page).click()
+
+			await expect(todayCell(page).locator('.month-chip')).toContainText('Missed deadline')
+			await expect.poll(() => datesOf(page, apiContext, 913)).toEqual([null, null, todayAt(17)])
+		})
+
+		test('a task without dates becomes an all-day task of the day it is dragged onto', async ({authenticatedPage: page, apiContext}) => {
+			await TaskFactory.create(1, {
+				id: 914,
+				title: 'Undated month task',
+				project_id: projects[0].id,
+			}, false)
+			await openMonth(page)
+
+			await page.locator('.planner-sidebar .sidebar-task', {hasText: 'Undated month task'}).dragTo(cellFor(page, 10))
+
+			await expect(cellFor(page, 10).locator('.month-chip')).toContainText('Undated month task')
+			await expect.poll(() => datesOf(page, apiContext, 914)).toEqual([thisMonthAt(10, 0), thisMonthAt(10, 0), null])
 		})
 
 		test('hides the zoom controls, which have no time axis to act on', async ({authenticatedPage: page}) => {
