@@ -1,12 +1,15 @@
 import {devices} from '@playwright/test'
 import {readFile} from 'node:fs/promises'
 import {test, expect} from '../../support/fixtures'
+import {contrastOf} from '../../support/contrast'
 import {clickTaskAction} from '../../support/taskDetail'
 import {BucketFactory} from '../../factories/bucket'
 import {ProjectFactory} from '../../factories/project'
 import {TaskFactory} from '../../factories/task'
 import {ProjectViewFactory} from '../../factories/project_view'
 import {TaskBucketFactory} from '../../factories/task_buckets'
+import {TaskCommentFactory} from '../../factories/task_comment'
+import {TaskUnreadStatusFactory} from '../../factories/task_unread_status'
 import {createTasksWithPriorities, createTasksWithSearch} from '../../support/filterTestHelpers'
 import {updateUserSettings} from '../../support/updateUserSettings'
 
@@ -739,6 +742,31 @@ test.describe('Project View Kanban', () => {
 		const dueDate = page.locator('.kanban .kanban-card').filter({hasText: task.title}).locator('.due-date')
 		await expect(dueDate.locator('.overdue-indicator svg')).toBeVisible()
 		await expect(dueDate.locator('.overdue-indicator')).toContainText('Overdue')
+	})
+
+	test('Keeps the mark of unread comments readable on every card color', async ({authenticatedPage: page}) => {
+		const colors = ['', '1973ff', 'ff4136', '00db60', 'ffbe0b', '333333']
+		const tasks = await TaskFactory.create(colors.length, {
+			project_id: 1,
+			title: (i: number) => `Color ${colors[i - 1]}`,
+			hex_color: (i: number) => colors[i - 1],
+		})
+		for (const {id} of tasks) {
+			await TaskBucketFactory.create(1, {
+				task_id: id,
+				bucket_id: buckets[0].id,
+				project_view_id: buckets[0].project_view_id,
+			}, false)
+		}
+		await TaskCommentFactory.create(colors.length, {task_id: '{increment}'})
+		await TaskUnreadStatusFactory.create(colors.length, {task_id: '{increment}'})
+		await page.goto('/projects/1/4')
+
+		for (const color of colors.filter(Boolean)) {
+			const mark = page.locator('.kanban .task').filter({hasText: `Color ${color}`}).locator('.comment-count.is-unread')
+			await expect(mark).toBeVisible()
+			expect(await contrastOf(mark), color).toBeGreaterThanOrEqual(4.5)
+		}
 	})
 
 	test('Should mark a full bucket with an icon, not only by color', async ({authenticatedPage: page}) => {

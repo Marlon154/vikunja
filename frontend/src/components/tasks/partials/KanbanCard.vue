@@ -659,13 +659,19 @@ button.check {
 		--progress-value-background-color: currentcolor;
 	}
 
-	// Red is unreadable on many card colors, so it gets a background of its own.
+	// Red and blue are unreadable on many card colors, so they get a background of their own.
 	.priority-label.high-priority,
-	&[data-is-overdue] .due-date {
+	&[data-is-overdue] .due-date,
+	:deep(.comment-count.is-unread) {
 		padding: 0 .4rem;
 		border-radius: $radius;
 		background: hsl(220, 13%, 91%);
 		color: hsl(var(--danger-h), var(--danger-s), 36%);
+	}
+
+	:deep(.comment-count.is-unread) {
+		min-block-size: 1.25rem;
+		color: hsl(var(--primary-h), var(--primary-s), 36%);
 	}
 }
 
