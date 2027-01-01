@@ -13,5 +13,6 @@ export function setDraggedTask(event: DragEvent, taskId: number) {
 // null for any drag that did not start on a planner task.
 export function getDraggedTaskId(event: DragEvent): number | null {
 	const id = Number(event.dataTransfer?.getData(TASK_DRAG_TYPE))
-	return Number.isInteger(id) && id > 0 ? id : null
+	// Tasks created offline have a negative id until they are sent.
+	return Number.isInteger(id) && id !== 0 ? id : null
 }
