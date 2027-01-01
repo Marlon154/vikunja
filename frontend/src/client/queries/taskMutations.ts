@@ -155,6 +155,9 @@ async function afterUpdateInFlight<T>(taskId: number, send: () => Promise<T>): P
 	}
 }
 
+// Offline a change is queued or refused at once, so it overlaps with nothing.
+const taskRollbackKey = ({id}: {id: number}) => isBrowserOffline() ? undefined : `task-${id}`
+
 export function updateTaskMutationOptions(optimistic = false) {
 	return contextMutationOptions({
 		mutationFn: (task: Task & Required<Pick<Task, 'id'>>, {client, request}): Promise<Task> =>
@@ -166,6 +169,7 @@ export function updateTaskMutationOptions(optimistic = false) {
 					body: taskPatchBody(task),
 				})).data
 			}),
+		rollbackKey: taskRollbackKey,
 		optimistic: optimistic ? {
 			queryKeys: ({id}, client) => taskQueryKeys(client, id),
 			// Offline the queue answers at once, and it diffs the edit against the cache it would overwrite.
@@ -316,6 +320,7 @@ export function favoriteTaskMutationOptions() {
 			path: {task: task.id},
 			body: taskPatchBody({is_favorite: !task.is_favorite}),
 		})).data,
+		rollbackKey: taskRollbackKey,
 		optimistic: {
 			queryKeys: ({id}, client) => taskQueryKeys(client, id),
 			update: (task, client) => mapTaskEverywhere(client, task.id, current => ({
