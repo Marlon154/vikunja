@@ -34,6 +34,7 @@ import (
 	"code.vikunja.io/api/pkg/models"
 	"code.vikunja.io/api/pkg/modules/auth/ldap"
 	"code.vikunja.io/api/pkg/modules/auth/openid"
+	"code.vikunja.io/api/pkg/modules/integrations/caldav"
 	"code.vikunja.io/api/pkg/modules/integrations/gitea"
 	"code.vikunja.io/api/pkg/modules/integrations/github"
 	"code.vikunja.io/api/pkg/modules/integrations/outlook"
@@ -141,6 +142,9 @@ func FullInit() {
 	FullInitWithoutAsync()
 
 	if config.IntegrationsEnabled.GetBool() {
+		if err := models.RegisterIntegrationProvider(caldav.NewProvider()); err != nil {
+			log.Fatalf("Could not register the CalDAV integration: %s", err)
+		}
 		if err := models.RegisterIntegrationProvider(github.NewProvider()); err != nil {
 			log.Fatalf("Could not register the GitHub integration: %s", err)
 		}

@@ -1960,6 +1960,8 @@ export const projectIntegrationsList = <ThrowOnError extends boolean = true>(opt
  * github and gitea import issues. They need an access token as credential, or the account_id of an integration account of the authenticated user on the same server. Their config has these keys: repository (required, a url, or owner/name on github.com), labels (a list, issues need all of them), assignee (a username, on github also none or *) and include_pull_requests (off by default).
  *
  * outlook imports the events of the user's main calendar. It has no credential, use the connect endpoint after creating it. Its config has these keys: days_ahead (1 to 90, defaults to 30) and include_private (off by default).
+ *
+ * caldav imports the upcoming events and open tasks of a calendar on a CalDAV server. It needs the password of the user there as credential. Its config has these keys: url (required, the https address of a single calendar), username (required), import_events and import_tasks (at least one has to be true), days_ahead (only for events, 1 to 90, defaults to 30) and include_private (off by default).
  */
 export const projectIntegrationsCreate = <ThrowOnError extends boolean = true>(options: Options<ProjectIntegrationsCreateData, ThrowOnError>): RequestResult<ProjectIntegrationsCreateResponses, ProjectIntegrationsCreateErrors, ThrowOnError> => (options.client ?? client).post<ProjectIntegrationsCreateResponses, ProjectIntegrationsCreateErrors, ThrowOnError>({
     security: [{

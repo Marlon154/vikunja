@@ -28,6 +28,7 @@ import (
 	"code.vikunja.io/api/pkg/config"
 	"code.vikunja.io/api/pkg/db"
 	"code.vikunja.io/api/pkg/models"
+	"code.vikunja.io/api/pkg/modules/integrations/caldav"
 	"code.vikunja.io/api/pkg/modules/integrations/gitea"
 	"code.vikunja.io/api/pkg/modules/integrations/github"
 	"code.vikunja.io/api/pkg/modules/integrations/outlook"
@@ -41,6 +42,7 @@ import (
 // Providers are registered once per process, by FullInit in production.
 func init() {
 	for _, provider := range []models.IntegrationProvider{
+		caldav.NewProvider(),
 		gitea.NewProvider(),
 		github.NewProvider(),
 		outlook.NewProvider(),
@@ -123,6 +125,29 @@ func TestHumaProjectIntegration(t *testing.T) {
 			assert.Contains(t, rec.Body.String(), `"provider":"gitea"`)
 			assert.Contains(t, rec.Body.String(), `"config":{"labels":["bug"],"repository":"https://gitea.example.com/owner/repo"}`)
 			assert.NotContains(t, rec.Body.String(), "secret-token")
+		})
+		t.Run("CalDAV", func(t *testing.T) {
+			const config = `{"url":"https://dav.example.com/alice/work","username":"alice","import_tasks":true}`
+			rec, err := owned.testCreateWithUser(nil, nil, `{"provider":"caldav","config":`+config+`,"credential":"secret-password"}`)
+			require.NoError(t, err)
+			assert.Contains(t, rec.Body.String(), `"url":"https://dav.example.com/alice/work/"`)
+			assert.Contains(t, rec.Body.String(), `"has_credential":true`)
+			assert.NotContains(t, rec.Body.String(), "secret-password")
+			rec, err = owned.testReadAllWithUser(nil, nil)
+			require.NoError(t, err)
+			assert.Contains(t, rec.Body.String(), `"provider":"caldav"`)
+			assert.NotContains(t, rec.Body.String(), "secret-password")
+			_, err = owned.testCreateWithUser(nil, nil, `{"provider":"caldav","config":`+config+`}`)
+			assert.Equal(t, http.StatusUnprocessableEntity, getHTTPErrorCode(err))
+
+			s := db.NewSession()
+			defer s.Close()
+			stored := &models.ProjectIntegration{}
+			has, err := s.Where("provider = ?", "caldav").Get(stored)
+			require.NoError(t, err)
+			require.True(t, has)
+			assert.NotEmpty(t, stored.EncryptedCredential)
+			assert.NotContains(t, stored.EncryptedCredential, "secret-password")
 		})
 		t.Run("Write share", func(t *testing.T) {
 			_, err := on("10").testCreateWithUser(nil, nil, validBody)
