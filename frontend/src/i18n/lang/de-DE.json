@@ -1646,6 +1646,7 @@
 			"due": "Fällig {at}",
 			"overdue": "Überfällig",
 			"closeTaskDetail": "Aufgabendetails schließen",
+			"openLink": "{host} öffnen",
 			"title": "Aufgabendetails",
 			"markAsDone": "„{task}“ als erledigt markieren",
 			"scrollToBottom": "Nach unten scrollen",
