@@ -397,7 +397,12 @@ async function apply(values: BulkUpdateTasksInput['values'], labelChanges?: Bulk
 		return false
 	}
 	try {
-		await mutateAsync({target, values, labelChanges})
+		await mutateAsync({
+			target,
+			values,
+			labelChanges,
+			tasks: props.selection.selectedTasks.value,
+		})
 	} catch {
 		// The mutation shows the error.
 		return false

@@ -1,6 +1,6 @@
 import {beforeEach, describe, expect, it, vi} from 'vitest'
 import {QueryClient, QueryObserver} from '@tanstack/vue-query'
-import {taskKeys, tasksQuery} from './tasks'
+import {normalizeTask, taskKeys, tasksQuery} from './tasks'
 import {
 	bucketKeys,
 	kanbanKeys,
@@ -30,6 +30,7 @@ import {success} from '@/message'
 const sdk = vi.hoisted(() => ({
 	bucketsList: vi.fn(),
 	patchTasksRead: vi.fn(),
+	projectViewTasksList: vi.fn(),
 	projectTasksList: vi.fn(),
 	projectViewBucketsTasksList: vi.fn(),
 	taskAssigneesCreate: vi.fn(),
@@ -250,6 +251,57 @@ describe('task mutations', () => {
 		expect(sdk.tasksBulkUpdate).toHaveBeenCalledWith({body: {
 			task_ids: [1, 2], fields: ['priority'], values: {priority: 3}, label_changes: labelChanges,
 		}})
+	})
+
+	it('moves the plans of the selected tasks by as many days as their due dates', async () => {
+		const client = new QueryClient()
+		sdk.tasksBulkUpdate.mockResolvedValue({data: {tasks: [{id: 1, title: 'planned'}, {id: 2, title: 'not planned'}]}})
+		sdk.patchTasksRead.mockResolvedValue({data: {id: 1, title: 'planned and moved'}})
+		const at = (day: number, hour: number) => new Date(2026, 11, day, hour).toISOString()
+
+		const result = await client.getMutationCache()
+			.build(client, bulkUpdateTasksMutationOptions())
+			.execute({
+				target: {kind: 'ids', taskIds: [1, 2]},
+				values: {due_date: at(18, 12)},
+				tasks: [
+					normalizeTask({id: 1, start_date: at(14, 9), end_date: at(14, 10), due_date: at(15, 17)}),
+					normalizeTask({id: 2, due_date: at(15, 17)}),
+				],
+			})
+
+		expect(sdk.patchTasksRead).toHaveBeenCalledOnce()
+		expect(sdk.patchTasksRead).toHaveBeenCalledWith({path: {task: 1}, body: [
+			{op: 'add', path: '/start_date', value: at(17, 9)},
+			{op: 'add', path: '/end_date', value: at(17, 10)},
+		]})
+		expect(result.map(({title}) => title)).toEqual(['planned and moved', 'not planned'])
+	})
+
+	it('fetches the tasks a query stands for to move their plans', async () => {
+		const client = new QueryClient()
+		const at = (day: number, hour: number) => new Date(2026, 11, day, hour).toISOString()
+		sdk.projectViewTasksList.mockResolvedValue({data: {
+			items: [{id: 3, start_date: at(14, 9), due_date: at(15, 17)}],
+			total_pages: 1,
+		}})
+		sdk.tasksBulkUpdate.mockResolvedValue({data: {tasks: [{id: 3}]}})
+		sdk.patchTasksRead.mockResolvedValue({data: {id: 3}})
+
+		await client.getMutationCache()
+			.build(client, bulkUpdateTasksMutationOptions())
+			.execute({
+				target: {kind: 'query', selector: {project_id: 1, project_view_id: 2, filter: 'done = false'}, total: 60},
+				values: {due_date: at(16, 17)},
+			})
+
+		expect(sdk.projectViewTasksList.mock.lastCall![0]).toMatchObject({
+			path: {project: 1, view: 2},
+			query: {filter: 'done = false'},
+		})
+		expect(sdk.patchTasksRead).toHaveBeenCalledWith({path: {task: 3}, body: [
+			{op: 'add', path: '/start_date', value: at(15, 9)},
+		]})
 	})
 
 	it('refreshes cached tasks and lists after a bulk update', async () => {

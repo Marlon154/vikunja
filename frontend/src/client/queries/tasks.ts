@@ -1,6 +1,7 @@
 import {queryOptions, type QueryKey} from '@tanstack/vue-query'
 import {projectTasksList, projectViewTasksList, tasksList, tasksRead, tasksReadByIndex} from '@/client/generated'
 import type {
+	BulkTaskSelector,
 	Label,
 	PaginatedTask,
 	Task,
@@ -229,6 +230,15 @@ export function namedTasksQuery(name: string) {
 
 export function ensureTask(id: number, expand: TaskExpansion = []) {
 	return queryClient.ensureQueryData(taskQuery(id, expand))
+}
+
+/** The tasks a bulk selection stands for. */
+export function selectorScope({project_id, project_view_id, s, ...params}: BulkTaskSelector): TaskScope {
+	return {
+		project: project_id,
+		view: project_view_id,
+		params: {...params, q: s},
+	}
 }
 
 export function allTasksQuery(scope: TaskScope) {

@@ -1,6 +1,6 @@
 import {computed, toValue, type MaybeRefOrGetter} from 'vue'
 import {useQuery} from '@tanstack/vue-query'
-import {tasksQuery, type TaskScope} from '@/client/queries/tasks'
+import {selectorScope, tasksQuery, type TaskScope} from '@/client/queries/tasks'
 import type {BulkTaskSelector} from '@/client/generated'
 import type {MatchingTasks} from '@/composables/useTaskSelection'
 
@@ -29,12 +29,8 @@ export function useMatchingTasks(
 	enabled: MaybeRefOrGetter<boolean>,
 ) {
 	const query = useTasks(() => {
-		const {project_id, project_view_id, s, ...params} = toValue(selector)
-		return {
-			project: project_id,
-			view: project_view_id,
-			params: {...params, q: s, per_page: 1},
-		}
+		const scope = selectorScope(toValue(selector))
+		return {...scope, params: {...scope.params, per_page: 1}}
 	}, {enabled})
 	return computed<MatchingTasks>(() => ({
 		selector: toValue(selector),

@@ -31,7 +31,7 @@ import {
 } from '@/client/generated'
 import {assertClientRequestContext, captureClientRequestContext} from '@/client/requestContext'
 import {contextMutationOptions} from './contextMutation'
-import {taskKeys, type PaginatedTaskResponse, type TaskResponse} from './tasks'
+import {allTasksQuery, selectorScope, taskKeys, type PaginatedTaskResponse, type TaskResponse} from './tasks'
 import {bucketKeys, kanbanKeys, normalizeBucket, type BoardData} from './kanban'
 import {
 	insertTaskIntoBoards,
@@ -47,8 +47,10 @@ import {getCachedProject, projectKeys} from './projects'
 import {labelKeys} from './labels'
 import {invalidateAfterTrashChange} from './trash'
 import {getDefaultBucketId, moveTaskToBucket} from '@/helpers/task'
+import {moveTaskTo} from '@/helpers/taskDates'
 import type {RelationEdge} from '@/helpers/taskRelations'
 import {translatedError} from '@/message'
+import {parseDateOrNull} from '@/helpers/parseDateOrNull'
 import {isBrowserOffline} from '@/client/offline/network'
 import {queueTaskCreates, queueTaskUpdate, sendQueuedChangesFirst} from '@/client/offline/outbox'
 import {taskPatchBody, taskWriteBody} from './taskWrite'
@@ -223,19 +225,41 @@ export type BulkUpdateTasksInput = {
 	target: TaskSelectionTarget
 	values: TaskWritable & {assignees?: User[]}
 	labelChanges?: BulkTaskLabelChanges
+	/** The tasks the ids stand for. With them a new due date moves their plans too. */
+	tasks?: TaskResponse[]
+}
+
+// A new due date moves the whole task, so its plan moves along: by a number of days of its own,
+// which the one request for all tasks can't say.
+async function movePlansAlong(before: TaskResponse[], due: Date): Promise<Map<number, Task>> {
+	const moved = new Map<number, Task>()
+	for (const task of before) {
+		const {due_date: _due, ...plan} = moveTaskTo(task, due)
+		if (Object.keys(plan).length > 0) {
+			moved.set(task.id, (await patchTasksRead({path: {task: task.id}, body: taskPatchBody(plan)})).data)
+		}
+	}
+	return moved
 }
 
 export function bulkUpdateTasksMutationOptions() {
 	return contextMutationOptions({
-		mutationFn: async ({target, values, labelChanges}: BulkUpdateTasksInput): Promise<Task[]> => {
+		mutationFn: async ({target, values, labelChanges, tasks}: BulkUpdateTasksInput, {client}): Promise<Task[]> => {
 			const {assignees} = values
+			const due = parseDateOrNull(values.due_date)
+			const before = due && target.kind === 'query'
+				? await client.fetchQuery({...allTasksQuery(selectorScope(target.selector)), staleTime: 0})
+				: tasks ?? []
 			const body = {
 				...(target.kind === 'ids' ? {task_ids: target.taskIds} : {selector: target.selector}),
 				fields: Object.keys(values),
 				label_changes: labelChanges,
 				values: {...taskWriteBody(values), ...(assignees && {assignees})},
 			}
-			return (await tasksBulkUpdate({body})).data.tasks ?? []
+			const updated = (await tasksBulkUpdate({body})).data.tasks ?? []
+			if (!due) return updated
+			const moved = await movePlansAlong(before, due)
+			return updated.map(task => moved.get(task.id ?? 0) ?? task)
 		},
 		onSuccess: (tasks, _input, client) => tasks.forEach(task => {
 			replaceTaskEverywhere(client, task)
