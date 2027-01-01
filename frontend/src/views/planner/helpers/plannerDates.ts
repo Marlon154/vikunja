@@ -1,7 +1,9 @@
 import dayjs from 'dayjs'
 
 import type {TaskResponse} from '@/client/queries/tasks'
-import {moveTask, type MovedDates} from '@/helpers/taskDates'
+import {daysBetween, moveTask, type MovedDates} from '@/helpers/taskDates'
+
+export {daysBetween}
 
 // Minutes on the clock since local midnight. This is not the elapsed time: on a
 // day the clocks change, 10:00 sits at 600 on the grid although 9 or 11 hours
@@ -15,11 +17,6 @@ export function minutesOfDay(date: Date | dayjs.Dayjs): number {
 // minutesOfDay. 24 * 60 is midnight of the next day.
 export function atMinutesOfDay(day: Date | dayjs.Dayjs, minutes: number): dayjs.Dayjs {
 	return dayjs(day).startOf('day').hour(Math.floor(minutes / 60)).minute(minutes % 60)
-}
-
-// Whole calendar days from one day to another, whatever their times of day.
-export function daysBetween(from: Date | dayjs.Dayjs, to: Date | dayjs.Dayjs): number {
-	return dayjs(to).startOf('day').diff(dayjs(from).startOf('day'), 'day')
 }
 
 // The days a month grid shows: whole weeks from the week holding the 1st to the
