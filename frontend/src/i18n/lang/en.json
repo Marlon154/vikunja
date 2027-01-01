@@ -59,7 +59,7 @@
       "comingUp": "Coming up this week",
       "openPlanner": "Open planner",
       "tomorrow": "Tomorrow",
-      "nothingComingUp": "Nothing is due in the next 7 days.",
+      "nothingComingUp": "Nothing is due or planned in the next 7 days.",
       "later": "{count} open task is due later or has no date | {count} open tasks are due later or have no date",
       "review": "Review",
       "overdueSince": "Overdue since {time}",

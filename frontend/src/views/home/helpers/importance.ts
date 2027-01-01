@@ -12,6 +12,7 @@ export type ImportanceReason =
 	| {kind: 'plannedToday', at: Date}
 	| {kind: 'planMissed', since: Date, days: number}
 	| {kind: 'dueSoon', at: Date}
+	| {kind: 'planned', at: Date}
 	| {kind: 'waiting', for: string}
 
 // Lower comes first. Everything up to TODAY is what has to happen today.
@@ -70,6 +71,8 @@ export function importanceOf(task: TaskResponse, now: Date): Importance {
 	if (start && !dayjs(start).isBefore(today) && dayjs(start).isBefore(tomorrow) && hasTimeOfDay(start)) {
 		reasons.push({kind: 'plannedToday', at: start})
 		tier = Math.min(tier, IMPORTANCE_TIER.TODAY)
+	} else if (start && !dayjs(start).isBefore(tomorrow)) {
+		reasons.push({kind: 'planned', at: start})
 	}
 
 	if (task.priority >= PRIORITIES.DO_NOW) {
@@ -116,22 +119,27 @@ export function rankByImportance(tasks: TaskResponse[], now: Date): RankedTask[]
 			|| b.task.id - a.task.id)
 }
 
-export interface DueDay {
+export interface UpcomingDay {
 	day: Date
 	tasks: RankedTask[]
 }
 
-/** Tasks due from tomorrow through the next `days` days, by the day they are due. */
-export function groupByDueDay(tasks: TaskResponse[], now: Date, days = 7): DueDay[] {
+/**
+ * Tasks due or planned from tomorrow through the next `days` days, by day. A task with both dates
+ * in that time is listed once, on the earlier one.
+ */
+export function groupByDay(tasks: TaskResponse[], now: Date, days = 7): UpcomingDay[] {
 	const tomorrow = dayjs(now).startOf('day').add(1, 'day')
 	const end = tomorrow.add(days, 'day')
-	const groups = new Map<string, DueDay>()
+	const groups = new Map<string, UpcomingDay>()
 	for (const ranked of rankByImportance(tasks, now)) {
-		const due = parseDateOrNull(ranked.task.due_date)
-		if (!due || dayjs(due).isBefore(tomorrow) || !dayjs(due).isBefore(end)) {
+		const [day] = [ranked.task.due_date, ranked.task.start_date]
+			.map(date => dayjs(parseDateOrNull(date)).startOf('day'))
+			.filter(date => date.isValid() && !date.isBefore(tomorrow) && date.isBefore(end))
+			.sort((a, b) => a.valueOf() - b.valueOf())
+		if (!day) {
 			continue
 		}
-		const day = dayjs(due).startOf('day')
 		const key = day.format('YYYY-MM-DD')
 		const group = groups.get(key) ?? {day: day.toDate(), tasks: []}
 		group.tasks.push(ranked)

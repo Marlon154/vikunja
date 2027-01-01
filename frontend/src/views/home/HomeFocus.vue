@@ -37,7 +37,7 @@
 						v-for="ranked in shownNeedsNow"
 						:key="ranked.task.id"
 						:task="ranked.task"
-						:reasons="ranked.importance.reasons"
+						:reasons="ranked.importance.reasons.filter(reason => reason.kind !== 'dueSoon')"
 						:leaving="ranked.task.done"
 						@toggleDone="focus.toggleDone(ranked.task)"
 					/>
@@ -96,8 +96,8 @@
 							v-for="ranked in group.tasks"
 							:key="ranked.task.id"
 							:task="ranked.task"
-							:reasons="ranked.importance.reasons.filter(reason => reason.kind === 'waiting')"
-							:at="timeOfDay(ranked.task.due_date)"
+							:reasons="upcomingReasons(ranked, group.day)"
+							:at="isDueOn(ranked, group.day) ? timeOfDay(ranked.task.due_date) : null"
 							:leaving="ranked.task.done"
 							@toggleDone="focus.toggleDone(ranked.task)"
 						/>
@@ -256,6 +256,7 @@ import {formatDate, formatDisplayDate} from '@/helpers/time/formatDate'
 import {formatDuration} from '@/helpers/time/taskDuration'
 import {useCalendarSettings} from '@/views/planner/helpers/useCalendarSettings'
 import {workingHours} from './helpers/workingHours'
+import type {ImportanceReason, RankedTask} from './helpers/importance'
 import type {useFocusTasks} from './helpers/useFocusTasks'
 
 const props = defineProps<{
@@ -291,6 +292,17 @@ function dayLabel(day: Date): string {
 function timeOfDay(date: string | null | undefined): Date | null {
 	const parsed = parseDateOrNull(date)
 	return parsed && hasTimeOfDay(parsed) ? parsed : null
+}
+
+function isDueOn(ranked: RankedTask, day: Date): boolean {
+	const due = parseDateOrNull(ranked.task.due_date)
+	return due !== null && dayjs(due).isSame(day, 'day')
+}
+
+// Rows listed on the day they are planned for also say when they are due.
+function upcomingReasons(ranked: RankedTask, day: Date): ImportanceReason[] {
+	const shown: ImportanceReason['kind'][] = isDueOn(ranked, day) ? ['planned', 'waiting'] : ['planned', 'dueSoon', 'waiting']
+	return shown.flatMap(shownKind => ranked.importance.reasons.filter(({kind}) => kind === shownKind))
 }
 
 const day = computed(() => {

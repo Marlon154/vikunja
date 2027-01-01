@@ -77,6 +77,7 @@ import {PERMISSIONS} from '@/constants/permissions'
 import {useProjects} from '@/composables/useProjects'
 import {formatDate} from '@/helpers/time/formatDate'
 import {formatDuration} from '@/helpers/time/taskDuration'
+import {usePlannedDayFormatter} from '@/views/planner/helpers/usePlannedDayFormatter'
 import {usePlannerTimeFormatter} from '@/views/planner/helpers/usePlannerTimeFormatter'
 import type {ImportanceReason} from './helpers/importance'
 
@@ -103,6 +104,7 @@ const {t} = useI18n({useScope: 'global'})
 const route = useRoute()
 const projectList = useProjects()
 const formatTime = usePlannerTimeFormatter()
+const formatPlannedDay = usePlannedDayFormatter()
 
 const project = computed(() => projectList.projects[props.task.project_id])
 const canMarkAsDone = computed(() => (project.value?.max_permission ?? 0) > PERMISSIONS.READ)
@@ -123,7 +125,7 @@ const PRIORITY_KEYS: Record<number, string> = {
 
 type ChipTone = 'danger' | 'danger-solid' | 'warning' | 'neutral'
 
-function reasonChip(reason: ImportanceReason): {label: string, tone: ChipTone} | null {
+function reasonChip(reason: ImportanceReason): {label: string, tone: ChipTone} {
 	switch (reason.kind) {
 		case 'overdue':
 			return {
@@ -144,10 +146,12 @@ function reasonChip(reason: ImportanceReason): {label: string, tone: ChipTone} |
 				label: t('home.focus.planMissed', {day: formatDate(reason.since, reason.days < 7 ? 'dddd' : 'll')}),
 				tone: 'warning',
 			}
+		case 'planned':
+			return {label: t('home.focus.plannedAt', {time: formatPlannedDay.value(reason.at)}), tone: 'neutral'}
+		case 'dueSoon':
+			return {label: t('task.detail.due', {at: formatPlannedDay.value(reason.at)}), tone: 'neutral'}
 		case 'waiting':
 			return {label: t('task.relation.waitingFor', {task: reason.for}), tone: 'neutral'}
-		default:
-			return null
 	}
 }
 
@@ -161,10 +165,7 @@ const chips = computed(() => {
 		})
 	}
 	for (const reason of props.reasons) {
-		const chip = reasonChip(reason)
-		if (chip) {
-			result.push(chip)
-		}
+		result.push(reasonChip(reason))
 	}
 	return result
 })

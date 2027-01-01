@@ -96,6 +96,12 @@
 						:can-mark-as-done="(projectList.projects[task.project_id]?.max_permission ?? 0) > PERMISSIONS.READ"
 						@taskUpdated="updateTasks"
 					/>
+					<p
+						v-if="plannedIds.has(task.id)"
+						class="planned-at"
+					>
+						{{ $t('home.focus.plannedAt', {time: plannedTime(task)}) }}
+					</p>
 				</li>
 			</ul>
 		</Card>
@@ -111,8 +117,12 @@
 import {computed, ref, watch, watchEffect} from 'vue'
 import {useRoute, useRouter} from 'vue-router'
 import {useI18n} from 'vue-i18n'
+import dayjs from 'dayjs'
 
+import {parseDateOrNull} from '@/helpers/parseDateOrNull'
 import {formatDate} from '@/helpers/time/formatDate'
+import {parseDateMath} from '@/helpers/time/parseDateMath'
+import {usePlannedDayFormatter} from '@/views/planner/helpers/usePlannedDayFormatter'
 import {setTitle} from '@/helpers/setTitle'
 
 import BaseButton from '@/components/base/BaseButton.vue'
@@ -127,7 +137,7 @@ import LlamaCool from '@/assets/llama-cool.svg?component'
 import {useAuthStore} from '@/stores/auth'
 import {useProjects} from '@/composables/useProjects'
 import {useLabels} from '@/composables/useLabels'
-import type {TaskFilterParams} from '@/client/queries/tasks'
+import type {TaskFilterParams, TaskResponse} from '@/client/queries/tasks'
 import {useTasks} from '@/composables/useTasks'
 import {useDelayedLoading} from '@/composables/useDelayedLoading'
 import type {TaskScope} from '@/client/queries/tasks'
@@ -165,7 +175,37 @@ const taskQuery = useTasks(
 	() => taskScope.value ?? {},
 	{enabled: () => authStore.authenticated && taskScope.value !== null},
 )
-const tasks = taskQuery.tasks
+// A query of its own: with tasks without a date shown, one filter for both dates would match every
+// task which lacks either of them.
+const plannedScope = ref<TaskScope | null>(null)
+const plannedQuery = useTasks(
+	() => plannedScope.value ?? {},
+	{enabled: () => authStore.authenticated && plannedScope.value !== null},
+)
+const plannedTasks = computed(() => plannedScope.value === null ? [] : plannedQuery.tasks.value)
+const plannedIds = computed(() => new Set(plannedTasks.value.map(({id}) => id)))
+
+const formatPlannedDay = usePlannedDayFormatter()
+function plannedTime(task: TaskResponse): string {
+	const start = parseDateOrNull(task.start_date)
+	return start ? formatPlannedDay.value(start) : ''
+}
+
+// The day a task has to be looked at: when it is planned for in this range, else when it is due.
+function listedAt(task: TaskResponse): number {
+	const due = parseDateOrNull(task.due_date)?.getTime() ?? Number.POSITIVE_INFINITY
+	const start = plannedIds.value.has(task.id) ? parseDateOrNull(task.start_date)?.getTime() : undefined
+	return Math.min(due, start ?? due)
+}
+
+const tasks = computed(() => plannedTasks.value.length === 0
+	? taskQuery.tasks.value
+	: [...new Map([...taskQuery.tasks.value, ...plannedTasks.value].map(task => [task.id, task])).values()]
+		.sort((a, b) => {
+			const [first, second] = [listedAt(a), listedAt(b)]
+			// Not a difference, which is NaN for two tasks without a date.
+			return first === second ? b.priority - a.priority || b.id - a.id : first < second ? -1 : 1
+		}))
 const showNothingToDo = ref<boolean>(false)
 
 
@@ -206,7 +246,7 @@ const pageTitle = computed(() => {
 })
 const hasTasks = computed(() => tasks.value && tasks.value.length > 0)
 const userAuthenticated = computed(() => authStore.authenticated)
-const loading = taskQuery.isFetching
+const loading = computed(() => taskQuery.isFetching.value || plannedQuery.isFetching.value)
 const showLoading = useDelayedLoading(loading)
 const filterIdUsedOnOverview = computed(() => authStore.settings?.frontend_settings?.filter_id_used_on_overview)
 
@@ -253,6 +293,14 @@ function clearLabelFilter() {
 	emit('clearLabelFilter')
 }
 
+// From the start of the day: a plan for today counts until the day is over, also when the range
+// starts now, and one for the whole day is stored at midnight.
+function plannedFilter(from: Date|string|undefined, to: Date|string|undefined): string {
+	const start = from instanceof Date ? from : parseDateMath(from ?? '')
+	const since = start ? dayjs(start).startOf('day').toISOString() : from
+	return `start_date >= '${since}' && start_date < '${to instanceof Date ? to.toISOString() : to}'`
+}
+
 async function loadPendingTasks(from: Date|string|undefined, to: Date|string|undefined, filterId: number | null | undefined) {
 	// FIXME: HACK! This should never happen.
 	// Since this route is authentication only, users would get an error message if they access the page unauthenticated.
@@ -275,19 +323,16 @@ async function loadPendingTasks(from: Date|string|undefined, to: Date|string|und
 
 		params.filter += ` && due_date < '${to instanceof Date ? to.toISOString() : to}'`
 
-		// NOTE: Ideally we could also show tasks with a start or end date in the specified range, but the api
-		//       is not capable (yet) of combining multiple filters with 'and' and 'or'.
-
 		if (!props.showOverdue) {
 			params.filter += ` && due_date > '${from instanceof Date ? from.toISOString() : from}'`
 		}
 	}
 
 	// Add label filtering
-	if (props.labelIds && props.labelIds.length > 0) {
-		const labelFilter = `labels in ${props.labelIds.join(', ')}`
-		params.filter += params.filter ? ` && ${labelFilter}` : labelFilter
-	}
+	const labelFilter = props.labelIds && props.labelIds.length > 0
+		? ` && labels in ${props.labelIds.join(', ')}`
+		: ''
+	params.filter += labelFilter
 
 	let projectId = null
 	if (showAll.value && filterId && typeof projectList.projects[filterId] !== 'undefined'
@@ -295,12 +340,26 @@ async function loadPendingTasks(from: Date|string|undefined, to: Date|string|und
 		projectId = filterId
 	}
 
-	taskScope.value = {project: projectId, params: {...params, filter_timezone: authStore.settings.timezone}}
+	const filter_timezone = authStore.settings.timezone
+	taskScope.value = {project: projectId, params: {...params, filter_timezone}}
+	plannedScope.value = showAll.value ? null : {
+		project: null,
+		params: {
+			...params,
+			filter: `done = false && ${plannedFilter(from, to)}${labelFilter}`,
+			filter_include_nulls: false,
+			sort_by: ['start_date', 'id'],
+			order_by: ['asc', 'desc'],
+			filter_timezone,
+		},
+	}
 }
 
 watch(taskQuery.data, data => { if (data) emit('tasksLoaded', true) })
 
-function updateTasks() { return taskQuery.refetch() }
+function updateTasks() {
+	return Promise.all([taskQuery.refetch(), ...(plannedScope.value ? [plannedQuery.refetch()] : [])])
+}
 
 // Keep sidebar setting changes from reloading tasks.
 watch(
@@ -322,6 +381,15 @@ watchEffect(() => setTitle(pageTitle.value))
 .tasks {
 	list-style: none;
 	margin: 0;
+}
+
+// Starts below the title of the row, after its checkbox.
+.planned-at {
+	margin: 0;
+	padding-inline: 2.1rem .4rem;
+	padding-block-end: .25rem;
+	font-size: .85rem;
+	color: var(--grey-500);
 }
 
 .show-tasks-options {

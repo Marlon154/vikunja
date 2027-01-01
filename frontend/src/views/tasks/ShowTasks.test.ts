@@ -60,27 +60,34 @@ async function mountUpcoming() {
 	})
 }
 
+// The tasks by due date and those planned in the range are fetched separately.
+function queriesBy(field: 'due_date' | 'start_date') {
+	return sdk.tasksList.mock.calls
+		.map(([request]) => request.query)
+		.filter(({sort_by}) => (sort_by as string[])[0] === field)
+}
+
 function lastQuery(): Record<string, unknown> {
-	return sdk.tasksList.mock.lastCall![0].query
+	return queriesBy('due_date').at(-1)!
 }
 
 describe('Upcoming filters', () => {
-	beforeEach(() => sdk.tasksList.mockClear())
+	beforeEach(() => sdk.tasksList.mockReset().mockImplementation(async () => ({data: {items: [], total_pages: 1}})))
 
 	it('reloads tasks when overdue tasks are enabled and disabled', async () => {
 		const wrapper = await mountUpcoming()
 		await flushPromises()
-		expect(sdk.tasksList).toHaveBeenCalledTimes(1)
+		expect(queriesBy('due_date')).toHaveLength(1)
 		expect(lastQuery().filter).toBe("done = false && due_date < 'now/d+1d' && due_date > 'now/d'")
 
 		await wrapper.setProps({showOverdue: true})
 		await flushPromises()
-		expect(sdk.tasksList).toHaveBeenCalledTimes(2)
+		expect(queriesBy('due_date')).toHaveLength(2)
 		expect(lastQuery().filter).toBe("done = false && due_date < 'now/d+1d'")
 
 		await wrapper.setProps({showOverdue: false})
 		await flushPromises()
-		expect(sdk.tasksList).toHaveBeenCalledTimes(3)
+		expect(queriesBy('due_date')).toHaveLength(3)
 		expect(lastQuery().filter).toBe("done = false && due_date < 'now/d+1d' && due_date > 'now/d'")
 	})
 
@@ -90,12 +97,12 @@ describe('Upcoming filters', () => {
 
 		await wrapper.setProps({showNulls: true})
 		await flushPromises()
-		expect(sdk.tasksList).toHaveBeenCalledTimes(2)
+		expect(queriesBy('due_date')).toHaveLength(2)
 		expect(lastQuery().filter_include_nulls).toBe(true)
 
 		await wrapper.setProps({showNulls: false})
 		await flushPromises()
-		expect(sdk.tasksList).toHaveBeenCalledTimes(3)
+		expect(queriesBy('due_date')).toHaveLength(3)
 		expect(lastQuery().filter_include_nulls).toBe(false)
 	})
 
@@ -112,6 +119,19 @@ describe('Upcoming filters', () => {
 
 		auth.settings = {frontend_settings: {filter_id_used_on_overview: undefined, sidebar_width: 300}}
 		await flushPromises()
-		expect(sdk.tasksList).toHaveBeenCalledTimes(1)
+		expect(queriesBy('due_date')).toHaveLength(1)
+	})
+
+	it('asks for tasks planned from the start of today on, never for those without a date', async () => {
+		const wrapper = await mountUpcoming()
+		await wrapper.setProps({dateFrom: new Date(), dateTo: 'now+7d', showNulls: true, labelIds: ['3']})
+		await flushPromises()
+
+		const midnight = new Date()
+		midnight.setHours(0, 0, 0, 0)
+		expect(queriesBy('start_date').at(-1)).toMatchObject({
+			filter: `done = false && start_date >= '${midnight.toISOString()}' && start_date < 'now+7d' && labels in 3`,
+			filter_include_nulls: false,
+		})
 	})
 })
