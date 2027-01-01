@@ -1,4 +1,4 @@
-import type {Locator, Page} from '@playwright/test'
+import {devices, type Locator, type Page} from '@playwright/test'
 
 import {test, expect} from '../../support/fixtures'
 import {BucketFactory} from '../../factories/bucket'
@@ -10,10 +10,35 @@ import {createDefaultViews} from '../project/prepareProjects'
 const TITLE_URL = 'https://title.example/some/page'
 const DESCRIPTION_URL = 'https://description.example/other'
 
-async function expectToOpenInNewTab(page: Page, link: Locator, url: string) {
+async function mockExternalPages(page: Page) {
+	await page.context().route(/^https:\/\/[a-z]+\.example\//, route => route.fulfill({
+		contentType: 'text/html',
+		body: 'External page',
+	}))
+}
+
+async function createProject(): Promise<number> {
+	const projects = await ProjectFactory.create(1)
+	const views = await createDefaultViews(projects[0].id as number)
+	return views[3].id as number
+}
+
+async function createTaskOnBoard(title: string, kanbanViewId: number) {
+	const buckets = await BucketFactory.create(1, {
+		project_view_id: kanbanViewId,
+	})
+	const tasks = await TaskFactory.create(1, {title})
+	await TaskBucketFactory.create(1, {
+		task_id: tasks[0].id,
+		bucket_id: buckets[0].id,
+		project_view_id: kanbanViewId,
+	})
+}
+
+async function expectToOpenInNewTab(page: Page, link: Locator, url: string, action: 'click' | 'tap' = 'click') {
 	const urlBefore = page.url()
 	const popupPromise = page.waitForEvent('popup')
-	await link.click()
+	await link[action]()
 	const popup = await popupPromise
 	await popup.waitForURL(url)
 	await popup.close()
@@ -24,14 +49,8 @@ test.describe('Task external link', () => {
 	let kanbanViewId: number
 
 	test.beforeEach(async ({authenticatedPage: page}) => {
-		await page.context().route(/^https:\/\/[a-z]+\.example\//, route => route.fulfill({
-			contentType: 'text/html',
-			body: 'External page',
-		}))
-
-		const projects = await ProjectFactory.create(1)
-		const views = await createDefaultViews(projects[0].id as number)
-		kanbanViewId = views[3].id as number
+		await mockExternalPages(page)
+		kanbanViewId = await createProject()
 	})
 
 	test('Opens the link from the title in the list without opening the task', async ({authenticatedPage: page}) => {
@@ -86,17 +105,7 @@ test.describe('Task external link', () => {
 	})
 
 	test('Opens the link from a kanban card without opening the task', async ({authenticatedPage: page}) => {
-		const buckets = await BucketFactory.create(1, {
-			project_view_id: kanbanViewId,
-		})
-		const tasks = await TaskFactory.create(1, {
-			title: TITLE_URL,
-		})
-		await TaskBucketFactory.create(1, {
-			task_id: tasks[0].id,
-			bucket_id: buckets[0].id,
-			project_view_id: kanbanViewId,
-		})
+		await createTaskOnBoard(TITLE_URL, kanbanViewId)
 
 		await page.goto(`/projects/1/${kanbanViewId}`)
 
@@ -122,5 +131,22 @@ test.describe('Task external link', () => {
 
 		await page.reload()
 		await expectToOpenInNewTab(page, link, TITLE_URL)
+	})
+})
+
+test.describe('Task external link on a touch device', () => {
+	const {defaultBrowserType, ...phone} = devices['Pixel 7']
+	test.use(phone)
+
+	// The drag handle covers the whole card there.
+	test('Opens the link from a kanban card', async ({authenticatedPage: page}) => {
+		await mockExternalPages(page)
+		const kanbanViewId = await createProject()
+		await createTaskOnBoard(TITLE_URL, kanbanViewId)
+
+		await page.goto(`/projects/1/${kanbanViewId}`)
+
+		const link = page.locator('.kanban .task').getByRole('link', {name: 'Open title.example'})
+		await expectToOpenInNewTab(page, link, TITLE_URL, 'tap')
 	})
 })

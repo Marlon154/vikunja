@@ -66,7 +66,7 @@
 				</RouterLink>
 				<TaskExternalLink
 					:task="task"
-					class="mis-1"
+					class="external-link"
 				/>
 			</h3>
 			
@@ -383,8 +383,14 @@ $task-background: var(--white);
 	}
 
 	.kanban-card__title-link {
+		margin-inline-end: .25rem;
 		color: inherit;
 		text-decoration: none;
+	}
+
+	// Above the drag handle, which covers the whole card on touch devices.
+	.external-link {
+		z-index: 2;
 	}
 
 	.due-date {

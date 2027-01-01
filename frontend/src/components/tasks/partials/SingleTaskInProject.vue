@@ -502,21 +502,7 @@ defineExpose({
 	}
 
 	.external-link {
-		position: relative;
 		max-inline-size: 40%;
-
-		// Extend the hit target like the checkbox's, the chip itself is only 24px high.
-		&::before {
-			content: '';
-			position: absolute;
-			inset-block-start: 50%;
-			inset-inline-start: 50%;
-			min-block-size: 44px;
-			min-inline-size: 44px;
-			block-size: 100%;
-			inline-size: 100%;
-			transform: translate(-50%, -50%);
-		}
 
 		// The host would push the favorite button into a second line.
 		@media screen and (max-width: $tablet) {

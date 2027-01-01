@@ -33,10 +33,26 @@ const link = computed(() => getTaskExternalLink(props.task))
 
 <style scoped lang="scss">
 .task-external-link {
+	position: relative;
 	display: inline-block;
 	max-inline-size: 100%;
 	vertical-align: middle;
 	border-radius: $radius;
+
+	// The chip itself is only 24px high.
+	@media (pointer: coarse) {
+		&::before {
+			content: '';
+			position: absolute;
+			inset-block-start: 50%;
+			inset-inline-start: 50%;
+			min-block-size: 44px;
+			min-inline-size: 44px;
+			block-size: 100%;
+			inline-size: 100%;
+			transform: translate(-50%, -50%);
+		}
+	}
 }
 
 // Styled on the inner element because the task row sets the color of all links in it.
