@@ -406,13 +406,13 @@ func TestFetch_EventDates(t *testing.T) {
 			lines: []string{"DTSTART:20260611T080000Z", "DTEND:20260611T090000Z"},
 			start: "2026-06-11T08:00:00Z",
 			end:   "2026-06-11T09:00:00Z",
-			due:   "2026-06-11T08:00:00Z",
+			due:   "2026-06-11T09:00:00Z",
 		},
 		"timezone and duration": {
 			lines: []string{"DTSTART;TZID=America/New_York:20260611T080000", "DURATION:PT90M"},
 			start: "2026-06-11T12:00:00Z",
 			end:   "2026-06-11T13:30:00Z",
-			due:   "2026-06-11T12:00:00Z",
+			due:   "2026-06-11T13:30:00Z",
 		},
 		"timezone of outlook": {
 			lines: []string{"DTSTART;TZID=Tokyo Standard Time:20260611T180000"},

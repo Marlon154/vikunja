@@ -317,12 +317,10 @@ func (e *event) toTask(location *time.Location) (*models.ExternalTask, error) {
 	if err != nil {
 		return nil, err
 	}
-	due := start
 	if e.IsAllDay {
 		// These are dates without a timezone, and the end is the midnight after the last day.
 		start = time.Date(start.Year(), start.Month(), start.Day(), 0, 0, 0, 0, location)
 		end = time.Date(end.Year(), end.Month(), end.Day(), 0, 0, 0, 0, location).Add(-time.Minute)
-		due = end
 	}
 
 	id := e.ID
@@ -334,6 +332,7 @@ func (e *event) toTask(location *time.Location) (*models.ExternalTask, error) {
 	if strings.TrimSpace(title) == "" {
 		title = untitledEvent
 	}
+	// The due date is the end, because a running event is not overdue yet.
 	return &models.ExternalTask{
 		// The ids have no documented maximum length.
 		ID:          utils.Sha256Hex(id),
@@ -342,7 +341,7 @@ func (e *event) toTask(location *time.Location) (*models.ExternalTask, error) {
 		Description: e.description(),
 		StartDate:   start,
 		EndDate:     end,
-		DueDate:     due,
+		DueDate:     end,
 		Done:        e.IsCancelled || e.ResponseStatus.Response == "declined",
 	}, nil
 }

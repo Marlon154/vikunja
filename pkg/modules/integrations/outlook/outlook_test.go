@@ -344,7 +344,7 @@ func TestProvider_Fetch(t *testing.T) {
 		assert.Equal(t, "https://outlook.office365.com/owa/?itemid=1", task.URL)
 		assert.Equal(t, time.Date(2026, 3, 2, 9, 30, 0, 0, time.UTC), task.StartDate)
 		assert.Equal(t, time.Date(2026, 3, 2, 10, 0, 0, 0, time.UTC), task.EndDate)
-		assert.Equal(t, task.StartDate, task.DueDate)
+		assert.Equal(t, task.EndDate, task.DueDate)
 		assert.Equal(t, "[Outlook](<https://outlook.office365.com/owa/?itemid=1>)\n\nRoom \\[1\\]\\(https://evil\\.example\\.com\\) \\# Big", task.Description)
 	})
 	t.Run("all-day event in the timezone of the owner", func(t *testing.T) {

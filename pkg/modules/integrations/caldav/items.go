@@ -143,15 +143,15 @@ func (r *itemReader) eventTask(item *ics.ComponentBase) (*models.ExternalTask, e
 	}
 	task.StartDate = start
 	task.EndDate = end
-	task.DueDate = start
 	if allDay {
 		if !end.After(start) {
 			end = start.AddDate(0, 0, 1)
 		}
 		// The end is the midnight after the last day.
 		task.EndDate = end.Add(-time.Minute)
-		task.DueDate = task.EndDate
 	}
+	// A running event is not overdue yet.
+	task.DueDate = task.EndDate
 	return task, nil
 }
 
