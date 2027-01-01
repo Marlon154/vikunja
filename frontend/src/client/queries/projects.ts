@@ -83,6 +83,8 @@ export const projectKeys = {
 	list: () => ['projects', 'list'] as const,
 	detail: (id: number) => ['projects', 'detail', id] as const,
 	count: (id: number) => ['projects', 'detail', id, 'count'] as const,
+	progressAll: ['projects', 'progress'] as const,
+	progress: (ids?: readonly number[]) => ['projects', 'progress', ids ?? 'all'] as const,
 }
 
 export function createProjectDraft(project: Partial<ProjectWritable> = {}): ProjectDraft {
@@ -354,7 +356,10 @@ export function createProjectMutationOptions() {
 				current ? replaceProjectInList(current, created) : current,
 			)
 		},
-		onSettled: (_input, client) => client.invalidateQueries({queryKey: projectKeys.list(), refetchType: 'none'}),
+		onSettled: (_input, client) => Promise.all([
+			client.invalidateQueries({queryKey: projectKeys.list(), refetchType: 'none'}),
+			client.invalidateQueries({queryKey: projectKeys.progressAll}),
+		]),
 		successMessage: () => i18n.global.t('project.create.createdSuccess'),
 		toastError,
 	})
@@ -407,6 +412,8 @@ export function updateProjectMutationOptions(successMessage?: string) {
 				refetchType: context.refetchList ? 'active' : 'none',
 			}),
 			client.invalidateQueries({queryKey: projectKeys.detail(id)}),
+			// Archived projects are left out of the progress of all projects.
+			context.refetchList && client.invalidateQueries({queryKey: projectKeys.progressAll}),
 		]),
 		successMessage: () => successMessage,
 		toastError,
@@ -526,7 +533,10 @@ export function duplicateProjectMutationOptions() {
 				current ? replaceProjectInList(current, duplicate) : current,
 			)
 		},
-		onSettled: (_input, client) => client.invalidateQueries({queryKey: projectKeys.list(), refetchType: 'none'}),
+		onSettled: (_input, client) => Promise.all([
+			client.invalidateQueries({queryKey: projectKeys.list(), refetchType: 'none'}),
+			client.invalidateQueries({queryKey: projectKeys.progressAll}),
+		]),
 		successMessage: () => i18n.global.t('project.duplicate.success'),
 		toastError,
 	})

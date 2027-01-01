@@ -25,6 +25,7 @@ import {
 	toPaginated,
 	type Paginated,
 } from './pagination'
+import {projectKeys} from './projects'
 import {useSecretMutation} from './secretMutation'
 import {taskKeys} from './tasks'
 
@@ -164,6 +165,7 @@ export function projectIntegrationSyncedMutationOptions() {
 		onSettled: (_input, client) => Promise.all([
 			client.invalidateQueries({queryKey: taskKeys.all}),
 			client.invalidateQueries({queryKey: kanbanKeys.all}),
+			client.invalidateQueries({queryKey: projectKeys.progressAll}),
 		]),
 	})
 }

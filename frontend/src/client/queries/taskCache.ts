@@ -11,7 +11,7 @@ import {
 } from './tasks'
 import {kanbanKeys, type BoardData} from './kanban'
 import {totalPagesFor} from './pagination'
-import {getCachedProject} from './projects'
+import {getCachedProject, projectKeys} from './projects'
 import {inverseRelationKind, type RelationEdge} from '@/helpers/taskRelations'
 
 // Applies `update` to every cached copy of task `id` (detail, lists, boards, nested relations),
@@ -292,6 +292,8 @@ export async function invalidateTaskMembership(
 		client.invalidateQueries({queryKey: taskKeys.allLists, refetchType}),
 		// Refetching a board returns only the first page per bucket, so mutations patch it instead of refetching.
 		client.invalidateQueries({queryKey: kanbanKeys.all, refetchType: 'none'}),
+		// Unlike the lists, the counts can't be patched, so the ones on screen are always fetched again.
+		client.invalidateQueries({queryKey: projectKeys.progressAll}),
 		...(id === undefined ? [] : [client.invalidateQueries({queryKey: [...taskKeys.details, id], refetchType})]),
 	])
 }
