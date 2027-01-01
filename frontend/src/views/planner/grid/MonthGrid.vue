@@ -247,9 +247,10 @@ function onCellClick(event: MouseEvent, day: Date, folded: boolean) {
 const itemsByDay = computed(() => monthItemsByDay(props.tasks, props.days))
 
 // Cleared whenever the visible month changes, so paging doesn't carry a cell's
-// expanded state over to whatever day lands in that position next.
+// expanded state over to whatever day lands in that position next. Compared by
+// value: another Date for the same month must not collapse the cells.
 const expanded = reactive(new Set<string>())
-watch(() => props.month, () => expanded.clear())
+watch(() => dayjs(props.month).format('YYYY-MM'), () => expanded.clear())
 
 function itemsFor(day: Date): AllDayItem[] {
 	return itemsByDay.value.get(dayKey(day)) ?? []

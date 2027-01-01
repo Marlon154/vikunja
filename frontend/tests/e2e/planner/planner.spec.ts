@@ -607,6 +607,26 @@ test.describe('Planner', () => {
 			await expect(more).toBeHidden()
 		})
 
+		// Only paging to another month folds the cells again, not every other change to the planner.
+		test('keeps a day expanded while the planner re-renders', async ({authenticatedPage: page}) => {
+			await TaskFactory.create(15, {
+				project_id: projects[0].id,
+				title: (i: number) => `Crowded task ${i}`,
+				start_date: thisMonthAt(15, 9),
+				end_date: thisMonthAt(15, 10),
+			}, false)
+			await openMonth(page)
+			const cell = cellFor(page, 15)
+			await cell.locator('.month-more').click()
+			await expect(cell.locator('.month-chip')).toHaveCount(15)
+
+			await page.getByRole('button', {name: 'Hide the sidebar'}).click()
+			await expect(page.locator('.planner-sidebar')).toBeHidden()
+
+			await expect(cell.locator('.month-chip')).toHaveCount(15)
+			await expect(cell.locator('.month-more')).toBeHidden()
+		})
+
 		test('hides the zoom controls, which have no time axis to act on', async ({authenticatedPage: page}) => {
 			await page.goto('/planner')
 			await expect(page.locator('.zoom-controls')).toBeVisible()
