@@ -1,6 +1,7 @@
 import dayjs from 'dayjs'
 
 import {parseDateOrNull} from '@/helpers/parseDateOrNull'
+import {isAllDayPlan} from '@/helpers/taskDates'
 
 const HOUR = 3600
 const MINUTE = 60
@@ -71,7 +72,7 @@ interface TaskDates {
 
 /**
  * The length in seconds of the time slot a task is planned into, null when it has none: it needs a
- * start and a later end, and the two not both at midnight, which is how an all-day task is stored.
+ * start and a later end, and not to be planned for whole days.
  */
 export function plannedBlockSeconds(task: TaskDates): number | null {
 	const startDate = parseDateOrNull(task.start_date)
@@ -81,9 +82,23 @@ export function plannedBlockSeconds(task: TaskDates): number | null {
 	}
 	const start = dayjs(startDate)
 	const end = dayjs(endDate)
-	const allDay = start.hour() === 0 && start.minute() === 0 && end.hour() === 0 && end.minute() === 0
-	if (allDay || !end.isAfter(start)) {
+	if (isAllDayPlan(task) || !end.isAfter(start)) {
 		return null
 	}
 	return Math.round(end.diff(start) / 1000)
+}
+
+/**
+ * Where the time slot of a task ends, by its start and duration: the end of the slot it has, and
+ * the one a start time without an end gets. null for a task without a slot or duration, and for a
+ * start at midnight, which is a day without a time.
+ */
+export function endFromDuration(task: TaskDates & {duration?: number}): Date | null {
+	const start = parseDateOrNull(task.start_date)
+	const startsAtATime = start !== null
+		&& !parseDateOrNull(task.end_date)
+		&& (start.getHours() !== 0 || start.getMinutes() !== 0)
+	return start !== null && task.duration && (startsAtATime || plannedBlockSeconds(task) !== null)
+		? new Date(start.getTime() + task.duration * 1000)
+		: null
 }

@@ -51,7 +51,7 @@ export interface PlannerPlacement {
 
 export const PLANNER_PLACEMENT: InjectionKey<PlannerPlacement> = Symbol('plannerPlacement')
 
-// Extra drag data next to the task id in text/plain. Browsers lowercase the type.
+// Extra drag data next to the task id (dragData.ts). Browsers lowercase the type.
 // The day (YYYY-MM-DD) of the cell a chip was picked up from, so a drop on
 // another day can move the task by the difference instead of resetting its time.
 export const PLANNER_DRAG_FROM_DAY = 'application/x-vikunja-planner-day'
@@ -98,3 +98,14 @@ export interface PlannerRelations {
 }
 
 export const PLANNER_RELATIONS: InjectionKey<PlannerRelations> = Symbol('plannerRelations')
+
+// The days with a column of their own, for the blocks' day moves. Provided by CalendarGrid.
+export const PLANNER_OPEN_DAYS: InjectionKey<Readonly<Ref<readonly Date[]>>> = Symbol('plannerOpenDays')
+
+// Changes made with the keys on a focused block. Provided by the planner.
+export interface PlannerKeyboard {
+	reschedule: (change: {task: TaskResponse, start: Date, end: Date}) => void
+	unschedule: (task: TaskResponse) => void
+}
+
+export const PLANNER_KEYBOARD: InjectionKey<PlannerKeyboard> = Symbol('plannerKeyboard')

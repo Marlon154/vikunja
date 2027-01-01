@@ -8,9 +8,10 @@ import {useUpdateTaskMutation} from '@/client/queries/taskMutations'
 
 import {useAuthStore} from '@/stores/auth'
 import {parseDateOrNull} from '@/helpers/parseDateOrNull'
-import {success} from '@/message'
+import {deadlineForPlan, isOverdue, isPlanMissed, planEndsAfterDeadline, plannedUntil} from '@/helpers/taskDates'
+import {success, type Action} from '@/message'
 import {i18n} from '@/i18n'
-import {isOverdue, overdueAnchor, overdueCutoff} from './overdue'
+import {useGlobalNow} from '@/composables/useGlobalNow'
 import {useQuickDoneToggle} from './useQuickDoneToggle'
 import {busyTasksFrom} from './plannerAccess'
 import {
@@ -39,6 +40,11 @@ export interface PlannerTaskDates {
 	duration?: number
 }
 
+interface SavedChange {
+	undo: Task & {id: number}
+	after: Task & {id: number}
+}
+
 type SortableSidebarSort = Exclude<PlannerSidebarSort, 'none' | 'random'>
 
 function createdAt(task: TaskResponse): number {
@@ -60,12 +66,12 @@ const SIDEBAR_COMPARATORS: Record<SortableSidebarSort, (a: TaskResponse, b: Task
 	'duration:asc': (a, b) => a.duration - b.duration,
 }
 
+function hasPlan(task: TaskResponse): boolean {
+	return Boolean(parseDateOrNull(task.start_date) ?? parseDateOrNull(task.end_date))
+}
+
 function hasAnyDate(task: TaskResponse): boolean {
-	return Boolean(
-		parseDateOrNull(task.start_date)
-		?? parseDateOrNull(task.end_date)
-		?? parseDateOrNull(task.due_date),
-	)
+	return hasPlan(task) || parseDateOrNull(task.due_date) !== null
 }
 
 // The api clears a date when it is sent empty (taskWriteBody maps '' to the
@@ -181,7 +187,7 @@ export function usePlannerTasks(
 	const sidebarQuery = useQuery(computed(() => {
 		// Combine the user's filter (already API-form from the Filters component)
 		// with done=false. The filter grammar can't express "date is null", so the
-		// unscheduled partition below keeps only tasks lacking a start/end/due.
+		// unscheduled partition below keeps only tasks lacking a start and end.
 		const userFilter = sidebarFilter.value.filter?.trim()
 		const filter = userFilter ? `(${userFilter}) && done = false` : 'done = false'
 
@@ -197,17 +203,20 @@ export function usePlannerTasks(
 		}))
 	}))
 
+	const {now} = useGlobalNow()
+
 	const overdueQuery = useQuery(computed(() => {
-		// Superset fetch: any not-done task dated before today. The precise
-		// "overdue" definition (a schedule reaching into today or later isn't
-		// overdue) mixes the three date fields, which the filter grammar can't
-		// express, so it is applied client-side via isOverdue below.
-		// An instant, not a date: a bare date would be read in the account's time
-		// zone, while isOverdue below judges by this browser's day.
-		const cutoff = overdueCutoff().toISOString()
+		// Superset fetch: any not-done task due until the end of today or with a
+		// plan that began or ended before today. What is overdue or missed, the
+		// helpers below decide client-side, as the filter grammar can't express it.
+		// Instants, not dates: a bare date would be read in the account's time
+		// zone, while the helpers judge by this browser's day.
+		const today = dayjs(now.value).startOf('day')
+		const tomorrow = today.add(1, 'day').toISOString()
+		const cutoff = today.toISOString()
 		return {
 			...allTasksQuery(plannerTaskScope(scope.value, {
-				filter: `(due_date < "${cutoff}" || end_date < "${cutoff}" || start_date < "${cutoff}") && done = false`,
+				filter: `(due_date < "${tomorrow}" || end_date <= "${cutoff}" || start_date < "${cutoff}") && done = false`,
 				filter_include_nulls: false,
 				filter_timezone: timezone.value,
 				q: '',
@@ -266,11 +275,17 @@ export function usePlannerTasks(
 		return key
 	}
 
-	// Truly unscheduled = no start, end or due date. Due-only tasks already
-	// render in the all-day row, so keep them out of the sidebar.
-	const unscheduledTasks = computed(() =>
-		[...tasksById.value.values()].filter(task => (!task.done || isLingering(task.id)) && !hasAnyDate(task)),
-	)
+	// Unscheduled = no start and no end. A task with only a due date is listed here too, besides
+	// its deadline in the all-day row, but the grid's fetch has such tasks the sidebar's filter
+	// leaves out. A task in the overdue list is not listed twice.
+	const unscheduledTasks = computed(() => {
+		const filtered = new Set(sidebarQuery.data.value?.map(({id}) => id))
+		const overdue = new Set(overdueTasks.value.map(({id}) => id))
+		return [...tasksById.value.values()].filter(task => (!task.done || isLingering(task.id))
+			&& !hasPlan(task)
+			&& !overdue.has(task.id)
+			&& (filtered.has(task.id) || !hasAnyDate(task)))
+	})
 
 	const sidebarTasks = computed<TaskResponse[]>(() => {
 		// Guard against a stale/garbage stored value.
@@ -286,16 +301,29 @@ export function usePlannerTasks(
 		return [...unscheduledTasks.value].sort((a, b) => compare(a, b) || b.id - a.id)
 	})
 
-	// Additive listing of grid tasks whose anchor already passed, not an
-	// alternative to being on the grid.
-	const overdueTasks = computed<TaskResponse[]>(() => {
-		if (!overdueEnabled.value) {
-			return []
+	// Additive listings of grid tasks, not an alternative to being on the grid.
+	// A task is in one of them only: a deadline that passed matters more than a plan that did.
+	const pastTasks = computed(() => {
+		const overdue: TaskResponse[] = []
+		const missed: TaskResponse[] = []
+		if (overdueEnabled.value) {
+			for (const task of tasksById.value.values()) {
+				const open = isLingering(task.id) ? {...task, done: false} : task
+				if (isOverdue(open, now.value)) {
+					overdue.push(task)
+				} else if (isPlanMissed(open, now.value)) {
+					missed.push(task)
+				}
+			}
 		}
-		return [...tasksById.value.values()]
-			.filter(task => isOverdue(isLingering(task.id) ? {...task, done: false} : task))
-			.sort((a, b) => (overdueAnchor(a)?.getTime() ?? 0) - (overdueAnchor(b)?.getTime() ?? 0))
+		const time = (date: Date | null) => date?.getTime() ?? 0
+		return {
+			overdue: overdue.sort((a, b) => time(parseDateOrNull(a.due_date)) - time(parseDateOrNull(b.due_date))),
+			missed: missed.sort((a, b) => time(plannedUntil(a)) - time(plannedUntil(b))),
+		}
 	})
+	const overdueTasks = computed(() => pastTasks.value.overdue)
+	const missedPlanTasks = computed(() => pastTasks.value.missed)
 
 	// Busy time: the user's other scheduled tasks, drawn read-only next to the view's own.
 	const busyTasks = computed<TaskResponse[]>(() => {
@@ -341,13 +369,46 @@ export function usePlannerTasks(
 
 	// One toast for the planner's saves: a run of drags would otherwise stack one per drag,
 	// each staying for as long as its undo is on offer.
-	function notifySaved(message: string, undos: (Task & {id: number})[]) {
-		success({message}, undos.length > 0
-			? [{
+	function notifySaved(message: string, changes: SavedChange[]) {
+		const actions: Action[] = []
+		if (changes.length > 0) {
+			actions.push({
 				title: i18n.global.t('task.undo'),
-				callback: () => undos.forEach(undo => updateMutation.mutate(undo)),
-			}]
-			: [], {id: SAVED_TOAST_ID})
+				callback: () => changes.forEach(({undo}) => updateMutation.mutate(undo)),
+			})
+		}
+		if (changes.some(({after}) => planEndsAfterDeadline(after))) {
+			actions.push({
+				title: i18n.global.t('planner.moveDeadline'),
+				callback: () => moveDeadlines(changes),
+			})
+		}
+		success({message}, actions, {id: SAVED_TOAST_ID})
+	}
+
+	// Planning never moves a deadline by itself. The undo of this takes back the plan as well,
+	// as its toast takes the place of the one which offered that.
+	async function moveDeadlines(changes: SavedChange[]) {
+		const moved: SavedChange[] = []
+		try {
+			for (const {undo, after} of changes) {
+				const deadline = planEndsAfterDeadline(after) ? deadlineForPlan(after) : null
+				if (deadline === null) {
+					moved.push({undo, after})
+					continue
+				}
+				const due_date = dateForApi(deadline)
+				await updateMutation.mutateAsync({id: after.id, due_date})
+				moved.push({
+					undo: {...undo, due_date: after.due_date ?? ''},
+					after: {...after, due_date},
+				})
+			}
+		} catch {
+			// The shared mutation already rolled back and reported the error.
+			return
+		}
+		notifySaved(i18n.global.t('planner.saved'), moved)
 	}
 
 	// `before` is the task as it was, when the planner knows it: the save can then be undone.
@@ -359,7 +420,9 @@ export function usePlannerTasks(
 			// The shared mutation already rolled back and reported the error.
 			return
 		}
-		notifySaved(i18n.global.t('planner.saved'), before ? [undo] : [])
+		const changes = before ? [{undo, after: {...before, ...payload}}] : []
+		const isLate = changes.some(({after}) => planEndsAfterDeadline(after))
+		notifySaved(i18n.global.t(isLate ? 'planner.savedAfterDeadline' : 'planner.saved'), changes)
 	}
 
 	async function updateTask(dates: PlannerTaskDates, known?: TaskResponse) {
@@ -372,18 +435,18 @@ export function usePlannerTasks(
 
 	/** Saves several tasks as one step, with one undo for all of them. */
 	async function updateTasks(changes: {task: TaskResponse, dates: Omit<PlannerTaskDates, 'id'>}[]) {
-		const undos: (Task & {id: number})[] = []
+		const saved: SavedChange[] = []
 		try {
 			for (const {task, dates} of changes) {
 				const {payload, undo} = changeAndUndo({...dates, id: task.id}, {...task})
 				await updateMutation.mutateAsync(payload)
-				undos.push(undo)
+				saved.push({undo, after: {...task, ...payload}})
 			}
 		} catch {
 			// The shared mutation reported it; what was saved before can still be undone.
 		}
-		if (undos.length > 0) {
-			notifySaved(i18n.global.t('planner.sequence.saved', {count: undos.length}, undos.length), undos)
+		if (saved.length > 0) {
+			notifySaved(i18n.global.t('planner.sequence.saved', {count: saved.length}, saved.length), saved)
 		}
 	}
 
@@ -409,6 +472,7 @@ export function usePlannerTasks(
 		busyTasks,
 		sidebarTasks,
 		overdueTasks,
+		missedPlanTasks,
 		isLoading,
 		loadError,
 		updateTask,

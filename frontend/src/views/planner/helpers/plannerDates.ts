@@ -1,7 +1,7 @@
 import dayjs from 'dayjs'
 
 import type {TaskResponse} from '@/client/queries/tasks'
-import {parseDateOrNull} from '@/helpers/parseDateOrNull'
+import {moveTask, type MovedDates} from '@/helpers/taskDates'
 
 // Minutes on the clock since local midnight. This is not the elapsed time: on a
 // day the clocks change, 10:00 sits at 600 on the grid although 9 or 11 hours
@@ -32,29 +32,9 @@ export function monthGridDays(month: Date | dayjs.Dayjs, weekStart: number): Dat
 	return Array.from({length: weeks * 7}, (_, i) => start.add(i, 'day').toDate())
 }
 
-export interface MovedDates {
-	start_date?: Date
-	end_date?: Date
-	due_date?: Date
-}
-
-// Moves a task to another day by whole days: each date it has keeps its time of
-// day and the task keeps its length. The due date only moves along when it is
-// the task's only date; a deadline doesn't change because the work is replanned.
-export function moveTaskByDays(task: TaskResponse, days: number): MovedDates {
-	const startDate = parseDateOrNull(task.start_date)
-	const endDate = parseDateOrNull(task.end_date)
-	const dueDate = parseDateOrNull(task.due_date)
-
-	const moved: MovedDates = {}
-	if (startDate) {
-		moved.start_date = dayjs(startDate).add(days, 'day').toDate()
-	}
-	if (endDate) {
-		moved.end_date = dayjs(endDate).add(days, 'day').toDate()
-	}
-	if (!startDate && !endDate && dueDate) {
-		moved.due_date = dayjs(dueDate).add(days, 'day').toDate()
-	}
-	return moved
+// Moves the plan of a task by whole days: its dates keep their time of day and the
+// task its length. A deadline doesn't change because the work is replanned.
+export function moveTaskByDays(task: TaskResponse, days: number): Omit<MovedDates, 'due_date'> {
+	const {due_date: _deadline, ...plan} = moveTask(task, days)
+	return plan
 }

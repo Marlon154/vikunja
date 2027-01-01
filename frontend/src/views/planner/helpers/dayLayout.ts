@@ -2,7 +2,8 @@ import dayjs from 'dayjs'
 
 import type {TaskResponse} from '@/client/queries/tasks'
 import {parseDateOrNull} from '@/helpers/parseDateOrNull'
-import {expandOccurrences, allDayCoveredDays, anchoredDays} from './expandOccurrences'
+import {isAllDayPlan} from '@/helpers/taskDates'
+import {expandOccurrences, allDayCoveredDays, anchoredDays, timedCoveredDays} from './expandOccurrences'
 import {packColumns} from './packColumns'
 import {minutesOfDay} from './plannerDates'
 import type {PlannedOccurrence} from './types'
@@ -24,19 +25,6 @@ const MIN_BLOCK_MINUTES = 15
 
 export function dayKey(day: Date | dayjs.Dayjs): string {
 	return dayjs(day).format('YYYY-MM-DD')
-}
-
-// A task with a start and end both pinned to local midnight has no time-of-day
-// and belongs in the all-day row, not as a (zero-height or full-column) block.
-export function isAllDayTask(task: TaskResponse): boolean {
-	const startDate = parseDateOrNull(task.start_date)
-	const endDate = parseDateOrNull(task.end_date)
-	if (!startDate || !endDate) {
-		return false
-	}
-	const start = dayjs(startDate)
-	const end = dayjs(endDate)
-	return start.hour() === 0 && start.minute() === 0 && end.hour() === 0 && end.minute() === 0
 }
 
 // Expand every task once across the whole visible range and bucket the
@@ -64,7 +52,7 @@ export function timedBlocksByDay(
 	const rangeEnd = dayjs(days[days.length - 1]).startOf('day').add(1, 'day')
 
 	for (const task of tasks) {
-		if (!parseDateOrNull(task.start_date) || !parseDateOrNull(task.end_date) || isAllDayTask(task)) {
+		if (!parseDateOrNull(task.start_date) || !parseDateOrNull(task.end_date) || isAllDayPlan(task)) {
 			continue
 		}
 		for (const occurrence of expandOccurrences(task, rangeStart.toDate(), rangeEnd.toDate())) {
@@ -133,7 +121,8 @@ function itemsByDay(
 
 	for (const task of tasks) {
 		if (spansDays(task)) {
-			for (const [key, isGhost] of allDayCoveredDays(task, from, to)) {
+			const covered = isAllDayPlan(task) ? allDayCoveredDays(task, from, to) : timedCoveredDays(task, from, to)
+			for (const [key, isGhost] of covered) {
 				map.get(key)?.push({task, isGhost})
 			}
 		} else if (!parseDateOrNull(task.start_date) || !parseDateOrNull(task.end_date)) {
@@ -154,7 +143,7 @@ function itemsByDay(
 }
 
 export function allDayItemsByDay(tasks: TaskResponse[], days: Date[]): Map<string, AllDayItem[]> {
-	return itemsByDay(tasks, days, isAllDayTask)
+	return itemsByDay(tasks, days, isAllDayPlan)
 }
 
 // Month cells list every task on each day it covers, timed blocks included,

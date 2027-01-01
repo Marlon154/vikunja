@@ -8,13 +8,13 @@ import {useAuthStore} from '@/stores/auth'
 import {useProjects} from '@/composables/useProjects'
 import {parseDateOrNull} from '@/helpers/parseDateOrNull'
 import {useQuickDoneToggle} from '@/views/planner/helpers/useQuickDoneToggle'
-import {IMPORTANCE_TIER, groupByDueDay, rankByImportance} from './importance'
+import {IMPORTANCE_TIER, groupByDay, rankByImportance} from './importance'
 
 // How many days "coming up" looks ahead, from tomorrow on.
 export const UPCOMING_DAYS = 7
 
 /**
- * The tasks the Focus dashboard shows: what has to happen today, ranked, what is due in the
+ * The tasks the Focus dashboard shows: what has to happen today, ranked, what is due or planned in the
  * coming days, what was finished today and how many open tasks are left besides. Scoped to the
  * saved filter the user picked for the overview page, if any.
  */
@@ -59,6 +59,8 @@ export function useFocusTasks(now: Ref<Date>) {
 				'done = false && (' +
 				`due_date < "${bounds.value.tomorrow}" || ` +
 				'priority >= 5 || ' +
+				// A plan that passed; those which still go on are left out below.
+				`end_date <= "${bounds.value.today}" || start_date < "${bounds.value.today}" || ` +
 				`(start_date >= "${bounds.value.today}" && start_date < "${bounds.value.tomorrow}")` +
 				')',
 			),
@@ -70,7 +72,10 @@ export function useFocusTasks(now: Ref<Date>) {
 		...allTasksQuery({
 			project: project.value,
 			params: params(
-				`done = false && due_date >= "${bounds.value.tomorrow}" && due_date < "${bounds.value.upcomingEnd}"`,
+				'done = false && (' +
+				`(due_date >= "${bounds.value.tomorrow}" && due_date < "${bounds.value.upcomingEnd}") || ` +
+				`(start_date >= "${bounds.value.tomorrow}" && start_date < "${bounds.value.upcomingEnd}")` +
+				')',
 			),
 		}),
 		enabled: enabled.value,
@@ -111,7 +116,7 @@ export function useFocusTasks(now: Ref<Date>) {
 
 	const needsNowIds = computed(() => new Set(needsNow.value.map(ranked => ranked.task.id)))
 
-	const upcoming = computed(() => groupByDueDay(
+	const upcoming = computed(() => groupByDay(
 		(upcomingQuery.data.value ?? []).filter(task => isShown(task) && !needsNowIds.value.has(task.id)),
 		now.value,
 		UPCOMING_DAYS,
@@ -133,13 +138,9 @@ export function useFocusTasks(now: Ref<Date>) {
 	})
 
 	const laterCount = computed(() => {
-		const open = new Set<number>()
-		for (const task of [...(todayQuery.data.value ?? []), ...(upcomingQuery.data.value ?? [])]) {
-			if (!task.done) {
-				open.add(task.id)
-			}
-		}
-		return Math.max((openQuery.data.value?.total ?? 0) - open.size, 0)
+		const shown = [...needsNow.value, ...upcoming.value.flatMap(({tasks}) => tasks)]
+			.filter(({task}) => !task.done)
+		return Math.max((openQuery.data.value?.total ?? 0) - shown.length, 0)
 	})
 
 	const isLoading = computed(() => todayQuery.isPending.value || upcomingQuery.isPending.value)

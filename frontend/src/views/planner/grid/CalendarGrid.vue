@@ -115,10 +115,12 @@
 							}"
 							:title="chipTitle(item.task)"
 							:aria-label="chipLabel(item.task)"
+							:data-task-id="item.task.id"
 							:draggable="chipEditable(item)"
 							@dragstart="onChipDragStart($event, item.task, day)"
 							@click="emit('openTask', item.task.id)"
 							@keydown.t.exact.prevent="chipEditable(item) && quickDone?.toggle(item.task)"
+							@keydown.esc.prevent="blurFocused"
 						>
 							<Icon
 								v-if="chipReadOnly(item)"
@@ -145,6 +147,12 @@
 		<div
 			ref="bodyEl"
 			class="grid-body"
+			role="group"
+			tabindex="0"
+			:aria-label="$t('planner.a11y.gridLabel')"
+			@focus="slotCursor.onFocus"
+			@blur="slotCursor.onBlur"
+			@keydown.self="slotCursor.onKeydown"
 			@touchstart.passive="onTouchStart"
 			@touchmove.passive="onTouchMove"
 			@touchend.passive="onTouchEnd"
@@ -181,6 +189,7 @@
 							:px-per-minute="pxPerMinute"
 							:slot-minutes="slotMinutes"
 							:non-work="nonWork"
+							:cursor="cursorOn(key)"
 							@openTask="taskId => emit('openTask', taskId)"
 							@updateBlock="payload => emit('updateBlock', payload)"
 							@dropTask="payload => emit('dropTask', {...payload, day})"
@@ -210,18 +219,22 @@ import CalendarDayColumn from './CalendarDayColumn.vue'
 import FoldedDayStrip from './FoldedDayStrip.vue'
 import PlannerDoneCheck from '../PlannerDoneCheck.vue'
 import PlannerOrderWarning from '../PlannerOrderWarning.vue'
+import {blurFocused} from '../helpers/blurFocused'
 import {allDayItemsByDay as buildAllDayItemsByDay, timedBlocksByDay, dayKey} from '../helpers/dayLayout'
 import {
 	ALL_DAY_DROP_TARGET,
 	PLANNER_DRAG_FROM_DAY,
 	PLANNER_FOLD_HOVER,
+	PLANNER_OPEN_DAYS,
 	PLANNER_PLACEMENT,
 	PLANNER_QUICK_DONE,
 	PLANNER_RELATIONS,
 } from '../helpers/types'
 import {plannerTaskColor} from '../helpers/taskColor'
+import {getDraggedTaskId, setDraggedTask} from '../helpers/dragData'
 import {useHoverOpen} from '../helpers/useHoverOpen'
 import {useLongPress} from '../helpers/useLongPress'
+import {useSlotCursor, type CursorSlot} from '../helpers/useSlotCursor'
 import {weekColumns} from '../helpers/workWeek'
 import {usePlannerAccess} from '../helpers/usePlannerAccess'
 import {useChipAccess} from '../helpers/useChipAccess'
@@ -240,6 +253,10 @@ const props = defineProps<{
 	// folded into strips unless they are in openedDays.
 	workDays?: number | null
 	openedDays?: ReadonlySet<string>
+	// How long the keyboard's slot cursor is at first: what a created task gets.
+	defaultDurationMinutes?: number
+	// The cursor's slot waits for a task from the sidebar, which has the focus meanwhile.
+	insertActive?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -254,6 +271,8 @@ const emit = defineEmits<{
 	'update:pxPerHour': [value: number]
 	openDay: [key: string]
 	foldDay: [key: string]
+	cursorMove: [slot: CursorSlot]
+	insertAt: [slot: CursorSlot]
 }>()
 
 const projectList = useProjects()
@@ -272,6 +291,69 @@ provide(ALL_DAY_DROP_TARGET, allDayDropDay)
 
 const columns = computed(() => weekColumns(props.days, props.workDays ?? null, props.openedDays ?? new Set()))
 
+const openDays = computed(() => columns.value.filter(({folded}) => !folded).map(({day}) => day))
+provide(PLANNER_OPEN_DAYS, openDays)
+
+const slotCursor = useSlotCursor({
+	el: bodyEl,
+	openDays,
+	slotMinutes: () => props.slotMinutes,
+	startMinutes: () => props.dayStartHour * 60,
+	defaultMinutes: () => props.defaultDurationMinutes ?? props.slotMinutes,
+	onMove: slot => emit('cursorMove', slot),
+	onLeaveView: delta => emit('navigate', delta),
+	onEnter: onCursorEnter,
+})
+
+// Drawn only while it is in use: under a focused task it would just be clutter. With a task picked
+// for placing it shows the room that task takes.
+function cursorOn(key: string): {minutes: number, span: number} | null {
+	const slot = slotCursor.slot.value
+	if (!slot || dayKey(slot.day) !== key || !(slotCursor.focused.value || props.insertActive)) {
+		return null
+	}
+	const seconds = placement?.picked.value ? placement.seconds.value : null
+	return {
+		minutes: slot.minutes,
+		span: seconds === null ? slot.span : Math.min(Math.max(seconds / 60, props.slotMinutes), 24 * 60 - slot.minutes),
+	}
+}
+
+// Enter places the picked task, opens the task under the cursor (any cell it covers) or creates
+// one in an empty slot.
+function onCursorEnter(slot: CursorSlot) {
+	const picked = placement?.picked.value
+	if (picked) {
+		emit('dropTask', {taskId: picked.id, minutes: slot.minutes, day: slot.day})
+		return
+	}
+	const hit = (timedBlocks.value.get(dayKey(slot.day)) ?? []).find(({topMinutes, durationMinutes}) =>
+		topMinutes <= slot.minutes && slot.minutes < topMinutes + durationMinutes)
+	if (hit) {
+		emit('openTask', hit.occurrence.task.id)
+		return
+	}
+	createAtCursor(slot)
+}
+
+function createAtCursor({day, minutes, span}: CursorSlot) {
+	emit('createTask', {day, startMinutes: minutes, endMinutes: minutes + span})
+}
+
+// The planner's own shortcuts act on the cursor from anywhere on the page.
+function withCursor(act: (slot: CursorSlot) => void) {
+	slotCursor.focus()
+	if (slotCursor.slot.value) {
+		act(slotCursor.slot.value)
+	}
+}
+
+defineExpose({
+	focusCursor: slotCursor.focus,
+	createAtCursor: () => withCursor(createAtCursor),
+	insertAtCursor: () => withCursor(slot => emit('insertAt', slot)),
+})
+
 const foldHover = useHoverOpen(key => emit('openDay', key))
 provide(PLANNER_FOLD_HOVER, foldHover)
 useEventListener(document, ['dragend', 'drop'], () => foldHover.hover(null), {capture: true})
@@ -283,8 +365,8 @@ watch(() => placement?.picked.value, picked => {
 
 function onAllDayDrop(event: DragEvent, day: Date) {
 	allDayDropDay.value = null
-	const taskId = Number(event.dataTransfer?.getData('text/plain'))
-	if (taskId) {
+	const taskId = getDraggedTaskId(event)
+	if (taskId !== null) {
 		const fromDay = event.dataTransfer?.getData(PLANNER_DRAG_FROM_DAY)
 		emit('dropAllDay', {taskId, day, fromDay: fromDay ? dayjs(fromDay).toDate() : undefined})
 	}
@@ -310,11 +392,8 @@ function onChipDragStart(event: DragEvent, task: TaskResponse, day: Date) {
 		return
 	}
 	placement?.startDrag(task)
-	event.dataTransfer?.setData('text/plain', String(task.id))
+	setDraggedTask(event, task.id)
 	event.dataTransfer?.setData(PLANNER_DRAG_FROM_DAY, formatDayKey(day))
-	if (event.dataTransfer) {
-		event.dataTransfer.effectAllowed = 'move'
-	}
 }
 
 // A task picked in the sidebar becomes an all-day task of the day that is clicked or tapped,
@@ -792,6 +871,12 @@ $gutter-width-mobile: 2.6rem;
 	flex: 1 1 auto;
 	min-block-size: 0;
 	overflow-y: auto;
+
+	// Inside its edge, which the grid's own clips.
+	&:focus-visible {
+		outline: 2px solid var(--primary);
+		outline-offset: -2px;
+	}
 }
 
 .grid-content {

@@ -275,6 +275,7 @@ import {ref, watch, onMounted, computed} from 'vue'
 
 import {getHexColor} from '@/helpers/task'
 import {isRepeatingTask} from '@/helpers/repeat'
+import {isOverdue as isTaskOverdue} from '@/helpers/taskDates'
 import type {Task as ITask} from '@/client/generated'
 
 import PriorityLabel from '@/components/tasks/partials/PriorityLabel.vue'
@@ -381,12 +382,7 @@ onMounted(updateDueDate)
 watch(() => task.value.due_date, updateDueDate)
 
 const {now} = useGlobalNow()
-const isOverdue = computed(() => (
-	!task.value.done &&
-	task.value.due_date !== null &&
-	new Date(task.value.due_date ?? 0).getTime() > 0 &&
-	new Date(task.value.due_date ?? 0).getTime() <= now.value.getTime()
-))
+const isOverdue = computed(() => isTaskOverdue(task.value, now.value))
 
 async function markAsDone(done: boolean) {
 	// Start the save immediately and let the checkbox animation finish before refreshing the list.

@@ -749,6 +749,47 @@ test.describe('Bulk edit', () => {
 		await expect(page.getByRole('region', {name: 'Edit selected tasks'})).toHaveCount(0)
 	})
 
+	test('a new due date moves the plan by as many days', async ({authenticatedPage: page, apiContext, userToken}) => {
+		await createProjects(1)
+		const noon = (offset: number) => {
+			const date = new Date()
+			date.setDate(date.getDate() + offset)
+			date.setHours(12, 0, 0, 0)
+			return date.toISOString()
+		}
+		for (const [index, due] of [noon(-3), noon(-1)].entries()) {
+			await TaskFactory.create(1, {
+				id: index + 1,
+				project_id: 1,
+				title: TITLES[index],
+				start_date: noon(-4),
+				due_date: due,
+			}, false)
+		}
+		const datesOf = async (id: number) => {
+			const task = await fetchTask(apiContext, userToken, id)
+			return [task.start_date, task.due_date].map(date => new Date(date).toISOString().slice(0, 10))
+		}
+		const days = (...offsets: number[]) => offsets.map(offset => noon(offset).slice(0, 10))
+		await page.goto('/projects/1/1')
+
+		await listRow(page, TITLES[0]).locator('.dueDate').click()
+		const popup = page.locator('.popup.is-open')
+		await expect(popup).toContainText('The start and end date move by the same number of days.')
+		await popup.getByRole('button', {name: '3 days'}).click()
+		await expect.poll(() => datesOf(1)).toEqual(days(-1, 0))
+		await page.keyboard.press('Escape')
+
+		// Both are due tomorrow then: one is moved by a day, the other by two.
+		await listRow(page, TITLES[0]).click({modifiers: ['ControlOrMeta'], position: listEdge})
+		await listRow(page, TITLES[1]).click({modifiers: ['ControlOrMeta'], position: listEdge})
+		await page.getByRole('region', {name: 'Edit selected tasks'}).getByRole('button', {name: /due date/i}).click()
+		await popup.getByRole('button', {name: 'Tomorrow'}).click()
+		await popup.getByRole('button', {name: 'Confirm', exact: true}).click()
+		await expect.poll(() => datesOf(1)).toEqual(days(0, 1))
+		await expect.poll(() => datesOf(2)).toEqual(days(-2, 1))
+	})
+
 	test('List: Esc clears a selection started with shift-click', async ({authenticatedPage: page}) => {
 		await seedTasks()
 		await page.goto('/projects/1/1')

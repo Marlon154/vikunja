@@ -13,9 +13,9 @@ import type {PlannedOccurrence} from './types'
 
 // Guard against pathological repeat intervals projecting forever. This is a
 // cap, not the horizon — the walk stops at the range end — so it only needs to
-// be large enough that realistic short intervals cover the maximum 31-day
-// window (31 days of five-minute steps ≈ 9k occurrences).
-const MAX_OCCURRENCES = 10_000
+// be large enough that realistic short intervals cover the six weeks of a
+// month grid and the margin around them (44 days of five-minute steps ≈ 12.7k occurrences).
+const MAX_OCCURRENCES = 13_000
 
 const DAY_MS = 24 * 60 * 60 * 1000
 
@@ -116,6 +116,19 @@ export function allDayCoveredDays(task: TaskResponse, from: Date, to: Date): Map
 		return new Map()
 	}
 	return coveredDays(task, start, end, from, to)
+}
+
+/**
+ * The same for a timed task, whose end is exclusive: one that ends at midnight is over when the
+ * next day begins, while an all-day task ends at midnight of its last day.
+ */
+export function timedCoveredDays(task: TaskResponse, from: Date, to: Date): Map<string, boolean> {
+	const start = parseDateOrNull(task.start_date)
+	const end = parseDateOrNull(task.end_date)
+	if (!start || !end) {
+		return new Map()
+	}
+	return coveredDays(task, start, end > start ? new Date(end.getTime() - 1) : end, from, to)
 }
 
 /**

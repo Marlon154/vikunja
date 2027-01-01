@@ -19,7 +19,7 @@ import langEN from '@/i18n/lang/en.json'
 import CalendarBlock from './CalendarBlock.vue'
 import CalendarDayColumn from './CalendarDayColumn.vue'
 import PlannerSidebar from '../PlannerSidebar.vue'
-import {PLANNER_PLACEMENT, PLANNER_QUICK_DONE, PLANNER_TASK_ACCESS, type PlannerTaskAccess} from '../helpers/types'
+import {PLANNER_KEYBOARD, PLANNER_PLACEMENT, PLANNER_QUICK_DONE, PLANNER_TASK_ACCESS, type PlannerTaskAccess} from '../helpers/types'
 
 const day = new Date(2026, 11, 14)
 const task = normalizeTask({
@@ -36,12 +36,15 @@ function access(overrides: Partial<PlannerTaskAccess> = {}): PlannerTaskAccess {
 
 const pick = vi.fn()
 const toggle = vi.fn()
+const reschedule = vi.fn()
+const unschedule = vi.fn()
 
 function global(taskAccess: PlannerTaskAccess) {
 	return {
 		plugins: [createI18n({legacy: false, locale: 'en', messages: {en: langEN}})],
 		provide: {
 			[PLANNER_TASK_ACCESS as symbol]: taskAccess,
+			[PLANNER_KEYBOARD as symbol]: {reschedule, unschedule},
 			[PLANNER_QUICK_DONE as symbol]: {toggle, isLeaving: () => false},
 			[PLANNER_PLACEMENT as symbol]: {seconds: ref(null), startDrag: vi.fn(), picked: ref(null), pick},
 		},
@@ -104,13 +107,33 @@ describe('a block the user can only read', () => {
 		expect(toggle).not.toHaveBeenCalled()
 	})
 
+	it('is neither moved nor unscheduled with the keys', async () => {
+		reschedule.mockReset()
+		unschedule.mockReset()
+		const readOnly = mountBlock(access({canEdit: () => false})).get('.calendar-block')
+		await readOnly.trigger('keydown', {key: 'ArrowDown'})
+		await readOnly.trigger('keydown', {key: 'Delete'})
+		expect(reschedule).not.toHaveBeenCalled()
+		expect(unschedule).not.toHaveBeenCalled()
+
+		const writable = mountBlock(access()).get('.calendar-block')
+		await writable.trigger('keydown', {key: 'ArrowDown'})
+		await writable.trigger('keydown', {key: 'Delete'})
+		expect(reschedule).toHaveBeenCalledWith({
+			task,
+			start: new Date(2026, 11, 14, 9, 30),
+			end: new Date(2026, 11, 14, 10, 30),
+		})
+		expect(unschedule).toHaveBeenCalledWith(task)
+	})
+
 	it('can be moved and resized once the user may change it', () => {
 		const block = mountBlock(access())
 
 		expect(block.find('.resize-handle').exists()).toBe(true)
 		expect(block.find('.planner-done-check').exists()).toBe(true)
 		expect(block.find('.block-lock').exists()).toBe(false)
-		expect(block.get('.calendar-block').attributes('aria-label')).toBeUndefined()
+		expect(block.get('.calendar-block').attributes('aria-label')).toBe('Shared roadmap review, Dec 14, 2026, 09:00 – 10:00 · 1h')
 	})
 
 	it('is moved by the same drag once the user may change it', () => {
@@ -174,6 +197,7 @@ describe('a sidebar task the user can only read', () => {
 			props: {
 				tasks: [unscheduled],
 				overdueTasks: [],
+				missedPlanTasks: [],
 				filter: {filter: '', q: '', filter_include_nulls: false},
 				sort: 'none',
 			},

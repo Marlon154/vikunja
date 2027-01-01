@@ -125,10 +125,12 @@
 							}"
 							:title="chipTitle(item.task)"
 							:aria-label="chipLabel(item.task)"
+							:data-task-id="item.task.id"
 							:draggable="chipEditable(item)"
 							@dragstart="onChipDragStart($event, item.task, day)"
 							@click="emit('openTask', item.task.id)"
 							@keydown.t.exact.prevent="chipEditable(item) && quickDone?.toggle(item.task)"
+							@keydown.esc.prevent="blurFocused"
 						>
 							<Icon
 								v-if="chipReadOnly(item)"
@@ -172,8 +174,10 @@ import BaseButton from '@/components/base/BaseButton.vue'
 import {getTextColor} from '@/helpers/color/getTextColor'
 import {formatDate, useWeekDayFromDate} from '@/helpers/time/formatDate'
 import {useProjects} from '@/composables/useProjects'
+import {blurFocused} from '../helpers/blurFocused'
 import {dayKey, monthItemsByDay, type AllDayItem} from '../helpers/dayLayout'
 import {plannerTaskColor} from '../helpers/taskColor'
+import {getDraggedTaskId, setDraggedTask} from '../helpers/dragData'
 import {monthColumns} from '../helpers/workWeek'
 import {PLANNER_DRAG_FROM_DAY, PLANNER_PLACEMENT, PLANNER_QUICK_DONE, PLANNER_RELATIONS} from '../helpers/types'
 import PlannerDoneCheck from '../PlannerDoneCheck.vue'
@@ -247,9 +251,10 @@ function onCellClick(event: MouseEvent, day: Date, folded: boolean) {
 const itemsByDay = computed(() => monthItemsByDay(props.tasks, props.days))
 
 // Cleared whenever the visible month changes, so paging doesn't carry a cell's
-// expanded state over to whatever day lands in that position next.
+// expanded state over to whatever day lands in that position next. Compared by
+// value: another Date for the same month must not collapse the cells.
 const expanded = reactive(new Set<string>())
-watch(() => props.month, () => expanded.clear())
+watch(() => dayjs(props.month).format('YYYY-MM'), () => expanded.clear())
 
 function itemsFor(day: Date): AllDayItem[] {
 	return itemsByDay.value.get(dayKey(day)) ?? []
@@ -353,8 +358,8 @@ function onDragLeave(event: DragEvent, day: Date) {
 
 function onDrop(event: DragEvent, day: Date) {
 	dropDay.value = null
-	const taskId = Number(event.dataTransfer?.getData('text/plain'))
-	if (taskId) {
+	const taskId = getDraggedTaskId(event)
+	if (taskId !== null) {
 		const fromDay = event.dataTransfer?.getData(PLANNER_DRAG_FROM_DAY)
 		emit('dropAllDay', {taskId, day, fromDay: fromDay ? dayjs(fromDay).toDate() : undefined})
 	}
@@ -365,11 +370,8 @@ function onChipDragStart(event: DragEvent, task: TaskResponse, day: Date) {
 		event.preventDefault()
 		return
 	}
-	event.dataTransfer?.setData('text/plain', String(task.id))
+	setDraggedTask(event, task.id)
 	event.dataTransfer?.setData(PLANNER_DRAG_FROM_DAY, dayKey(day))
-	if (event.dataTransfer) {
-		event.dataTransfer.effectAllowed = 'move'
-	}
 }
 
 // Only an empty part of the cell creates; double-clicking a chip opens it.

@@ -5,8 +5,7 @@ import {normalizeTask, type TaskResponse} from '@/client/queries/tasks'
 import {PRIORITIES} from '@/constants/priorities'
 import {
 	IMPORTANCE_TIER,
-	groupByDueDay,
-	hasTimeOfDay,
+	groupByDay,
 	importanceOf,
 	rankByImportance,
 } from './importance'
@@ -27,14 +26,6 @@ function task(fields: Task = {}): TaskResponse {
 		...fields,
 	})
 }
-
-describe('hasTimeOfDay', () => {
-	it('treats midnight and 23:59 as a whole day', () => {
-		expect(hasTimeOfDay(new Date(2026, 11, 16, 0, 0))).toBe(false)
-		expect(hasTimeOfDay(new Date(2026, 11, 16, 23, 59))).toBe(false)
-		expect(hasTimeOfDay(new Date(2026, 11, 16, 14, 0))).toBe(true)
-	})
-})
 
 describe('importanceOf', () => {
 	it('counts the days a task is overdue by calendar day', () => {
@@ -59,10 +50,18 @@ describe('importanceOf', () => {
 		expect(result.reasons).toEqual([{kind: 'dueToday', at: new Date(at(16, 14))}])
 	})
 
-	it('makes a time slot that ended before today overdue', () => {
-		const result = importanceOf(task({start_date: at(14, 9), end_date: at(14, 10)}), NOW)
+	it('ranks a plan that passed with today, not with what is overdue', () => {
+		const slot = {start_date: at(14, 9), end_date: at(14, 10)}
+		const result = importanceOf(task({...slot, due_date: at(28, 12)}), NOW)
+		expect(result.tier).toBe(IMPORTANCE_TIER.TODAY)
+		expect(result.reasons).toEqual([{kind: 'planMissed', since: new Date(new Date(at(14, 10)).getTime() - 1), days: 2}])
+
+		expect(importanceOf(task({...slot, due_date: at(15, 9)}), NOW).reasons.map(({kind}) => kind)).toEqual(['overdue'])
+	})
+
+	it('keeps a task overdue which is planned for later', () => {
+		const result = importanceOf(task({start_date: at(17, 9), end_date: at(17, 10), due_date: at(14, 9)}), NOW)
 		expect(result.tier).toBe(IMPORTANCE_TIER.OVERDUE)
-		expect(result.reasons).toEqual([{kind: 'overdue', since: new Date(at(14, 10)), days: 2}])
 	})
 
 	it('puts a task with a time slot today into today', () => {
@@ -150,7 +149,7 @@ describe('tasks that wait for another one', () => {
 	})
 })
 
-describe('groupByDueDay', () => {
+describe('groupByDay', () => {
 	it('groups the next seven days by the day tasks are due, leaving out today and later', () => {
 		const today = task({title: 'today', due_date: at(16, 18)})
 		const friday = task({title: 'friday', due_date: at(18, 9)})
@@ -159,7 +158,7 @@ describe('groupByDueDay', () => {
 		const lastDay = task({title: 'wednesday next', due_date: at(23, 20)})
 		const tooLate = task({title: 'thursday next', due_date: at(24, 9)})
 
-		const groups = groupByDueDay([today, friday, thursdayLow, thursdayHigh, lastDay, tooLate], NOW)
+		const groups = groupByDay([today, friday, thursdayLow, thursdayHigh, lastDay, tooLate], NOW)
 
 		expect(groups.map(group => group.day)).toEqual([
 			new Date(2026, 11, 17),
@@ -167,5 +166,18 @@ describe('groupByDueDay', () => {
 			new Date(2026, 11, 23),
 		])
 		expect(groups[0].tasks.map(ranked => ranked.task.title)).toEqual(['thursday high', 'thursday low'])
+	})
+
+	it('lists a planned task on the day of its plan, or its deadline if that is earlier, and only once', () => {
+		const planned = task({title: 'planned', start_date: at(18, 9), end_date: at(18, 10)})
+		const both = task({title: 'planned before it is due', start_date: at(17, 9), due_date: at(19, 12)})
+		const late = task({title: 'planned after it is due', start_date: at(19, 9), due_date: at(18, 12)})
+
+		const groups = groupByDay([planned, both, late], NOW)
+
+		expect(groups.map(group => group.day.getDate())).toEqual([17, 18])
+		expect(groups.flatMap(group => group.tasks.map(ranked => ranked.task.title)))
+			.toEqual(['planned before it is due', 'planned after it is due', 'planned'])
+		expect(groups[1].tasks[1].importance.reasons).toEqual([{kind: 'planned', at: new Date(at(18, 9))}])
 	})
 })

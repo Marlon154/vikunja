@@ -335,6 +335,7 @@ import {usePlannerRelations} from '@/views/planner/helpers/usePlannerRelations'
 import {workDayMask} from '@/views/planner/helpers/workWeek'
 import {canCreateInPlanner, canEditPlannerTask, type PlannerAccessContext} from '@/views/planner/helpers/plannerAccess'
 import {PLANNER_TASK_ACCESS} from '@/views/planner/helpers/types'
+import {setDraggedTask} from '@/views/planner/helpers/dragData'
 import {useProjects} from '@/composables/useProjects'
 import {useAuthStore} from '@/stores/auth'
 import {usePlannerTimeFormatter} from '@/views/planner/helpers/usePlannerTimeFormatter'
@@ -342,6 +343,7 @@ import {slotSecondsFor} from '@/views/planner/helpers/plannerDuration'
 import {minutesOfDay} from '@/views/planner/helpers/plannerDates'
 import {dayKey, timedBlocksByDay} from '@/views/planner/helpers/dayLayout'
 import {IMPORTANCE_TIER, rankByImportance, type ImportanceReason} from './helpers/importance'
+import {isPlanMissed} from '@/helpers/taskDates'
 import {isWaiting} from '@/helpers/taskRelations'
 import {
 	clipSpans,
@@ -360,7 +362,7 @@ const props = defineProps<{
 }>()
 
 const QUEUE_LIMIT = 10
-const QUEUE_REASONS: ImportanceReason['kind'][] = ['overdue', 'dueToday', 'waiting']
+const QUEUE_REASONS: ImportanceReason['kind'][] = ['overdue', 'dueToday', 'planMissed', 'waiting']
 
 const {t} = useI18n({useScope: 'global'})
 const {settings} = useCalendarSettings()
@@ -411,7 +413,6 @@ const {
 	tasksById,
 	gridTasks,
 	sidebarTasks,
-	overdueTasks,
 	isLoading,
 	loadError,
 	updateTask,
@@ -592,18 +593,15 @@ function hasTimeSlot(task: TaskResponse): boolean {
 }
 
 // Open tasks without a time slot that matter this week, and every task without any date,
-// most important first. A block that ended in the past without being done is back in the queue.
+// most important first. A task whose time slot passed without it being done is back in the queue.
 // Tasks the user may not change can't be planned from here, so they are left out.
 const queue = computed(() => {
 	const candidates = new Map<number, TaskResponse>()
-	for (const task of overdueTasks.value) {
-		candidates.set(task.id, task)
-	}
 	for (const task of sidebarTasks.value) {
 		candidates.set(task.id, task)
 	}
 	for (const task of gridTasks.value.values()) {
-		if ((task.done && !isLingering(task.id)) || hasTimeSlot(task)) {
+		if ((task.done && !isLingering(task.id)) || (hasTimeSlot(task) && !isPlanMissed({...task, done: false}, props.now))) {
 			continue
 		}
 		candidates.set(task.id, task)
@@ -616,10 +614,7 @@ const shownQueue = computed(() => queue.value.slice(0, QUEUE_LIMIT))
 
 function onDragStart(event: DragEvent, task: TaskResponse) {
 	startDrag(task)
-	event.dataTransfer?.setData('text/plain', String(task.id))
-	if (event.dataTransfer) {
-		event.dataTransfer.effectAllowed = 'move'
-	}
+	setDraggedTask(event, task.id)
 }
 
 const dismissedGaps = ref(new Set<string>())

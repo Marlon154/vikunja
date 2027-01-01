@@ -125,12 +125,21 @@ test.describe('Project View List', () => {
 			project_id: 1,
 			due_date: new Date(Date.now() + 3 * 86_400_000).toISOString(),
 		}, false)
+		const startOfToday = new Date()
+		startOfToday.setHours(0, 0, 0, 0)
+		const [today] = await TaskFactory.create(1, {
+			id: 3,
+			project_id: 1,
+			due_date: startOfToday.toISOString(),
+		}, false)
 		await page.goto('/projects/1/1')
 
 		const overdueRow = page.locator('.tasks .task').filter({hasText: overdue.title})
 		await expect(overdueRow.locator('.overdue-indicator svg')).toBeVisible()
 		await expect(overdueRow.locator('.overdue-indicator')).toContainText('Overdue')
 		await expect(page.locator('.tasks .task').filter({hasText: future.title}).locator('.overdue-indicator')).toHaveCount(0)
+		// Midnight stands for the whole day.
+		await expect(page.locator('.tasks .task').filter({hasText: today.title}).locator('.overdue-indicator')).toHaveCount(0)
 	})
 
 	test('Should show the last change in the task glance tooltip', async ({authenticatedPage: page}) => {

@@ -104,4 +104,67 @@ test.describe('Planner relations', () => {
 		await expect.poll(() => datesOf(apiContext, userToken, 2)).toEqual(['12:00', '14:00'])
 		await expect(page).toHaveURL(/\/planner/)
 	})
+
+	test.describe('collapsing subtasks in the sidebar', () => {
+		const titles = (page: Page) => page.locator('.planner-sidebar .task-title')
+		const toggleOf = (page: Page, title: string) => page.locator('.sidebar-task')
+			.filter({has: page.locator('.task-title', {hasText: title})})
+			.locator('.subtask-toggle')
+
+		test.beforeEach(async () => {
+			await task(1, 'Renovate')
+			await task(2, 'Buy paint', {duration: HOUR})
+			await task(3, 'Compare colors', {duration: HOUR})
+			await task(4, 'Order curtains')
+			await relate([2, 'parenttask', 'subtask', 1], [3, 'parenttask', 'subtask', 2])
+		})
+
+		test('works at any level and is shared with the list', async ({authenticatedPage: page}) => {
+			await openDay(page)
+			await expect(titles(page)).toHaveText(['Renovate', 'Buy paint', 'Compare colors', 'Order curtains'])
+			await expect(toggleOf(page, 'Order curtains')).toHaveCount(0)
+			await expect(toggleOf(page, 'Compare colors')).toHaveCount(0)
+
+			await toggleOf(page, 'Buy paint').click()
+			await expect(titles(page)).toHaveText(['Renovate', 'Buy paint', 'Order curtains'])
+			await expect(toggleOf(page, 'Buy paint')).toHaveAttribute('aria-expanded', 'false')
+
+			for (const key of ['Enter', 'Space', 'Enter']) {
+				await toggleOf(page, 'Renovate').press(key)
+			}
+			await expect(titles(page)).toHaveText(['Renovate', 'Order curtains'])
+			// Neither a click nor a key on the button opened the task.
+			await expect(page).toHaveURL(/\/planner/)
+			// The time still to plan doesn't depend on what is folded away.
+			await expect(page.locator('.sidebar-total')).toHaveText('2h')
+
+			await page.goto('/projects/1/1')
+			await expect(page.locator('.tasks .single-task .task-link')).toHaveText(['Renovate', 'Order curtains'])
+			await page.locator('.single-task', {hasText: 'Renovate'}).locator('.subtask-toggle').click()
+			await expect(page.locator('.tasks .single-task .task-link')).toHaveText(['Renovate', 'Buy paint', 'Order curtains'])
+
+			await openDay(page)
+			await expect(titles(page)).toHaveText(['Renovate', 'Buy paint', 'Order curtains'])
+		})
+
+		test.describe('on a phone', () => {
+			test.use({viewport: {width: 390, height: 844}, hasTouch: true, isMobile: true})
+
+			test('has a button large enough for a finger', async ({authenticatedPage: page}) => {
+				await openDay(page)
+				await page.locator('.sidebar-toggle').click()
+				await expect(titles(page)).toHaveCount(4)
+
+				// 44px high around its middle, although it looks smaller.
+				const toggle = toggleOf(page, 'Renovate')
+				const {width, height} = (await toggle.boundingBox())!
+				expect(width).toBeGreaterThanOrEqual(44)
+				await toggle.tap({position: {x: width / 2, y: height / 2 - 21}})
+				await expect(titles(page)).toHaveText(['Renovate', 'Order curtains'])
+				await toggle.tap({position: {x: width / 2, y: height / 2 + 21}})
+				await expect(titles(page)).toHaveCount(4)
+				await expect(page).toHaveURL(/\/planner/)
+			})
+		})
+	})
 })

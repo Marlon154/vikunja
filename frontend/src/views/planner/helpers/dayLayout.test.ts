@@ -78,6 +78,58 @@ describe('monthItemsByDay', () => {
 		expect(daysWithTask(allDayItemsByDay([task], days), 1)).toHaveLength(0)
 	})
 
+	// The end of a timed task is exclusive, as in the week grid: 22:00 to 00:00 is over when the
+	// next day begins.
+	it.each([
+		['one evening', '2026-11-03T22:00:00', ['2026-11-03']],
+		['several days', '2026-11-02T18:00:00', ['2026-11-02', '2026-11-03']],
+	])('keeps a timed task over %s that ends at midnight off the following day', (_, start, expected) => {
+		const task = makeTask({
+			start_date: new Date(start).toISOString(),
+			end_date: new Date('2026-11-04T00:00:00').toISOString(),
+		})
+
+		expect(daysWithTask(monthItemsByDay([task], days), 1)).toEqual(expected)
+	})
+
+	it('keeps the repeats of a task that ends at midnight off the following day', () => {
+		const task = makeTask({
+			start_date: new Date('2026-10-27T22:00:00').toISOString(),
+			end_date: new Date('2026-10-28T00:00:00').toISOString(),
+			repeat_after: 7 * 24 * 60 * 60,
+		})
+
+		expect(daysWithTask(monthItemsByDay([task], days), 1)).toEqual(['2026-10-27', '2026-11-03'])
+	})
+
+	it('shows an all-day task on its first and its last day', () => {
+		const task = makeTask({
+			start_date: new Date('2026-11-03T00:00:00').toISOString(),
+			end_date: new Date('2026-11-04T00:00:00').toISOString(),
+		})
+
+		expect(daysWithTask(monthItemsByDay([task], days), 1)).toEqual(['2026-11-03', '2026-11-04'])
+	})
+
+	it('shows a day planned in the Gantt chart, until 23:59, in the all-day row and not as a block', () => {
+		const days = [new Date(2026, 6, 6), new Date(2026, 6, 7)]
+		const task = makeTask({
+			start_date: new Date(2026, 6, 6).toISOString(),
+			end_date: new Date(2026, 6, 6, 23, 59, 59).toISOString(),
+		})
+		expect([...allDayItemsByDay([task], days).values()].map(items => items.length)).toEqual([1, 0])
+		expect([...timedBlocksByDay([task], days).values()].flat()).toEqual([])
+	})
+
+	it('shows a zero-length timed task on its day', () => {
+		const task = makeTask({
+			start_date: new Date('2026-11-03T10:00:00').toISOString(),
+			end_date: new Date('2026-11-03T10:00:00').toISOString(),
+		})
+
+		expect(daysWithTask(monthItemsByDay([task], days), 1)).toEqual(['2026-11-03'])
+	})
+
 	it('clips a span that starts before the visible range', () => {
 		const task = makeTask({
 			start_date: new Date('2026-10-20T09:00:00').toISOString(),

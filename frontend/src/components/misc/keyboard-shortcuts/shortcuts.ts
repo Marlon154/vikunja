@@ -172,6 +172,100 @@ export const KEYBOARD_SHORTCUTS: ShortcutGroup[] = [
 		],
 	},
 	{
+		title: 'keyboardShortcuts.planner.title',
+		available: (route) => ['planner.index', 'project.view'].includes(route.name as string),
+		shortcuts: [
+			{
+				title: 'keyboardShortcuts.planner.prevPeriod',
+				keys: ['←'],
+			},
+			{
+				title: 'keyboardShortcuts.planner.nextPeriod',
+				keys: ['→'],
+			},
+			{
+				title: 'keyboardShortcuts.planner.open',
+				keys: ['enter'],
+			},
+			{
+				title: 'keyboardShortcuts.task.done',
+				...shortcutBindingToDisplay(SHORTCUTS.taskDetail.done),
+			},
+			{
+				title: 'keyboardShortcuts.planner.unfocus',
+				keys: ['esc'],
+			},
+			{
+				title: 'keyboardShortcuts.planner.sidebarPrev',
+				keys: ['↑'],
+			},
+			{
+				title: 'keyboardShortcuts.planner.sidebarNext',
+				keys: ['↓'],
+			},
+			{
+				title: 'keyboardShortcuts.planner.cursorMove',
+				keys: ['↑ ↓ ← →'],
+			},
+			{
+				title: 'keyboardShortcuts.planner.cursorGrow',
+				keys: ['shift', '↓'],
+			},
+			{
+				title: 'keyboardShortcuts.planner.cursorShrink',
+				keys: ['shift', '↑'],
+			},
+			{
+				title: 'keyboardShortcuts.planner.openAtCursor',
+				keys: ['enter'],
+			},
+			{
+				title: 'keyboardShortcuts.planner.createAtCursor',
+				keys: ['a'],
+			},
+			{
+				title: 'keyboardShortcuts.planner.insertAtCursor',
+				keys: ['i'],
+			},
+			{
+				title: 'keyboardShortcuts.planner.moveEarlier',
+				keys: ['↑'],
+			},
+			{
+				title: 'keyboardShortcuts.planner.moveLater',
+				keys: ['↓'],
+			},
+			{
+				title: 'keyboardShortcuts.planner.movePrevDay',
+				keys: ['←'],
+			},
+			{
+				title: 'keyboardShortcuts.planner.moveNextDay',
+				keys: ['→'],
+			},
+			{
+				title: 'keyboardShortcuts.planner.growStart',
+				keys: ['shift', '↑'],
+			},
+			{
+				title: 'keyboardShortcuts.planner.growEnd',
+				keys: ['shift', '↓'],
+			},
+			{
+				title: 'keyboardShortcuts.planner.shrinkStart',
+				keys: [ctrl, '↑'],
+			},
+			{
+				title: 'keyboardShortcuts.planner.shrinkEnd',
+				keys: [ctrl, '↓'],
+			},
+			{
+				title: 'keyboardShortcuts.planner.unschedule',
+				...shortcutBindingToDisplay(SHORTCUTS.taskDetail.delete),
+			},
+		],
+	},
+	{
 		title: 'keyboardShortcuts.task.title',
 		available: (route) => route.name === 'task.detail',
 		shortcuts: [

@@ -8,6 +8,12 @@
 		@touchstart.stop
 	>
 		<label class="label">{{ $t('task.deferDueDate.title') }}</label>
+		<p
+			v-if="parseDateOrNull(modelValue.start_date) || parseDateOrNull(modelValue.end_date)"
+			class="defer-hint"
+		>
+			{{ $t('task.deferDueDate.movesPlan') }}
+		</p>
 		<div class="defer-days">
 			<XButton
 				:shadow="false"
@@ -41,6 +47,7 @@
 
 <script setup lang="ts">
 import {parseDateOrNull} from '@/helpers/parseDateOrNull'
+import {moveTaskTo} from '@/helpers/taskDates'
 import {ref, watch, onBeforeUnmount} from 'vue'
 import {useDebounceFn} from '@vueuse/core'
 
@@ -104,7 +111,7 @@ async function updateDueDate() {
 	const newTask = await update.mutateAsync({
 		...task.value,
 		id: task.value!.id!,
-		due_date: new Date(dueDate.value).toISOString(),
+		...moveTaskTo(task.value!, new Date(dueDate.value)),
 	})
 	lastValue.value = parseDateOrNull(newTask.due_date)
 	task.value = newTask
@@ -128,6 +135,12 @@ $defer-task-max-width: 350px + 100px;
 			display: none;
 		}
 	}
+}
+
+.defer-hint {
+	margin-block: .25rem .75rem;
+	font-size: .85rem;
+	color: var(--grey-500);
 }
 
 .defer-days {

@@ -44,6 +44,15 @@
 		</div>
 
 		<div
+			v-if="cursor"
+			class="slot-cursor"
+			:style="{
+				top: `${cursor.minutes * pxPerMinute}px`,
+				height: `${cursor.span * pxPerMinute}px`,
+			}"
+		/>
+
+		<div
 			v-if="isToday"
 			class="now-line"
 			:style="{top: `${nowMinutes * pxPerMinute}px`}"
@@ -77,6 +86,7 @@ import dayjs from 'dayjs'
 import CalendarBlock from './CalendarBlock.vue'
 import type {TimedBlock} from '../helpers/dayLayout'
 import {useLongPress} from '../helpers/useLongPress'
+import {getDraggedTaskId} from '../helpers/dragData'
 import {atMinutesOfDay, minutesOfDay} from '../helpers/plannerDates'
 import {PLANNER_PLACEMENT} from '../helpers/types'
 import {usePlannerTimeFormatter} from '../helpers/usePlannerTimeFormatter'
@@ -89,6 +99,8 @@ const props = defineProps<{
 	slotMinutes: number
 	// A day outside the work week, opened from its strip.
 	nonWork?: boolean
+	// The keyboard's slot cursor while it is in this column.
+	cursor?: {minutes: number, span: number} | null
 }>()
 
 const emit = defineEmits<{
@@ -204,8 +216,8 @@ function onDragLeave(event: DragEvent) {
 function onDrop(event: DragEvent) {
 	isDropTarget.value = false
 	dropMinutes.value = null
-	const taskId = Number(event.dataTransfer?.getData('text/plain'))
-	if (!taskId || !columnEl.value) {
+	const taskId = getDraggedTaskId(event)
+	if (taskId === null || !columnEl.value) {
 		return
 	}
 
@@ -332,6 +344,17 @@ function onCreatePointerDown(event: PointerEvent) {
 	font-weight: 700;
 	line-height: 1.15;
 	white-space: nowrap;
+	pointer-events: none;
+}
+
+// Above the now-line, so it stays visible on today.
+.slot-cursor {
+	position: absolute;
+	inset-inline: 2px;
+	z-index: 16;
+	border: 2px dashed var(--primary);
+	border-radius: 4px;
+	background-color: hsla(var(--primary-hsl), .08);
 	pointer-events: none;
 }
 

@@ -175,6 +175,7 @@ import SubtaskToggle from './SubtaskToggle.vue'
 import {getHexColor, getTaskIdentifier} from '@/helpers/task'
 import {parentTasks} from '@/helpers/taskRelations'
 import {isRepeatingTask} from '@/helpers/repeat'
+import {isOverdue as isTaskOverdue} from '@/helpers/taskDates'
 import {getDisplayName} from '@/helpers/user'
 import type {Task as ITask} from '@/client/generated'
 import type {TaskResponse} from '@/client/queries/tasks'
@@ -229,12 +230,7 @@ const parentTitles = computed(() => parentTasks(props.task).map(({title}) => tit
 const showTaskPosition = computed(() => window.DEBUG_TASK_POSITION)
 
 const {now} = useGlobalNow()
-const isOverdue = computed(() => (
-	!props.task.done &&
-	props.task.due_date !== null &&
-	new Date(props.task.due_date ?? 0).getTime() > 0 &&
-	new Date(props.task.due_date ?? 0).getTime() <= now.value.getTime()
-))
+const isOverdue = computed(() => isTaskOverdue(props.task, now.value))
 
 const showUpdated = computed(() => authStore.settings.frontend_settings.show_kanban_card_updated)
 

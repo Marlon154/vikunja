@@ -71,9 +71,9 @@
 					>
 						<Icon icon="table-columns" />
 						<span
-							v-if="isMobile && sidebarTasks.length + overdueTasks.length > 0"
+							v-if="isMobile && sidebarCount > 0"
 							class="sidebar-count"
-						>{{ sidebarTasks.length + overdueTasks.length }}</span>
+						>{{ sidebarCount }}</span>
 					</BaseButton>
 
 					<div
@@ -133,7 +133,33 @@
 			</XButton>
 		</div>
 
-		<div class="planner-body">
+		<div
+			v-else-if="insertLabel"
+			class="placement-bar"
+		>
+			<span class="placement-text">{{ insertLabel }}</span>
+			<XButton
+				variant="secondary"
+				:shadow="false"
+				@click="cancelInsert"
+			>
+				{{ $t('misc.cancel') }}
+			</XButton>
+		</div>
+
+		<!-- The keys move things without a pointer to look at, so they say what they did. -->
+		<p
+			class="is-sr-only"
+			role="status"
+			data-cy="plannerAnnouncement"
+		>
+			{{ announcement }}
+		</p>
+
+		<div
+			ref="bodyEl"
+			class="planner-body"
+		>
 			<div
 				v-if="isMobile && sidebarOpen"
 				class="sidebar-backdrop"
@@ -147,28 +173,32 @@
 				:show-saved-filters="!scope"
 				:tasks="sidebarTasks"
 				:overdue-tasks="overdueTasks"
+				:missed-plan-tasks="missedPlanTasks"
 				:sheet="isMobile"
+				:insert-mode="isInserting"
 				@openTask="openTask"
 				@unschedule="unscheduleTask"
+				@schedule="insertTask"
 				@close="sheetOpen = false"
 			/>
 			<MonthGrid
 				v-if="viewMode === 'month'"
 				:days="days"
-				:tasks="visibleGridTasks"
+				:tasks="shownGridTasks"
 				:month="monthStart.toDate()"
 				:work-days="workWeek ? workDays : null"
 				:opened-weekdays="openedWeekdays"
 				@openTask="openTask"
-				@dropAllDay="onDropAllDay"
+				@dropAllDay="onDropMonthDay"
 				@createAllDay="onCreateAllDay"
 				@openWeekday="weekday => openedWeekdays.add(weekday)"
 				@foldWeekday="weekday => openedWeekdays.delete(weekday)"
 			/>
 			<CalendarGrid
 				v-else
+				ref="gridRef"
 				:days="days"
-				:tasks="visibleGridTasks"
+				:tasks="shownGridTasks"
 				:slot-minutes="slotMinutes"
 				:day-start-hour="dayStartHour"
 				:day-end-hour="dayEndHour"
@@ -177,6 +207,8 @@
 				:now-signal="nowSignal"
 				:work-days="workWeek && viewMode === 'week' ? workDays : null"
 				:opened-days="openedDays"
+				:default-duration-minutes="defaultDurationMinutes"
+				:insert-active="isInserting"
 				@openTask="openTask"
 				@updateBlock="onUpdateBlock"
 				@dropTask="onDropTask"
@@ -188,6 +220,8 @@
 				@update:pxPerHour="value => pxPerHour = value"
 				@openDay="key => openedDays.add(key)"
 				@foldDay="key => openedDays.delete(key)"
+				@cursorMove="onCursorMove"
+				@insertAt="onInsertAt"
 			/>
 		</div>
 
@@ -208,7 +242,7 @@
 </template>
 
 <script setup lang="ts">
-import {computed, provide, reactive, ref, watch} from 'vue'
+import {computed, nextTick, provide, reactive, ref, watch} from 'vue'
 import {useRoute, useRouter} from 'vue-router'
 import {useI18n} from 'vue-i18n'
 import {useStorage} from '@vueuse/core'
@@ -237,6 +271,7 @@ import type {TaskFilterParams} from '@/client/queries/tasks'
 import {useCalendarSettings} from './helpers/useCalendarSettings'
 import type {PlannerHours} from './helpers/plannerRelations'
 import {usePlannerGridActions} from './helpers/usePlannerGridActions'
+import {usePlannerKeyboard} from './helpers/usePlannerKeyboard'
 import {usePlannerRelations} from './helpers/usePlannerRelations'
 import {
 	usePlannerTasks,
@@ -496,6 +531,7 @@ const {
 	gridTasks,
 	busyTasks,
 	overdueTasks,
+	missedPlanTasks,
 	isLoading,
 	loadError,
 	updateTask,
@@ -505,6 +541,8 @@ const {
 	isLingering,
 	refresh,
 } = usePlannerTasks(range, sidebarFilter, sidebarSort, overdueEnabled, {scope: taskScope, busyOwnProjects})
+
+const sidebarCount = computed(() => sidebarTasks.value.length + overdueTasks.value.length + missedPlanTasks.value.length)
 
 const findTask = (taskId: number) => tasksById.value.get(taskId)
 
@@ -563,6 +601,9 @@ usePlannerRelations({
 	hours: plannerHours,
 })
 
+const bodyEl = ref<HTMLElement | null>(null)
+const gridRef = ref<InstanceType<typeof CalendarGrid> | null>(null)
+
 const {
 	picked,
 	placementSeconds,
@@ -573,6 +614,7 @@ const {
 	unscheduleTask,
 	onUpdateBlock,
 	onDropAllDay,
+	onDropMonthDay,
 	onCreateTask,
 	onCreateAllDay,
 	onCreated,
@@ -590,9 +632,45 @@ const {
 	hours: plannerHours,
 	canEdit,
 	canCreate,
-	// The sheet covers the grid the task is to be placed on.
-	onPick: () => sheetOpen.value = false,
+	onPick: () => {
+		// With the keys the grid's cursor says where the task goes.
+		if (document.activeElement?.matches(':focus-visible')) {
+			nextTick(() => gridRef.value?.focusCursor())
+		}
+		// The sheet covers the grid the task is to be placed on.
+		sheetOpen.value = false
+	},
 })
+
+const {
+	announcement,
+	shownGridTasks,
+	onCursorMove,
+	isInserting,
+	insertLabel,
+	onInsertAt,
+	insertTask,
+	cancelInsert,
+	endInsert,
+} = usePlannerKeyboard({
+	el: bodyEl,
+	grid: gridRef,
+	isActive: isPlannerRoute,
+	findTask,
+	gridTasks: visibleGridTasks,
+	sidebarTasks: computed(() => [...sidebarTasks.value, ...overdueTasks.value, ...missedPlanTasks.value]),
+	canEdit,
+	canCreate,
+	picked,
+	onUpdateBlock,
+	onDropTask,
+	unscheduleTask,
+	page,
+	sidebarOpen,
+	toggleSidebar,
+})
+// The slot waiting for a task is out of view then.
+watch([anchor, viewMode], endInsert)
 
 // A link can name a task to choose a time for.
 const queryClient = useQueryClient()

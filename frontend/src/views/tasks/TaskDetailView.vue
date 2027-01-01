@@ -585,9 +585,9 @@ import {klona} from 'klona/lite'
 
 import {useTask} from '@/composables/useTask'
 import {getHexColor} from '@/helpers/task'
-import {createTaskDraft, mergeTask, shouldInitEndDateFromDueDate} from '@/helpers/task'
+import {createTaskDraft, mergeTask} from '@/helpers/task'
 import {moveEndWithStart} from '@/helpers/time/moveEndWithStart'
-import {plannedBlockSeconds} from '@/helpers/time/taskDuration'
+import {endFromDuration, plannedBlockSeconds} from '@/helpers/time/taskDuration'
 import {REPEAT_UNITS, isRepeatingTask} from '@/helpers/repeat'
 import {repeatSummary} from '@/helpers/repeatSummary'
 
@@ -1177,15 +1177,15 @@ async function saveTask(currentTask: ITask | null = null) {
 	currentTask.hex_color = taskColor.value
 
 	const saved = taskQuery.task.value
-	if (saved && shouldInitEndDateFromDueDate(currentTask, saved)) {
-		currentTask.end_date = currentTask.due_date
+	// Only for a first start: filling the end on every save would undo clearing it.
+	if (saved && !parseDateOrNull(saved.start_date) && !parseDateOrNull(currentTask.end_date)) {
+		currentTask.end_date = endFromDuration(currentTask)?.toISOString() ?? currentTask.end_date
 	}
 
 	// A save that moves the start or the end of a time slot changes how long the task takes.
 	const block = plannedBlockSeconds(currentTask)
-	const stored = taskQuery.task.value
-	if (block !== null && stored && DURATION_DATE_FIELDS.some(field =>
-		parseDateOrNull(currentTask[field])?.getTime() !== parseDateOrNull(stored[field])?.getTime())
+	if (block !== null && saved && DURATION_DATE_FIELDS.some(field =>
+		parseDateOrNull(currentTask[field])?.getTime() !== parseDateOrNull(saved[field])?.getTime())
 	) {
 		currentTask.duration = block
 	}
@@ -1342,20 +1342,13 @@ async function setPercentDone(percentDone: number) {
 }
 
 // The time slot is as long as the task: a new duration moves the end of the slot, and gives a
-// start time its end. A start at midnight is a day without a time, which gets no slot.
+// start time its end.
 async function setDuration(duration: number) {
 	const newTask: ITask = {
 		...task.value,
 		duration,
 	}
-	const start = parseDateOrNull(newTask.start_date)
-	const hasSlot = plannedBlockSeconds(newTask) !== null
-	const startsAtATime = start !== null
-		&& !parseDateOrNull(newTask.end_date)
-		&& (start.getHours() !== 0 || start.getMinutes() !== 0)
-	if (duration > 0 && start && (hasSlot || startsAtATime)) {
-		newTask.end_date = new Date(start.getTime() + duration * 1000).toISOString()
-	}
+	newTask.end_date = endFromDuration(newTask)?.toISOString() ?? newTask.end_date
 
 	return saveTask(newTask)
 }

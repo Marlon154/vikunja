@@ -113,6 +113,7 @@ import {parseDateOrNull} from '@/helpers/parseDateOrNull'
 
 import {getHexColor} from '@/helpers/task'
 import {isRepeatingTask} from '@/helpers/repeat'
+import {isOverdue as isTaskOverdue} from '@/helpers/taskDates'
 import type {Task as ITask} from '@/client/generated'
 
 import PriorityLabel from '@/components/tasks/partials/PriorityLabel.vue'
@@ -141,7 +142,7 @@ const projectList = useProjects()
 const dueDate = computed(() => parseDateOrNull(props.task.due_date))
 // Not a computed: `new Date()` is no reactive dependency, so it would never refresh.
 function isOverdue() {
-	return dueDate.value !== null && dueDate.value <= new Date() && !props.task.done
+	return isTaskOverdue(props.task)
 }
 const project = computed(() => projectList.projects[props.task.project_id ?? 0])
 </script>

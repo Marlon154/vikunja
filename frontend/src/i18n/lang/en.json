@@ -59,7 +59,7 @@
       "comingUp": "Coming up this week",
       "openPlanner": "Open planner",
       "tomorrow": "Tomorrow",
-      "nothingComingUp": "Nothing is due in the next 7 days.",
+      "nothingComingUp": "Nothing is due or planned in the next 7 days.",
       "later": "{count} open task is due later or has no date | {count} open tasks are due later or have no date",
       "review": "Review",
       "overdueSince": "Overdue since {time}",
@@ -67,6 +67,7 @@
       "dueToday": "Due today",
       "dueAt": "Due {time}",
       "plannedAt": "Planned {time}",
+      "planMissed": "Planned for {day}, not done",
       "yourDay": "Your day",
       "leftToday": "left today",
       "doneTime": "{duration} done",
@@ -1327,11 +1328,14 @@
     "unscheduled": "Unscheduled tasks",
     "noUnscheduled": "No unscheduled tasks. Everything has a time slot!",
     "overdue": "Overdue",
+    "missedPlan": "Missed plan",
     "allDay": "All day",
     "showMore": "+{count} more",
     "hideSidebar": "Hide the sidebar",
     "showSidebar": "Show the sidebar",
     "saved": "Saved",
+    "savedAfterDeadline": "Saved. The plan ends after the deadline.",
+    "moveDeadline": "Move deadline too",
     "loadError": "Something went wrong loading your tasks",
     "createTitle": "New task",
     "createAllDay": "All day · {date}",
@@ -1356,6 +1360,18 @@
     "readOnly": "You can only look at this task",
     "readOnlyTask": "{task}, {time}, you can only look at it",
     "busyTask": "Busy time from {project}: {task}, {time}",
+    "a11y": {
+      "blockLabel": "{task}, {date}, {time}",
+      "recurringPreview": "preview of a recurring task",
+      "taskScheduled": "{task} scheduled on {date} from {from} to {to}",
+      "taskScheduledAllDay": "{task} scheduled all day on {date}",
+      "taskUnscheduled": "{task} is now unscheduled",
+      "gridLabel": "Calendar grid. Arrow keys move the slot cursor, Shift with up or down resizes it, Enter opens the task under it or creates one, A creates a task and I schedules an existing one.",
+      "cursorAt": "{slot}, {minutes} minutes",
+      "insertPick": "Pick a task to schedule for {slot}. Enter schedules it, Escape cancels.",
+      "insertCancelled": "Scheduling cancelled",
+      "insertEmpty": "No unscheduled tasks to schedule"
+    },
     "settings": {
       "title": "View settings",
       "dayStart": "Day starts at",
@@ -1370,7 +1386,7 @@
       },
       "daysToShow": "Days to show",
       "showDone": "Show done tasks",
-      "showOverdue": "Show overdue tasks in the sidebar",
+      "showOverdue": "Show overdue tasks and missed plans in the sidebar",
       "showBusy": "Show my other tasks as busy time",
       "showBusyFromView": "This view sets whether busy time shows.",
       "moreInSettings": "Working hours and more in the settings"
@@ -1820,7 +1836,8 @@
       "title": "Defer due date",
       "1day": "1 day",
       "3days": "3 days",
-      "1week": "1 week"
+      "1week": "1 week",
+      "movesPlan": "The start and end date move by the same number of days."
     },
     "description": {
       "placeholder": "Enter a description, hit '/' for more options…"
@@ -2157,6 +2174,30 @@
       "expandTaskRight": "Expand task end date later",
       "shrinkTaskLeft": "Shrink task from start date",
       "shrinkTaskRight": "Shrink task from end date"
+    },
+    "planner": {
+      "title": "Planner",
+      "prevPeriod": "Show the previous period",
+      "nextPeriod": "Show the next period",
+      "open": "Open the focused task",
+      "unfocus": "Unfocus the task",
+      "sidebarPrev": "Focus the previous sidebar task",
+      "sidebarNext": "Focus the next sidebar task",
+      "cursorMove": "Move the slot cursor on the grid",
+      "cursorGrow": "Grow the cursor by one slot",
+      "cursorShrink": "Shrink the cursor by one slot",
+      "openAtCursor": "Open the task under the cursor, or create one",
+      "createAtCursor": "Create a task at the cursor",
+      "insertAtCursor": "Schedule an unscheduled task at the cursor",
+      "moveEarlier": "Move task to an earlier time",
+      "moveLater": "Move task to a later time",
+      "movePrevDay": "Move task to the previous day",
+      "moveNextDay": "Move task to the next day",
+      "growStart": "Expand task to start earlier",
+      "growEnd": "Expand task to end later",
+      "shrinkStart": "Shrink task from its start",
+      "shrinkEnd": "Shrink task from its end",
+      "unschedule": "Unschedule the focused task"
     }
   },
   "update": {

@@ -1,6 +1,6 @@
 import {describe, expect, it} from 'vitest'
 
-import {formatDuration, parseDuration, plannedBlockSeconds} from './taskDuration'
+import {endFromDuration, formatDuration, parseDuration, plannedBlockSeconds} from './taskDuration'
 
 describe('parseDuration', () => {
 	it.each([
@@ -83,6 +83,33 @@ describe('plannedBlockSeconds', () => {
 		expect(plannedBlockSeconds({
 			start_date: new Date(2026, 11, 10, 12, 0),
 			end_date: new Date(2026, 11, 10, 10, 0),
+		})).toBeNull()
+	})
+})
+
+describe('endFromDuration', () => {
+	const duration = 90 * 60
+
+	it('ends a start time after the duration', () => {
+		expect(endFromDuration({start_date: new Date(2026, 11, 10, 10, 0), duration})).toEqual(new Date(2026, 11, 10, 11, 30))
+	})
+
+	it('moves the end of an existing slot', () => {
+		expect(endFromDuration({
+			start_date: new Date(2026, 11, 10, 10, 0),
+			end_date: new Date(2026, 11, 10, 18, 0),
+			duration,
+		})).toEqual(new Date(2026, 11, 10, 11, 30))
+	})
+
+	it('gives no end without a duration, a start or a time of day', () => {
+		expect(endFromDuration({start_date: new Date(2026, 11, 10, 10, 0), duration: 0})).toBeNull()
+		expect(endFromDuration({duration})).toBeNull()
+		expect(endFromDuration({start_date: new Date(2026, 11, 10), duration})).toBeNull()
+		expect(endFromDuration({
+			start_date: new Date(2026, 11, 10),
+			end_date: new Date(2026, 11, 12),
+			duration,
 		})).toBeNull()
 	})
 })

@@ -4,9 +4,10 @@ import type {Task} from '@/client/generated'
 import {normalizeTask, type TaskResponse} from '@/client/queries/tasks'
 import {parseDateOrNull} from '@/helpers/parseDateOrNull'
 import {openPrerequisites, relatedTasks, subtasksOf} from '@/helpers/taskRelations'
+import type {MovedDates} from '@/helpers/taskDates'
 import {plannedBlockSeconds} from '@/helpers/time/taskDuration'
 import {RELATION_KIND} from '@/types/IRelationKind'
-import {atMinutesOfDay, daysBetween, minutesOfDay, moveTaskByDays, type MovedDates} from './plannerDates'
+import {atMinutesOfDay, daysBetween, minutesOfDay, moveTaskByDays} from './plannerDates'
 import {nextWorkDay} from './workWeek'
 
 /**

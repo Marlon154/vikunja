@@ -18,6 +18,7 @@
 		:style="blockStyle"
 		:title="tooltip"
 		:aria-label="accessibleLabel"
+		:data-task-id="occurrence.task.id"
 		role="button"
 		tabindex="0"
 		@mouseenter="relations?.hover(occurrence.task)"
@@ -31,6 +32,8 @@
 		@keydown.enter.prevent="emit('open', occurrence.task.id)"
 		@keydown.space.prevent="emit('open', occurrence.task.id)"
 		@keydown.t.exact.prevent="editable && quickDone?.toggle(occurrence.task)"
+		@keydown.esc.prevent="blurFocused"
+		@keydown.self="onKeydown"
 	>
 		<span class="block-time">{{ timeLabel }}</span>
 		<span class="block-title">{{ occurrence.task.title }}</span>
@@ -100,6 +103,7 @@ import dayjs from 'dayjs'
 import {useProjects} from '@/composables/useProjects'
 import {getTextColor} from '@/helpers/color/getTextColor'
 import {toPercent} from '@/helpers/progress'
+import {formatDate} from '@/helpers/time/formatDate'
 import {formatDuration} from '@/helpers/time/taskDuration'
 import {isEditorContentEmpty} from '@/helpers/editorContentEmpty'
 import PriorityLabel from '@/components/tasks/partials/PriorityLabel.vue'
@@ -109,11 +113,15 @@ import PlannerRelationMarks from '../PlannerRelationMarks.vue'
 import {
 	ALL_DAY_DROP_TARGET,
 	PLANNER_FOLD_HOVER,
+	PLANNER_KEYBOARD,
+	PLANNER_OPEN_DAYS,
 	PLANNER_PLACEMENT,
 	PLANNER_QUICK_DONE,
 	PLANNER_RELATIONS,
 	type PlannedOccurrence,
 } from '../helpers/types'
+import {blockKeyAction} from '../helpers/blockKeyActions'
+import {blurFocused} from '../helpers/blurFocused'
 import {plannerTaskColor} from '../helpers/taskColor'
 import {usePlannerTimeFormatter} from '../helpers/usePlannerTimeFormatter'
 import {atMinutesOfDay, daysBetween, minutesOfDay} from '../helpers/plannerDates'
@@ -143,6 +151,8 @@ const quickDone = inject(PLANNER_QUICK_DONE, null)
 const placement = inject(PLANNER_PLACEMENT, null)
 const relations = inject(PLANNER_RELATIONS, null)
 const foldHover = inject(PLANNER_FOLD_HOVER, null)
+const keyboard = inject(PLANNER_KEYBOARD, null)
+const openDays = inject(PLANNER_OPEN_DAYS, undefined)
 const access = usePlannerAccess()
 const {t} = useI18n({useScope: 'global'})
 
@@ -189,7 +199,8 @@ const tooltip = computed(() => {
 	return `${heading}\n\n${excerpt}`
 })
 
-// Busy time and read-only blocks say so: their look alone does not.
+// The day is only in the block's place, and busy time, read-only blocks and projected repeats
+// only differ in their look.
 const accessibleLabel = computed(() => {
 	const task = props.occurrence.task
 	if (isBusy.value) {
@@ -198,7 +209,12 @@ const accessibleLabel = computed(() => {
 	if (isReadOnly.value) {
 		return t('planner.readOnlyTask', {task: task.title, time: rangeLabel.value})
 	}
-	return undefined
+	const label = t('planner.a11y.blockLabel', {
+		task: task.title,
+		date: formatDate(props.occurrence.start, 'll'),
+		time: rangeLabel.value,
+	})
+	return props.occurrence.isGhost ? `${label}, ${t('planner.a11y.recurringPreview')}` : label
 })
 
 const effectiveTop = computed(() => props.topMinutes * props.pxPerMinute)
@@ -315,6 +331,30 @@ function gridScrollTop(): number {
 // to a time that is out of view without letting go of it.
 let afterAutoScroll: (() => void) | null = null
 const autoScroll = createEdgeAutoScroll(gridBody, () => afterAutoScroll?.())
+
+// The keyboard's counterpart of dragging and resizing.
+function onKeydown(event: KeyboardEvent) {
+	if (!editable.value) {
+		return
+	}
+	const {task, start, end} = props.occurrence
+	const action = blockKeyAction(event, {
+		start,
+		end,
+		slotMinutes: props.slotMinutes,
+		day: props.day,
+		openDays: openDays?.value,
+	})
+	if (action === null) {
+		return
+	}
+	event.preventDefault()
+	if (action.type === 'unschedule') {
+		keyboard?.unschedule(task)
+	} else if (action.type === 'update') {
+		keyboard?.reschedule({task, start: action.start, end: action.end})
+	}
+}
 
 function onMovePointerDown(event: PointerEvent) {
 	// Only the primary button drags or opens. A right click that opens the
@@ -560,6 +600,13 @@ function onResizePointerDown(event: PointerEvent) {
 	font-size: .85rem;
 	line-height: 1.15;
 	box-shadow: 0 1px 2px hsla(0, 0%, 0%, .15);
+
+	// Above the blocks beside it, which would cover the ring.
+	&:focus-visible {
+		outline: 2px solid var(--primary);
+		outline-offset: 1px;
+		z-index: 1;
+	}
 
 	&.is-dragging {
 		cursor: grabbing;
