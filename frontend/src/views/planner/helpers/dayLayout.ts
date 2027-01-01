@@ -2,7 +2,7 @@ import dayjs from 'dayjs'
 
 import type {TaskResponse} from '@/client/queries/tasks'
 import {parseDateOrNull} from '@/helpers/parseDateOrNull'
-import {expandOccurrences, allDayCoveredDays, anchoredDays} from './expandOccurrences'
+import {expandOccurrences, allDayCoveredDays, anchoredDays, timedCoveredDays} from './expandOccurrences'
 import {packColumns} from './packColumns'
 import {minutesOfDay} from './plannerDates'
 import type {PlannedOccurrence} from './types'
@@ -133,7 +133,8 @@ function itemsByDay(
 
 	for (const task of tasks) {
 		if (spansDays(task)) {
-			for (const [key, isGhost] of allDayCoveredDays(task, from, to)) {
+			const covered = isAllDayTask(task) ? allDayCoveredDays(task, from, to) : timedCoveredDays(task, from, to)
+			for (const [key, isGhost] of covered) {
 				map.get(key)?.push({task, isGhost})
 			}
 		} else if (!parseDateOrNull(task.start_date) || !parseDateOrNull(task.end_date)) {

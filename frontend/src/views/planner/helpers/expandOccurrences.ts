@@ -119,6 +119,19 @@ export function allDayCoveredDays(task: TaskResponse, from: Date, to: Date): Map
 }
 
 /**
+ * The same for a timed task, whose end is exclusive: one that ends at midnight is over when the
+ * next day begins, while an all-day task ends at midnight of its last day.
+ */
+export function timedCoveredDays(task: TaskResponse, from: Date, to: Date): Map<string, boolean> {
+	const start = parseDateOrNull(task.start_date)
+	const end = parseDateOrNull(task.end_date)
+	if (!start || !end) {
+		return new Map()
+	}
+	return coveredDays(task, start, end > start ? new Date(end.getTime() - 1) : end, from, to)
+}
+
+/**
  * Day keys within [from, to) a task with a single date (a due date, or only a
  * start or end date) shows on, following its recurrence, mapped to whether the
  * day only has a projected (ghost) occurrence.
