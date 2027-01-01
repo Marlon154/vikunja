@@ -113,18 +113,16 @@ func (p *Provider) Fetch(ctx context.Context, req *models.IntegrationFetchReques
 		if err != nil {
 			return nil, err
 		}
-		events, err := reader.readEvents(data, now, until)
-		if err != nil {
+		if err := reader.readEvents(data, now, until, result); err != nil {
 			return nil, err
 		}
-		result.Tasks = append(result.Tasks, events...)
 	}
 	if slices.Contains(components, componentTask) {
 		data, err := client.tasks(ctx)
 		if err != nil {
 			return nil, err
 		}
-		result.Tasks = append(result.Tasks, reader.readTasks(data)...)
+		reader.readTasks(data, result)
 	}
 
 	if len(result.Tasks) > maxItems {

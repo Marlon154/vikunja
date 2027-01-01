@@ -399,10 +399,20 @@ func TestProvider_Fetch(t *testing.T) {
 		require.NoError(t, outcome.err)
 		require.Len(t, outcome.result.Tasks, 1)
 		assert.Equal(t, "Event 1", outcome.result.Tasks[0].Title)
+		assert.Len(t, outcome.result.Kept, 3)
+
+		fake.events[1]["isCancelled"] = true
+		outcome = fake.fetch(t, testCredential(t, valid), map[string]any{})
+		require.NoError(t, outcome.err)
+		assert.Len(t, outcome.result.Tasks, 1)
+		kept := outcome.result.Kept
+		assert.Len(t, kept, 2)
 
 		outcome = fake.fetch(t, testCredential(t, valid), map[string]any{"include_private": true})
 		require.NoError(t, outcome.err)
-		assert.Len(t, outcome.result.Tasks, 4)
+		require.Len(t, outcome.result.Tasks, 4)
+		assert.Empty(t, outcome.result.Kept)
+		assert.Equal(t, kept, []string{outcome.result.Tasks[2].ID, outcome.result.Tasks[3].ID})
 	})
 	t.Run("series", func(t *testing.T) {
 		fake := newFakeMicrosoft(t)

@@ -547,7 +547,10 @@ func (p *ProjectIntegration) linkSelectedItems(s *xorm.Session, items map[string
 
 // completeMissingItems completes the tasks of all items which are not in the external service anymore.
 func (p *ProjectIntegration) completeMissingItems(s *xorm.Session, owner *user.User, page *IntegrationFetchResult) error {
-	present := make(map[string]bool, len(page.Tasks))
+	present := make(map[string]bool, len(page.Tasks)+len(page.Kept))
+	for _, id := range page.Kept {
+		present[id] = true
+	}
 	for _, external := range page.Tasks {
 		present[cleanExternalTask(external).ID] = true
 	}

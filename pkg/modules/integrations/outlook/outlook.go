@@ -204,13 +204,16 @@ func (p *Provider) Fetch(ctx context.Context, req *models.IntegrationFetchReques
 		SettingsChanged: req.Cursor != "" && req.Cursor != string(cursor),
 	}
 	for _, e := range events {
-		// Anything Microsoft doesn't explicitly call normal stays private.
-		if e.Sensitivity != "normal" && !parsed.IncludePrivate {
-			continue
-		}
 		task, err := e.toTask(req.Location)
 		if err != nil {
 			return nil, unavailable(err)
+		}
+		// Anything Microsoft doesn't explicitly call normal stays private.
+		if e.Sensitivity != "normal" && !parsed.IncludePrivate {
+			if !task.Done {
+				result.Kept = append(result.Kept, task.ID)
+			}
+			continue
 		}
 		result.Tasks = append(result.Tasks, task)
 	}

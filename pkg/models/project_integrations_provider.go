@@ -130,8 +130,11 @@ type IntegrationFetchResult struct {
 	// HasMore makes the sync ask for the next page right away.
 	HasMore bool
 	// Complete means Tasks are all items which currently match, not only changed ones. Tasks of items which are
-	// missing get completed. It can't be combined with HasMore.
+	// missing get completed, except for those in Kept. It can't be combined with HasMore.
 	Complete bool
+	// Kept are the ids of items which still exist, but can't or must not be imported, for example because they are
+	// broken or private. With a Complete result, tasks which were imported from them before are left as they are.
+	Kept []string
 	// SettingsChanged means the previous sync used other settings. Items missing from a Complete result may
 	// just not match the new ones, so their tasks are left alone until the items are back.
 	SettingsChanged bool

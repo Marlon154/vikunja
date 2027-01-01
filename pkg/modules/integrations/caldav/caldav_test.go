@@ -557,6 +557,107 @@ func TestFetch_Skipped(t *testing.T) {
 	})
 }
 
+// The task of an item which still exists must not be completed.
+func TestFetch_Kept(t *testing.T) {
+	future := "DTSTART:20260611T080000Z"
+	tooManyParameters := "X-TEST" + strings.Repeat(";A=b", 101) + ":1"
+	for name, test := range map[string]struct {
+		item string
+		kept bool
+	}{
+		"broken date":              {item: event("DTSTART:tomorrow"), kept: true},
+		"broken line":              {item: event(future, "hello"), kept: true},
+		"broken status":            {item: event(future, "STATUS;:CANCELLED"), kept: true},
+		"too many parameters":      {item: event(future, tooManyParameters), kept: true},
+		"too long description":     {item: event(future, "DESCRIPTION:"+strings.Repeat("a", 1<<20)), kept: true},
+		"incomplete":               {item: strings.Split(event(future), "END:VEVENT")[0], kept: true},
+		"broken task":              {item: todo("DUE:tomorrow"), kept: true},
+		"private":                  {item: event(future, "CLASS:PRIVATE"), kept: true},
+		"private task":             {item: todo("CLASS:PRIVATE"), kept: true},
+		"broken and cancelled":     {item: event("DTSTART:tomorrow", "STATUS:CANCELLED")},
+		"private and cancelled":    {item: event(future, "CLASS:PRIVATE", "STATUS:CANCELLED")},
+		"private and over":         {item: event("DTSTART:20260610T080000Z", "CLASS:PRIVATE")},
+		"private and done":         {item: todo("CLASS:PRIVATE", "STATUS:COMPLETED")},
+		"broken without a uid":     {item: component("VEVENT", "DTSTART:tomorrow")},
+		"only the alarm has a uid": {item: component("VEVENT", "BEGIN:VALARM", "UID:event", "END:VALARM", "DTSTART:tomorrow")},
+	} {
+		t.Run(name, func(t *testing.T) {
+			fake := newFakeServer(t)
+			items, readable := &fake.events, event(future)
+			if strings.Contains(test.item, "VTODO") {
+				items, readable = &fake.todos, todo()
+			}
+			*items = []string{readable}
+			id := fetchOne(t, fake).ID
+
+			*items = []string{test.item}
+			result, err := fake.fetch(t, nil, "")
+
+			require.NoError(t, err)
+			assert.Empty(t, result.Tasks)
+			assert.True(t, result.Complete)
+			if test.kept {
+				assert.Equal(t, []string{id}, result.Kept)
+			} else {
+				assert.Empty(t, result.Kept)
+			}
+		})
+	}
+
+	t.Run("one broken event of a series", func(t *testing.T) {
+		series := func(second string) string {
+			occurrence := func(day string, line string) string {
+				return strings.Join([]string{"BEGIN:VEVENT", "UID:series", "RECURRENCE-ID:" + day, "DTSTART:" + day, line, "END:VEVENT", ""}, "\r\n")
+			}
+			return "BEGIN:VCALENDAR\r\n" + occurrence("20260611T080000Z", "SUMMARY:1") + occurrence("20260612T080000Z", second) +
+				occurrence("20260613T080000Z", "SUMMARY:3") + "END:VCALENDAR\r\n"
+		}
+		fake := newFakeServer(t)
+		fake.events = []string{series("SUMMARY:2")}
+		before, err := fake.fetch(t, nil, "")
+		require.NoError(t, err)
+		require.Len(t, before.Tasks, 3)
+		fake.events = []string{series("hello")}
+
+		after, err := fake.fetch(t, nil, "")
+
+		require.NoError(t, err)
+		require.Len(t, after.Tasks, 2)
+		assert.Equal(t, "3", after.Tasks[1].Title)
+		assert.Equal(t, []string{before.Tasks[1].ID}, after.Kept)
+	})
+}
+
+// Servers send all events of a series as one calendar, and files as a part of their event.
+func TestFetch_Large(t *testing.T) {
+	fake := newFakeServer(t)
+	series := strings.Builder{}
+	series.WriteString("BEGIN:VCALENDAR\r\n")
+	for i := range 25 {
+		date := testNow.AddDate(0, 0, i+1).Format(utcFormat)
+		series.WriteString(strings.Join([]string{
+			"BEGIN:VEVENT",
+			"UID:series",
+			"RECURRENCE-ID:" + date,
+			"DTSTART:" + date,
+			"DESCRIPTION:" + strings.Repeat("a", 50000),
+			"END:VEVENT",
+			"",
+		}, "\r\n"))
+	}
+	series.WriteString("END:VCALENDAR\r\n")
+	fake.events = []string{
+		series.String(),
+		event("DTSTART:20260611T080000Z", "ATTACH;ENCODING=BASE64;VALUE=BINARY:"+strings.Repeat("a", 2<<20)),
+	}
+
+	result, err := fake.fetch(t, nil, "")
+
+	require.NoError(t, err)
+	assert.Len(t, result.Tasks, 26)
+	assert.Empty(t, result.Kept)
+}
+
 // The errors end up in the log of the server, which must not have anything from a calendar in it.
 func TestReadErrors(t *testing.T) {
 	reader := &itemReader{location: time.UTC}
@@ -564,12 +665,13 @@ func TestReadErrors(t *testing.T) {
 		"start":    {"DTSTART:secret"},
 		"end":      {"DTSTART:20260611T080000Z", "DTEND:secret"},
 		"duration": {"DTSTART:20260611T080000Z", "DURATION:Psecret"},
+		"line":     {"DTSTART:20260611T080000Z", "secret"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			calendars := parseCalendars([]string{event(lines...)})
-			require.Len(t, calendars, 1)
+			items := readItems([]string{event(lines...)}, componentEvent)
+			require.Len(t, items, 1)
 
-			_, err := reader.eventTask(&calendars[0].Events()[0].ComponentBase)
+			_, err := reader.eventTask(items[0])
 
 			require.Error(t, err)
 			assert.NotContains(t, strings.ToLower(err.Error()), "secret")

@@ -898,6 +898,31 @@ func TestSyncDueIntegrations_Complete(t *testing.T) {
 		task, _ = getImportedTask(t, "first")
 		assert.False(t, task.Done)
 	})
+	t.Run("leaves items alone which can't be imported anymore", func(t *testing.T) {
+		provider := setupIntegrationTest(t)
+		provider.fetch = serveAll(first, second)
+		syncTestIntegration(t, 1)
+
+		provider.fetch = func(*IntegrationFetchRequest) (*IntegrationFetchResult, error) {
+			return &IntegrationFetchResult{
+				Kept:     []string{"first", "new"},
+				Complete: true,
+			}, nil
+		}
+		syncTestIntegration(t, 1)
+
+		task, _ := getImportedTask(t, "first")
+		assert.False(t, task.Done)
+		task, _ = getImportedTask(t, "second")
+		assert.True(t, task.Done)
+		_, exists := getImportedTask(t, "new")
+		assert.False(t, exists)
+
+		provider.fetch = serveAll()
+		syncTestIntegration(t, 1)
+		task, _ = getImportedTask(t, "first")
+		assert.True(t, task.Done)
+	})
 	t.Run("reopened by the user", func(t *testing.T) {
 		provider := setupIntegrationTest(t)
 		provider.fetch = serveAll(first)
