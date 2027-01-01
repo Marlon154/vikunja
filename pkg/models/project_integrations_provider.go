@@ -119,8 +119,9 @@ type IntegrationFetchRequest struct {
 	// SaveCredential replaces the stored credential, for services which renew it. Call it before using the
 	// new credential, so it is not lost when the sync fails afterwards.
 	SaveCredential func(credential string) error
-	// OpenEvents returns the ids of all imported items with an end date which are not done. Providers which only
-	// read a period have to look for the missing ones later in the calendar, because their event can be postponed.
+	// OpenEvents returns the ids of all imported items with an end date which are not done, except for those which
+	// ended long before the last successful sync. Providers which only read a period have to look for the missing
+	// ones later in the calendar, because their event can be postponed.
 	OpenEvents func() ([]string, error)
 }
 
@@ -138,15 +139,19 @@ type IntegrationFetchResult struct {
 	// Kept are the ids of items which still exist, but can't or must not be imported, for example because they are
 	// broken or private. With a Complete result, tasks which were imported from them before are left as they are.
 	Kept []string
+	// Finished are the ids of events which the service returned as cancelled or over and which are not in Tasks. With a
+	// Complete result, their tasks get completed even if it is Unverified or the settings changed.
+	Finished []string
 	// Unverified means the provider could not find out whether missing events were postponed. Tasks of those which
 	// did not end yet are left as they are until the next sync.
 	Unverified bool
 	// SettingsChanged means the previous sync used other settings. Items missing from a Complete result may
-	// just not match the new ones, so their tasks are left alone until the items are back.
+	// just not match the new ones, so their tasks are left alone until the items are back. Tasks of events which are
+	// over are completed anyway.
 	SettingsChanged bool
 }
 
-// Missing returns which of the ids are not in the result.
+// Missing returns for which of the ids the result says nothing.
 func (r *IntegrationFetchResult) Missing(ids []string) map[string]bool {
 	missing := make(map[string]bool, len(ids))
 	for _, id := range ids {
@@ -156,6 +161,9 @@ func (r *IntegrationFetchResult) Missing(ids []string) map[string]bool {
 		delete(missing, task.ID)
 	}
 	for _, id := range r.Kept {
+		delete(missing, id)
+	}
+	for _, id := range r.Finished {
 		delete(missing, id)
 	}
 	return missing

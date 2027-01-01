@@ -973,6 +973,89 @@ func TestSyncDueIntegrations_Complete(t *testing.T) {
 		task, _ = getImportedTask(t, "running")
 		assert.True(t, task.Done)
 	})
+	t.Run("completes finished events", func(t *testing.T) {
+		for name, result := range map[string]*IntegrationFetchResult{
+			"unverified":       {Unverified: true},
+			"settings changed": {SettingsChanged: true},
+		} {
+			t.Run(name, func(t *testing.T) {
+				provider := setupIntegrationTest(t)
+				event := func(id string) *ExternalTask {
+					return &ExternalTask{
+						ID:      id,
+						Title:   id,
+						EndDate: time.Now().Add(time.Hour),
+					}
+				}
+				provider.fetch = serveAll(event("cancelled"), event("missing"), event("kept"))
+				syncTestIntegration(t, 1)
+
+				result.Complete = true
+				result.Kept = []string{"kept"}
+				result.Finished = []string{"cancelled", "kept", "never imported"}
+				provider.fetch = func(*IntegrationFetchRequest) (*IntegrationFetchResult, error) {
+					return result, nil
+				}
+				integration := syncTestIntegration(t, 1)
+				require.Empty(t, integration.LastError)
+
+				task, _ := getImportedTask(t, "cancelled")
+				assert.True(t, task.Done)
+				task, _ = getImportedTask(t, "missing")
+				assert.False(t, task.Done)
+				task, _ = getImportedTask(t, "kept")
+				assert.False(t, task.Done)
+				_, exists := getImportedTask(t, "never imported")
+				assert.False(t, exists)
+			})
+		}
+	})
+	t.Run("ended events are not looked for again", func(t *testing.T) {
+		provider := setupIntegrationTest(t)
+		ended := &ExternalTask{
+			ID:      "ended",
+			Title:   "Ended",
+			EndDate: time.Now().Add(-10 * 24 * time.Hour),
+		}
+		provider.fetch = serveAll(ended)
+		syncTestIntegration(t, 1)
+		task, _ := getImportedTask(t, "ended")
+		// User 1 can only read project 9.
+		moveTask := func(projectID int64) {
+			inTestSession(t, func(s *xorm.Session) {
+				_, err := s.ID(task.ID).Cols("project_id").Update(&Task{ProjectID: projectID})
+				require.NoError(t, err)
+			})
+		}
+		moveTask(9)
+
+		var open []string
+		provider.fetch = func(req *IntegrationFetchRequest) (result *IntegrationFetchResult, err error) {
+			open, err = req.OpenEvents()
+			return &IntegrationFetchResult{Complete: true}, err
+		}
+		// As if the event ended during a long pause, so it could have been postponed in the meantime.
+		inTestSession(t, func(s *xorm.Session) {
+			_, err := s.ID(1).Cols("last_success_at").NoAutoTime().Update(&ProjectIntegration{
+				LastSuccessAt: time.Now().Add(-20 * 24 * time.Hour),
+			})
+			require.NoError(t, err)
+		})
+		syncTestIntegration(t, 1)
+		assert.Equal(t, []string{"ended"}, open)
+
+		integration := syncTestIntegration(t, 1)
+		require.Empty(t, integration.LastError)
+		assert.Empty(t, open)
+		task, _ = getImportedTask(t, "ended")
+		assert.False(t, task.Done)
+
+		moveTask(1)
+		syncTestIntegration(t, 1)
+		assert.Empty(t, open)
+		task, _ = getImportedTask(t, "ended")
+		assert.True(t, task.Done)
+	})
 	t.Run("reopened by the user", func(t *testing.T) {
 		provider := setupIntegrationTest(t)
 		provider.fetch = serveAll(first)
@@ -1023,6 +1106,35 @@ func TestSyncDueIntegrations_Complete(t *testing.T) {
 		syncTestIntegration(t, 1)
 		task, _ = getImportedTask(t, "first")
 		assert.True(t, task.Done)
+	})
+	t.Run("completes events which ended before the settings changed", func(t *testing.T) {
+		provider := setupIntegrationTest(t)
+		ended := &ExternalTask{
+			ID:      "ended",
+			Title:   "Ended",
+			EndDate: time.Now().Add(-48 * time.Hour),
+		}
+		upcoming := &ExternalTask{
+			ID:      "upcoming",
+			Title:   "Upcoming",
+			EndDate: time.Now().Add(48 * time.Hour),
+		}
+		provider.fetch = serveAll(ended, upcoming)
+		syncTestIntegration(t, 1)
+
+		provider.fetch = func(*IntegrationFetchRequest) (*IntegrationFetchResult, error) {
+			return &IntegrationFetchResult{
+				Complete:        true,
+				SettingsChanged: true,
+			}, nil
+		}
+		integration := syncTestIntegration(t, 1)
+		require.Empty(t, integration.LastError)
+
+		task, _ := getImportedTask(t, "ended")
+		assert.True(t, task.Done)
+		task, _ = getImportedTask(t, "upcoming")
+		assert.False(t, task.Done)
 	})
 	t.Run("changes only are not complete", func(t *testing.T) {
 		provider := setupIntegrationTest(t)

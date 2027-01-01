@@ -566,9 +566,12 @@ func (p *ProjectIntegration) getOpenEventIDs() ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
+	// Tasks the owner can't change are never completed. Don't search the calendar for their events forever, a successful
+	// sync after the end already did. Keep a day to spare.
+	endedAfter := p.LastSuccessAt.AddDate(0, 0, -1).Unix()
 	ids := []string{}
 	for _, item := range items {
-		if item.Synced.EndDate != 0 {
+		if item.Synced.EndDate != 0 && item.Synced.EndDate > endedAfter {
 			ids = append(ids, item.ExternalID)
 		}
 	}
@@ -584,6 +587,10 @@ func (p *ProjectIntegration) completeMissingItems(s *xorm.Session, owner *user.U
 	for _, external := range page.Tasks {
 		present[cleanExternalTask(external).ID] = true
 	}
+	finished := make(map[string]bool, len(page.Finished))
+	for _, id := range page.Finished {
+		finished[id] = true
+	}
 
 	items, err := p.getOpenItems(s)
 	if err != nil {
@@ -594,14 +601,16 @@ func (p *ProjectIntegration) completeMissingItems(s *xorm.Session, owner *user.U
 		if present[item.ExternalID] {
 			continue
 		}
-		if page.SettingsChanged {
+		// These never come back, so their tasks would stay open forever.
+		over := finished[item.ExternalID] || (item.Synced.EndDate != 0 && item.Synced.EndDate <= now)
+		if page.SettingsChanged && !over {
 			item.Synced.Detached = true
 			if _, err := s.ID(item.ID).Cols("synced").Update(item); err != nil {
 				return err
 			}
 			continue
 		}
-		if page.Unverified && item.Synced.EndDate > now {
+		if page.Unverified && !over && item.Synced.EndDate != 0 {
 			continue
 		}
 		values := item.Synced
