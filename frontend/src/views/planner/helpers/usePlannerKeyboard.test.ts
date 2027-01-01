@@ -114,4 +114,19 @@ describe('usePlannerKeyboard', () => {
 		expect(updateTask).toHaveBeenCalledExactlyOnceWith({id: 7, start_date: at(10), end_date: at(11), duration: 3600}, task)
 		planner.unmount()
 	})
+
+	it('moves the focus to the closest parent with a row when an unscheduled task has none', async () => {
+		const child = normalizeTask({id: 3, start_date: at(9).toISOString(), end_date: at(10).toISOString(), related_tasks: {parenttask: [{id: 2}]}})
+		// A loop, which the api does not rule out.
+		const parent = normalizeTask({id: 2, related_tasks: {parenttask: [{id: 1}, {id: 3}]}})
+		const grandparent = normalizeTask({id: 1})
+		const {planner, keyboard, list} = mountPlanner([child, parent, grandparent], [1, 9])
+		planner.get<HTMLElement>('.calendar-block').element.focus()
+
+		keyboard.unschedule(child)
+		await list({...child, start_date: undefined, end_date: undefined}, parent, grandparent)
+
+		expect(document.activeElement).toBe(planner.get('.sidebar-task[data-task-id="1"]').element)
+		planner.unmount()
+	})
 })

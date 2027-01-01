@@ -6,6 +6,7 @@ import type {TaskResponse} from '@/client/queries/tasks'
 import {parseDateOrNull} from '@/helpers/parseDateOrNull'
 import {eventToShortcutString, isTypingTarget} from '@/helpers/shortcut'
 import {isAllDayPlan} from '@/helpers/taskDates'
+import {parentTasks} from '@/helpers/taskRelations'
 import {formatDate} from '@/helpers/time/formatDate'
 import {dayStep} from './blockKeyActions'
 import {atMinutesOfDay} from './plannerDates'
@@ -123,6 +124,19 @@ export function usePlannerKeyboard({
 		keepFocus(task.id, ['.calendar-block', '.all-day-chip'])
 	}
 
+	// Nearest first. Below a collapsed parent a task has no sidebar row of its own.
+	function ancestorIds(task: TaskResponse): number[] {
+		const ids = new Set([task.id])
+		// Goes on with the ids it adds.
+		for (const id of ids) {
+			const known = id === task.id ? task : findTask(id)
+			for (const parent of known ? parentTasks(known) : []) {
+				ids.add(parent.id ?? 0)
+			}
+		}
+		return [...ids].slice(1)
+	}
+
 	function unschedule(task: TaskResponse) {
 		clearTimeout(saveTimer)
 		saveTimer = undefined
@@ -130,6 +144,7 @@ export function usePlannerKeyboard({
 		unscheduleTask(task.id)
 		announcement.value = t('planner.a11y.taskUnscheduled', {task: task.title})
 		keepFocus(task.id, ['.sidebar-task', '.all-day-chip'])
+		focusTarget.push(...ancestorIds(task).map(id => `.sidebar-task[data-task-id="${id}"]`))
 	}
 
 	provide(PLANNER_KEYBOARD, {reschedule, unschedule})
