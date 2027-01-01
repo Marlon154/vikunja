@@ -58,6 +58,36 @@ async function fakeGitea(page: Page) {
 	}
 }
 
+const CALENDARS = 'https://cloud.example.com/remote.php/dav/calendars/alice/'
+
+// Everything the server would have to ask the calendar server for. Adding the calendars is real.
+async function fakeCalendars(page: Page) {
+	await page.route('**/api/v2/user/integration-accounts/*/calendars', route => route.fulfill({
+		json: {
+			calendars: [
+				{
+					url: `${CALENDARS}personal/`,
+					title: 'Personal',
+					supports_events: true,
+					supports_tasks: true,
+				},
+				{
+					url: `${CALENDARS}birthdays/`,
+					title: 'Birthdays',
+					supports_events: true,
+					supports_tasks: false,
+				},
+				{
+					url: `${CALENDARS}chores/`,
+					title: 'Chores',
+					supports_events: false,
+					supports_tasks: true,
+				},
+			],
+		},
+	}))
+}
+
 async function chooseProject(page: Page, title: string) {
 	const input = page.getByRole('combobox', {name: 'Import to project'})
 	await input.click()
@@ -135,6 +165,104 @@ test.describe('Integration accounts', () => {
 		})
 	})
 
+	test('saves a CalDAV account and adds its calendars to projects', async ({authenticatedPage: page, currentUser, apiContext, userToken}) => {
+		await ProjectFactory.create(1, {
+			id: 1,
+			title: 'Garden work',
+			owner_id: currentUser.id,
+		}, false)
+		await ProjectFactory.create(1, {
+			id: 2,
+			title: 'Household',
+			owner_id: currentUser.id,
+		}, false)
+		const storedConfigs = async (projectId: number) => {
+			const response = await apiContext.get(`/api/v2/projects/${projectId}/integrations`, {
+				headers: {Authorization: `Bearer ${userToken}`},
+			})
+			return (await response.json()).items.map(({account_id, config, has_credential}) => ({
+				account_id,
+				config,
+				has_credential,
+			}))
+		}
+		await fakeCalendars(page)
+		await gotoUserSettings(page, 'integrations')
+
+		await page.getByRole('button', {name: 'Add CalDAV account'}).click()
+		await page.getByLabel('Server').fill('http://cloud.example.com')
+		await page.getByLabel('Username').fill('ali:ce')
+		await page.getByLabel('Password').fill('e2e-password')
+		await page.getByRole('button', {name: 'Save and choose calendars'}).click()
+		await expect(page.getByText('starting with https://')).toBeVisible()
+		await page.getByLabel('Server').fill('cloud.example.com')
+		await page.getByRole('button', {name: 'Save and choose calendars'}).click()
+		await expect(page.getByLabel('Username')).toHaveAttribute('aria-invalid', 'true')
+		await page.getByLabel('Username').fill('alice')
+		await page.getByRole('button', {name: 'Save and choose calendars'}).click()
+
+		await expect(page.getByText('task lists of alice (cloud.example.com)')).toBeVisible()
+		const {id: accountId} = (await (await apiContext.get('/api/v2/user/integration-accounts', {
+			headers: {Authorization: `Bearer ${userToken}`},
+		})).json()).items[0]
+		await page.getByLabel('Personal').check()
+		await page.getByRole('button', {name: 'Add 1 calendar'}).click()
+		await expect(page.getByText('Choose a project first')).toBeVisible()
+		await chooseProject(page, 'Garden work')
+		await page.getByLabel('Select all').check()
+		await page.getByRole('button', {name: 'Add 3 calendars'}).click()
+
+		await expect(page.getByText('3 calendars were added.')).toBeVisible()
+		await expect(page.getByLabel('Personal')).toBeDisabled()
+		await expect(page.getByText('Already in this project')).toHaveCount(3)
+		const config = (name: string, importEvents = true) => ({
+			account_id: accountId,
+			config: {
+				url: `${CALENDARS}${name}/`,
+				username: 'alice',
+				import_events: importEvents,
+				import_tasks: true,
+				...(importEvents ? {days_ahead: 30} : {}),
+			},
+			has_credential: true,
+		})
+		expect(await storedConfigs(1)).toEqual([config('personal'), config('birthdays'), config('chores')])
+
+		await page.getByRole('combobox', {name: 'Import to project'}).fill('')
+		await chooseProject(page, 'Household')
+		await expect(page.getByText('Already in this project')).toHaveCount(0)
+		await page.getByLabel('Birthdays').check()
+		await page.getByLabel('Upcoming events').uncheck()
+		await expect(page.getByLabel('Birthdays')).toBeDisabled()
+		await page.getByLabel('Chores').check()
+		await page.getByRole('button', {name: 'Add 1 calendar'}).click()
+		await expect(page.getByText('1 calendar was added.')).toBeVisible()
+		const [chores, ...others] = await storedConfigs(2)
+		expect(others).toEqual([])
+		expect(chores.config).toMatchObject({
+			url: `${CALENDARS}chores/`,
+			import_events: false,
+			import_tasks: true,
+		})
+
+		await page.reload()
+		await chooseProject(page, 'Garden work')
+		await expect(page.getByText('Already in this project')).toHaveCount(3)
+	})
+
+	test('shows why the calendars can\'t be read', async ({authenticatedPage: page}) => {
+		await gotoUserSettings(page, 'integrations')
+		await page.getByRole('button', {name: 'Add CalDAV account'}).click()
+		// Refused by the real server without connecting.
+		await page.getByLabel('Server').fill('https://127.0.0.1:1')
+		await page.getByLabel('Username').fill('alice')
+		await page.getByLabel('Password').fill('e2e-password')
+		await page.getByRole('button', {name: 'Save and choose calendars'}).click()
+
+		await expect(page.getByText('private or local address')).toBeVisible()
+		await expect(page.getByRole('button', {name: 'Add selected calendars'})).toHaveCount(0)
+	})
+
 	test('shows why the issues can\'t be read', async ({authenticatedPage: page}) => {
 		await gotoUserSettings(page, 'integrations')
 		await page.getByRole('button', {name: 'Add Gitea account'}).click()
@@ -198,6 +326,46 @@ test.describe('Integration accounts', () => {
 				config: {repository: GARDEN},
 				has_credential: true,
 				only_selected: false,
+			}),
+		])
+	})
+
+	test('uses an account for a single calendar', async ({authenticatedPage: page, currentUser, apiContext, userToken}) => {
+		await ProjectFactory.create(1, {
+			id: 1,
+			owner_id: currentUser.id,
+		}, false)
+		await IntegrationAccountFactory.create(1, {
+			user_id: currentUser.id,
+			provider: 'caldav',
+			server: 'https://cloud.example.com/',
+			username: 'alice',
+		})
+		await page.goto('/projects/1/settings/integrations')
+		await page.getByRole('button', {name: 'Add CalDAV calendar'}).click()
+
+		await expect(page.getByLabel('Access', {exact: true})).toHaveValue('1')
+		await expect(page.getByLabel('Username')).toHaveCount(0)
+		await expect(page.getByLabel('Password')).toHaveCount(0)
+		await page.getByLabel('Calendar address').fill('https://other.example.org/alice/work')
+		await page.getByLabel('Sync automatically').uncheck()
+		await page.getByRole('button', {name: 'Save'}).click()
+		await expect(page.getByText('This account is on another server than the calendar')).toBeVisible()
+		await page.getByLabel('Calendar address').fill(`${CALENDARS}personal`)
+		await page.getByRole('button', {name: 'Save'}).click()
+
+		await expect(page.locator('table.table tbody tr')).toContainText('calendars/alice/personal')
+		const response = await apiContext.get('/api/v2/projects/1/integrations', {
+			headers: {Authorization: `Bearer ${userToken}`},
+		})
+		expect((await response.json()).items).toEqual([
+			expect.objectContaining({
+				account_id: 1,
+				config: expect.objectContaining({
+					url: `${CALENDARS}personal/`,
+					username: 'alice',
+				}),
+				has_credential: true,
 			}),
 		])
 	})

@@ -5,6 +5,7 @@ import {
 	type QueryClient,
 } from '@tanstack/vue-query'
 import {
+	integrationAccountsCalendars,
 	integrationAccountsCreate,
 	integrationAccountsDelete,
 	integrationAccountsImport,
@@ -16,6 +17,7 @@ import {
 import type {
 	IntegrationAccount,
 	IntegrationAccountWritable,
+	IntegrationCalendar,
 	IntegrationIssue,
 } from '@/client/generated'
 import {i18n} from '@/i18n'
@@ -32,7 +34,7 @@ import {projectKeys} from './projects'
 import {useSecretMutation} from './secretMutation'
 import {taskKeys} from './tasks'
 
-export type AccountProvider = 'github' | 'gitea'
+export type AccountProvider = 'github' | 'gitea' | 'caldav'
 
 export type IntegrationIssueFilter = {
 	page: number,
@@ -47,8 +49,9 @@ export const integrationAccountKeys = {
 	lists: ['integration-accounts', 'list'] as const,
 	list: (page: number) => [...integrationAccountKeys.lists, page] as const,
 	complete: ['integration-accounts', 'complete'] as const,
-	// Everything which was read with the token of the account.
+	// Everything which was read with the credential of the account.
 	external: (id: number) => ['integration-accounts', 'external', id] as const,
+	calendars: (id: number) => [...integrationAccountKeys.external(id), 'calendars'] as const,
 	repositories: (id: number) => [...integrationAccountKeys.external(id), 'repositories'] as const,
 	issues: (id: number) => [...integrationAccountKeys.external(id), 'issues'] as const,
 	issueList: (id: number, filter: IntegrationIssueFilter) => [...integrationAccountKeys.issues(id), filter] as const,
@@ -78,7 +81,26 @@ export function allIntegrationAccountsQuery() {
 	})
 }
 
-// Both of these ask GitHub or Gitea, where trying again uses up the request limit. The page shows their errors.
+// All of these ask another service. Trying again uses up its request limit, or the attempts it allows with a wrong
+// password. The page shows their errors.
+
+export function integrationCalendarsQuery(id: number) {
+	return queryOptions({
+		queryKey: integrationAccountKeys.calendars(id),
+		queryFn: async ({signal}): Promise<IntegrationCalendar[]> => {
+			const {data} = await integrationAccountsCalendars({
+				path: {account: id},
+				signal,
+			})
+			return data.calendars ?? []
+		},
+		retry: false,
+		meta: {
+			handlesError: true,
+			persist: false,
+		},
+	})
+}
 
 export function integrationRepositoriesQuery(id: number) {
 	return queryOptions({

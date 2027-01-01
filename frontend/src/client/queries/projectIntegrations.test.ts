@@ -1,6 +1,8 @@
 import {it, expect, vi, beforeEach} from 'vitest'
 import {QueryClient, QueryObserver} from '@tanstack/vue-query'
 import {
+	addCalendarsMutationOptions,
+	allProjectIntegrationsQuery,
 	deleteProjectIntegrationMutationOptions,
 	isSyncPending,
 	projectIntegrationKeys,
@@ -95,6 +97,49 @@ it('creates without and updates with an id', async () => {
 		body,
 	})
 	expect(sdk.projectIntegrationsCreate).toHaveBeenCalledTimes(1)
+})
+
+it('reads all pages to know which calendars a project has', async () => {
+	sdk.projectIntegrationsList.mockImplementation(async ({query}: {query: {page: number}}) => ({
+		data: {
+			...page([{id: query.page}]),
+			total_pages: 2,
+		},
+	}))
+	expect(await new QueryClient().fetchQuery(allProjectIntegrationsQuery(7))).toEqual([{id: 1}, {id: 2}])
+})
+
+it('adds calendars one after another and shows the ones from before an error', async () => {
+	const client = new QueryClient()
+	const keys = [projectIntegrationKeys.list(7, 1), projectIntegrationKeys.complete(7)]
+	const other = projectIntegrationKeys.complete(8)
+	for (const key of [...keys, other]) client.setQueryData(key, [])
+	const configs = ['a', 'b', 'c'].map(name => ({
+		url: `https://cloud.example.com/${name}/`,
+		username: 'alice',
+		import_events: true,
+		import_tasks: true,
+	}))
+	sdk.projectIntegrationsCreate
+		.mockResolvedValueOnce({data: {id: 1}})
+		.mockRejectedValueOnce(new Error('offline'))
+
+	await expect(client.getMutationCache().build(client, addCalendarsMutationOptions()).execute({
+		projectId: 7,
+		accountId: 3,
+		configs,
+	})).rejects.toThrow('offline')
+
+	expect(sdk.projectIntegrationsCreate.mock.calls.map(([call]) => call)).toEqual(configs.slice(0, 2).map(config => ({
+		path: {project: 7},
+		body: {
+			provider: 'caldav',
+			account_id: 3,
+			config,
+		},
+	})))
+	expect(keys.map(key => client.getQueryState(key)?.isInvalidated)).toEqual([true, true])
+	expect(client.getQueryState(other)?.isInvalidated).toBe(false)
 })
 
 it('removes a deleted integration from its project only', async () => {

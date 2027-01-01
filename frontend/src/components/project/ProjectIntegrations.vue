@@ -52,6 +52,7 @@ const CREATE_BUTTONS: {provider: IntegrationProvider, label: string}[] = [
 const createButtons = computed(() => CREATE_BUTTONS.filter(({provider}) =>
 	configStore.integration_providers?.includes(provider)))
 const hasIssueProviders = computed(() => createButtons.value.some(({provider}) => ['github', 'gitea'].includes(provider)))
+const hasCaldav = computed(() => createButtons.value.some(({provider}) => provider === 'caldav'))
 
 const currentPage = ref(1)
 const {data, isPending, isPlaceholderData} = useQuery(computed(() =>
@@ -137,6 +138,19 @@ function doDelete() {
 				}"
 			>
 				{{ $t('project.integrations.chooseIssues') }}
+			</BaseButton>
+		</p>
+		<p
+			v-if="hasCaldav"
+			class="mbe-4"
+		>
+			<BaseButton
+				:to="{
+					name: 'user.settings.integrations',
+					query: {project: projectId},
+				}"
+			>
+				{{ $t('project.integrations.caldav.chooseCalendars') }}
 			</BaseButton>
 		</p>
 

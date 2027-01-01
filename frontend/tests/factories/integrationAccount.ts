@@ -9,6 +9,7 @@ export class IntegrationAccountFactory extends Factory {
 			id: '{increment}',
 			provider: 'gitea',
 			server: 'https://gitea.example.com',
+			username: '',
 			title: '',
 			// Can't be decrypted, so nothing contacts the server.
 			encrypted_credential: 'v1:invalid',

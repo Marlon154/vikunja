@@ -31,7 +31,7 @@ const route = useRoute()
 const router = useRouter()
 const configStore = useConfigStore()
 
-const PROVIDERS: AccountProvider[] = ['github', 'gitea']
+const PROVIDERS: AccountProvider[] = ['github', 'gitea', 'caldav']
 const availableProviders = computed(() => PROVIDERS.filter(provider =>
 	configStore.integration_providers?.includes(provider)))
 
@@ -50,9 +50,11 @@ const editing = ref<{provider: AccountProvider, account?: IntegrationAccount}>()
 const accountToDelete = ref<IntegrationAccount>()
 const deleteMutation = useDeleteIntegrationAccountMutation()
 
-function issuesRoute(account: IntegrationAccount): RouteLocationRaw {
+function chooseRoute(account: IntegrationAccount): RouteLocationRaw {
 	return {
-		name: 'user.settings.integrations.issues',
+		name: account.provider === 'caldav'
+			? 'user.settings.integrations.calendars'
+			: 'user.settings.integrations.issues',
 		params: {accountId: account.id},
 		// Set when coming from the settings of a project.
 		query: {project: route.query.project},
@@ -63,7 +65,7 @@ function onSaved(account: IntegrationAccount) {
 	const isNew = editing.value?.account === undefined
 	editing.value = undefined
 	if (isNew) {
-		router.push(issuesRoute(account))
+		router.push(chooseRoute(account))
 	}
 }
 
@@ -131,8 +133,10 @@ function doDelete() {
 						</td>
 						<td class="actions">
 							<div class="buttons-wrapper">
-								<XButton :to="issuesRoute(account)">
-									{{ $t('user.settings.integrations.chooseIssues') }}
+								<XButton :to="chooseRoute(account)">
+									{{ $t(account.provider === 'caldav'
+										? 'user.settings.integrations.caldav.choose'
+										: 'user.settings.integrations.chooseIssues') }}
 								</XButton>
 								<XButton
 									v-tooltip="$t('menu.edit')"

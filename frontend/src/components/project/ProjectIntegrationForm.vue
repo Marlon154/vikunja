@@ -77,7 +77,7 @@ const isOwnedBySomeoneElse = computed(() =>
 
 const {data: accounts} = useQuery(computed(() => ({
 	...allIntegrationAccountsQuery(),
-	enabled: props.provider === 'github' || props.provider === 'gitea',
+	enabled: props.provider !== 'outlook',
 })))
 const savedAccountId = props.integration?.account_id ?? 0
 const accountOptions = computed(() => {
@@ -99,7 +99,9 @@ const accountOptions = computed(() => {
 		...options,
 		{
 			value: 0,
-			label: t('project.integrations.ownToken'),
+			label: props.provider === 'caldav'
+				? t('project.integrations.caldav.ownAccess')
+				: t('project.integrations.ownToken'),
 		},
 	]
 })
@@ -112,6 +114,10 @@ const accountId = computed({
 		chosenAccountId.value = id
 	},
 })
+// The account only signs in as its own user.
+const calendarUsername = computed(() => accountId.value === 0
+	? draft.value.username
+	: accounts.value?.find(({id}) => id === accountId.value)?.username ?? draft.value.username)
 const hasSavedToken = computed(() => Boolean(props.integration?.has_credential) && savedAccountId === 0)
 
 const needsSignIn = computed(() => props.provider === 'outlook' && (
@@ -143,7 +149,9 @@ const fieldErrors = computed<Record<string, string>>(() => ({
 	'config.repository': texts.value.repositoryInvalid,
 	'config.url': 'project.integrations.caldav.urlInvalid',
 	'config.username': 'project.integrations.caldav.usernameInvalid',
-	account_id: 'project.integrations.accountInvalid',
+	account_id: props.provider === 'caldav'
+		? 'project.integrations.caldav.accountInvalid'
+		: 'project.integrations.accountInvalid',
 	credential: props.provider === 'caldav'
 		? 'project.integrations.caldav.passwordRequired'
 		: 'project.integrations.tokenRequired',
@@ -170,7 +178,7 @@ function buildConfig(): IssuesConfig | OutlookConfig | CaldavConfig {
 	if (props.provider === 'caldav') {
 		return {
 			url: draft.value.url,
-			username: draft.value.username,
+			username: calendarUsername.value,
 			import_events: draft.value.importEvents,
 			import_tasks: draft.value.importTasks,
 			// The field is hidden otherwise, so nobody could see an error of it.
@@ -298,6 +306,21 @@ async function save() {
 				{{ $t('project.integrations.caldav.visibilityHint') }}
 			</p>
 			<FormField
+				v-if="accountOptions.length > 0"
+				id="integration-account"
+				:label="$t('project.integrations.access')"
+			>
+				<template #default="{id}">
+					<FormSelect
+						:id="id"
+						v-model="accountId"
+						:options="accountOptions"
+						:error="errors.account_id"
+					/>
+				</template>
+			</FormField>
+			<FormField
+				v-if="accountId === 0"
 				id="integration-username"
 				v-model="draft.username"
 				:label="$t('user.auth.username')"
@@ -307,6 +330,7 @@ async function save() {
 				required
 			/>
 			<FormField
+				v-if="accountId === 0"
 				id="integration-password"
 				v-model="draft.token"
 				:label="$t('user.auth.password')"
@@ -318,6 +342,7 @@ async function save() {
 				:required="!hasSavedToken"
 			/>
 			<p
+				v-if="accountId === 0"
 				id="integration-password-help"
 				class="help"
 			>

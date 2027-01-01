@@ -23,6 +23,15 @@ describe('integrationAccountName', () => {
 		expect(integrationAccountName(github)).toBe('github.com')
 		expect(integrationAccountName({...gitea, title: 'Work'})).toBe('Work (example.com/git)')
 	})
+	it('contains the user of a calendar server', () => {
+		const caldav = {
+			provider: 'caldav',
+			server: 'https://cloud.example.com/',
+			username: 'alice',
+		}
+		expect(integrationAccountName(caldav)).toBe('alice (cloud.example.com)')
+		expect(integrationAccountName({...caldav, title: 'Work'})).toBe('Work (cloud.example.com)')
+	})
 })
 
 describe('shortRepositoryName', () => {

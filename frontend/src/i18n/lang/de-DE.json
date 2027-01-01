@@ -184,14 +184,14 @@
 		},
 		"settings": {
 			"integrations": {
-				"description": "Speichere einmal ein Zugriffstoken für GitHub oder Gitea. Danach wählst du Issues aus allen deinen Repositorys aus und importierst sie als Aufgaben. Ändert sich ein Issue, ändert sich auch die Aufgabe. Vikunja ändert nie etwas in GitHub oder Gitea.",
+				"description": "Speichere einmal deinen Zugang zu GitHub, Gitea oder einem CalDAV-Server. Danach wählst du Issues oder ganze Kalender aus und importierst sie als Aufgaben. Ändert sich dort etwas, zieht die Aufgabe nach. Vikunja ändert nie etwas in dem anderen Dienst.",
 				"account": "Account",
 				"server": "Server",
 				"nameHint": "Optional. Hilft, mehrere Accounts zu unterscheiden.",
 				"saveAndChoose": "Speichern und Issues auswählen",
 				"chooseIssues": "Issues auswählen",
 				"delete": "Diesen Account löschen",
-				"deleteText": "Das gespeicherte Token wird gelöscht. Importierte Aufgaben bleiben, werden aber nicht mehr aktualisiert. Auch andere Integrationen, die diesen Account nutzen, halten an, bis du ihnen ein anderes Token gibst.",
+				"deleteText": "Das gespeicherte Token oder Passwort wird gelöscht. Importierte Aufgaben bleiben, werden aber nicht mehr aktualisiert. Alle Integrationen, die diesen Account nutzen, halten an, bis du ihnen einen anderen Zugang gibst.",
 				"deleteSuccess": "Der Account wurde gelöscht.",
 				"back": "Zurück zu allen Accounts",
 				"issuesDescription": "Das sind die offenen Issues von {account}. Ausgewählte Issues werden zu Aufgaben und bleiben aktuell.",
@@ -223,6 +223,25 @@
 					"serverInvalid": "Gib die vollständige URL des Servers an, zum Beispiel https://gitea.example.com.",
 					"tokenHint": "Erstelle eins in Gitea unter Einstellungen > Anwendungen mit Leserecht für issue. Mit Leserecht für user und repository kann Vikunja außerdem deine Repositorys vorschlagen.",
 					"repositoryHint": "Ein:e Eigentümer:in oder ein Repository wie owner/name. Ohne Angabe enthält die Liste auch die öffentlichen Issues aller anderen auf diesem Server."
+				},
+				"caldav": {
+					"create": "CalDAV-Account hinzufügen",
+					"serverPlaceholder": "https://cloud.example.com",
+					"serverHint": "Die Adresse deines Servers, zum Beispiel deiner Nextcloud. Vikunja sucht dort nach deinen Kalendern.",
+					"serverInvalid": "Gib die vollständige Adresse ein. Sie muss mit https:// beginnen und darf weder Passwort noch Parameter enthalten. Dieser Vikunja-Server kann nicht verwendet werden.",
+					"saveAndChoose": "Speichern und Kalender auswählen",
+					"choose": "Kalender auswählen",
+					"description": "Das sind die Kalender und Aufgabenlisten von {account}. Füge sie einem Projekt hinzu, um ihre Termine und Aufgaben zu importieren und aktuell zu halten. Für ein weiteres Projekt wählst du danach einfach dieses aus.",
+					"visibilityHint": "Alle mit Zugriff auf das Projekt sehen die Adresse des Kalenders, deinen Anmeldenamen dort und alles, was importiert wird, auch Beschreibungen und Orte.",
+					"eventsAndTasks": "Termine und Aufgaben",
+					"onlyEvents": "Nur Termine",
+					"onlyTasks": "Nur Aufgaben",
+					"alreadyAdded": "Schon in diesem Projekt",
+					"noCalendars": "Dieser Account hat keine Kalender oder Aufgabenlisten.",
+					"notFound": "Auf diesem Server wurden keine Kalender gefunden. Lösche diesen Account und füge ihn mit der CalDAV-Adresse aus den Einstellungen deines Kalenders neu hinzu, zum Beispiel https://cloud.example.com/remote.php/dav.",
+					"add": "Ausgewählte Kalender hinzufügen | {count} Kalender hinzufügen | {count} Kalender hinzufügen",
+					"added": "Es wurden keine Kalender hinzugefügt. | {count} Kalender wurde hinzugefügt. Seine Aufgaben erscheinen in wenigen Minuten. | {count} Kalender wurden hinzugefügt. Ihre Aufgaben erscheinen in wenigen Minuten.",
+					"selectionMissing": "Wähle mindestens einen Kalender aus."
 				}
 			},
 			"bots": {
@@ -899,7 +918,10 @@
 					"host_not_allowed": "Der Server hat eine private oder lokale Adresse, die Vikunja standardmäßig blockiert. Die Administration kann solche Adressen mit outgoingrequests.allownonroutableips erlauben.",
 					"unavailable": "Der Server konnte nicht erreicht werden oder hat eine ungültige Antwort geschickt.",
 					"credential_unreadable": "Das gespeicherte Passwort kann nicht mehr gelesen werden, weil sich das Secret des Servers geändert hat. Gib das Passwort erneut ein."
-				}
+				},
+				"chooseCalendars": "Aus allen Kalendern eines CalDAV-Accounts auswählen",
+				"ownAccess": "Anderer Anmeldename und anderes Passwort",
+				"accountInvalid": "Dieser Account gehört zu einem anderen Server als der Kalender."
 			},
 			"syncNow": "Jetzt synchronisieren",
 			"status": {
