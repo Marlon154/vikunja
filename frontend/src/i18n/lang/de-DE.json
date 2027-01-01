@@ -1701,6 +1701,7 @@
 			"due": "Fällig {at}",
 			"overdue": "Überfällig",
 			"closeTaskDetail": "Aufgabendetails schließen",
+			"openLink": "{host} öffnen",
 			"title": "Aufgabendetails",
 			"markAsDone": "„{task}“ als erledigt markieren",
 			"scrollToBottom": "Nach unten scrollen",
@@ -1869,6 +1870,7 @@
 			"subtaskOf": "Unteraufgabe von {task}",
 			"waitingFor": "Wartet auf {task}",
 			"subtasksDone": "{done} von {total} Unteraufgaben erledigt",
+			"subtasksDoneShort": "{done} von {total}",
 			"drag": {
 				"makeSubtask": "Als Unteraufgabe",
 				"doAfter": "Erledigen nach",
@@ -2440,6 +2442,8 @@
 	"timeTracking": {
 		"title": "Zeiterfassung",
 		"stop": "Timer stoppen",
+		"startForTask": "Timer für „{task}“ starten",
+		"stopForTask": "Timer für „{task}“ stoppen",
 		"running": "Timer läuft",
 		"logTime": "Zeit buchen",
 		"editEntry": "Eintrag bearbeiten",
@@ -2467,7 +2471,22 @@
 			"selectRange": "Bereich wählen",
 			"userSearch": "Nach einer:m Benutzer:in suchen…"
 		},
-		"noProject": "Kein Projekt"
+		"noProject": "Kein Projekt",
+		"startAgain": "Erneut starten",
+		"quickTimers": {
+			"title": "Schnelltimer",
+			"edit": "Schnelltimer bearbeiten",
+			"help": "Starte einen Timer mit einem Klick, ganz ohne Aufgabe. Ein Timer ohne Projekt bucht auf das Projekt, in dem du ihn startest.",
+			"name": "Name",
+			"namePlaceholder": "z. B. Coden",
+			"anyProject": "Beliebiges Projekt",
+			"add": "Schnelltimer hinzufügen",
+			"remove": "{title} entfernen",
+			"defaults": {
+				"code": "Coden",
+				"read": "Lesen"
+			}
+		}
 	},
 	"time": {
 		"justNow": "gerade eben",

@@ -115,7 +115,7 @@ describe('TimeEntryList', () => {
 	})
 
 	it('shows the row actions to the owning user', () => {
-		expect(mountList([entry]).findAllComponents(BaseButton)).toHaveLength(2)
+		expect(mountList([entry]).findAllComponents(BaseButton)).toHaveLength(3)
 	})
 
 	it('hides the row actions from a link share whose id matches the entry author', () => {

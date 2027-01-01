@@ -264,6 +264,7 @@
 												class="kanban-card"
 												:task="task"
 												:project-id="projectId"
+												:can-mark-as-done="canMarkAsDone(task)"
 												:hide-parent="cardDepth(bucket.id, task.id) > 0"
 												:has-subtasks-below="hasSubtasksBelow(bucket.id, task.id)"
 												@taskCompletedRecurring="handleRecurringTaskCompletion"
@@ -382,6 +383,7 @@ import {descendantIds} from '@/helpers/taskRelations'
 import {getSavedFilterIdFromProjectId, isSavedFilterProject} from '@/client/queries/projects'
 import {savedFilterQuery} from '@/client/queries/savedFilters'
 import {useCurrentProject} from '@/composables/useCurrentProject'
+import {useProjects} from '@/composables/useProjects'
 import {useTaskDragToProject} from '@/composables/useTaskDragToProject'
 import type {TaskFilterParams, TaskResponse} from '@/client/queries/tasks'
 import type {ProjectView} from '@/client/generated'
@@ -506,11 +508,17 @@ const bucketDraggableComponentData = computed(() => ({
 	],
 }))
 const {currentProject: project} = useCurrentProject()
+const projectList = useProjects()
 const canWrite = computed(() =>
 	typeof project.value?.max_permission === 'number' &&
 	project.value.max_permission > Permissions.READ &&
 	props.view.bucket_configuration_mode === 'manual',
 )
+// Unlike dragging, this also works with buckets made from filters, and in saved filters per project.
+function canMarkAsDone(task: TaskResponse) {
+	const taskProject = projectId.value > 0 ? project.value : projectList.projects[task.project_id]
+	return (taskProject?.max_permission ?? 0) > Permissions.READ && !taskProject?.is_archived
+}
 const canCreateTasks = computed(() => canWrite.value && projectId.value > 0)
 
 const isTouchDevice = ref(false)

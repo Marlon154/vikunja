@@ -203,6 +203,7 @@ test.describe('Collapsing subtasks', () => {
 		await expect(cards(page)).toHaveText(['Renovate', 'Buy paint', 'Compare colors', 'Order curtains', 'Water plants'])
 
 		const toggle = card(page, 'Renovate').locator('.subtask-toggle')
+		await expect(toggle).toContainText('0 of 1')
 		await toggle.click()
 		await expect(cards(page)).toHaveText(['Renovate', 'Order curtains', 'Water plants'])
 		await expect(page).toHaveURL(new RegExp(`/projects/1/${BOARD}`))

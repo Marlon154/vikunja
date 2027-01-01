@@ -42,10 +42,13 @@
 					</RouterLink>
 				</p>
 			</div>
-			<AddTask
-				class="dashboard-add"
-				@tasksAdded="onTasksAdded"
-			/>
+			<div class="dashboard-actions">
+				<AddTask
+					class="dashboard-add"
+					@tasksAdded="onTasksAdded"
+				/>
+				<QuickTimers />
+			</div>
 		</header>
 
 		<Message
@@ -125,6 +128,7 @@ import {useQueryClient} from '@tanstack/vue-query'
 import Message from '@/components/misc/Message.vue'
 import ShowTasks from '@/views/tasks/ShowTasks.vue'
 import AddTask from '@/components/tasks/AddTask.vue'
+import QuickTimers from '@/components/time-tracking/QuickTimers.vue'
 import ImportHint from '@/components/home/ImportHint.vue'
 import HomeFocus from '@/views/home/HomeFocus.vue'
 import HomeDayPlan from '@/views/home/HomeDayPlan.vue'
@@ -321,9 +325,15 @@ watchEffect(() => {
 	color: var(--text-light);
 }
 
-.dashboard-add {
+.dashboard-actions {
 	flex: 1 1 22rem;
 	min-inline-size: 0;
+	display: flex;
+	flex-direction: column;
+	gap: .75rem;
+}
+
+.dashboard-add {
 	margin-block-end: 0;
 }
 

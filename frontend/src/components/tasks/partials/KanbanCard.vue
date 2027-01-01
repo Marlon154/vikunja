@@ -7,6 +7,8 @@
 			'draggable': !loadingInternal,
 			'has-light-text': !colorIsDark(color),
 			'has-custom-background-color': color ?? undefined,
+			'is-done': task.done,
+			'is-tracked': runningTimer,
 		}"
 		:style="{'background-color': color ?? undefined}"
 		:data-task-id="task.id"
@@ -21,134 +23,188 @@
 			alt=""
 			class="tw:w-full"
 		>
-		<div class="p-2">
-			<div class="tw:flex tw:justify-between">
-				<span class="task-id">
-					<Done
-						class="kanban-card__done"
-						:is-done="task.done"
-						variant="small"
-					/>
-					{{ getTaskIdentifier(task) }}
-					<span
-						v-if="showTaskPosition"
-						class="tw:text-red-600 tw:ps-2"
-					>
-						{{ task.position }}
-					</span>
-				</span>
-				<span
-					v-if="new Date(task.due_date ?? 0).getTime() > 0"
-					v-tooltip="formatDateLong(task.due_date)"
-					class="due-date"
+		<div class="card-body">
+			<div class="card-header">
+				<BaseButton
+					v-if="canMarkAsDone"
+					class="check"
+					role="checkbox"
+					:aria-checked="task.done"
+					:aria-label="$t('task.detail.markAsDone', {task: task.title})"
+					@click.stop="toggleTaskDone()"
 				>
-					<span class="icon">
+					<span class="check__circle">
+						<Icon
+							v-if="task.done"
+							icon="check"
+						/>
+					</span>
+				</BaseButton>
+				<span
+					v-else
+					v-tooltip="$t('task.readOnlyCheckbox')"
+					class="check"
+				>
+					<span class="check__circle">
+						<Icon
+							v-if="task.done"
+							icon="check"
+						/>
+					</span>
+					<span
+						v-if="task.done"
+						class="is-sr-only"
+					>{{ $t('task.attributes.done') }}</span>
+				</span>
+
+				<h3>
+					<RouterLink
+						:to="{ name: 'task.detail', params: {id: task.id} }"
+						class="kanban-card__title-link"
+						draggable="false"
+						@click.exact.prevent.stop="openTaskDetail()"
+					>
+						{{ task.title }}
+					</RouterLink>
+					<TaskExternalLink
+						:task="task"
+						class="external-link"
+					/>
+				</h3>
+
+				<!-- A done task offers no new timer, but one which still runs can be stopped. -->
+				<TaskTimerButton
+					v-if="isTimeTrackingAvailable && (!task.done || runningTimer)"
+					class="timer"
+					:task="task"
+					:running-since="runningTimer?.start_time"
+				/>
+			</div>
+
+			<div class="card-details">
+				<span
+					v-if="projectTitle"
+					class="project-title"
+				>
+					{{ projectTitle }}
+				</span>
+
+				<span
+					v-if="parentTitles && !hideParent"
+					v-tooltip="$t('task.relation.subtaskOf', {task: parentTitles})"
+					class="parent-task"
+				>
+					<Icon icon="sitemap" />
+					<span class="is-sr-only">{{ $t('task.relation.subtaskOf', {task: ''}) }}</span>
+					<span class="parent-task__title">{{ parentTitles }}</span>
+				</span>
+
+				<div
+					v-if="task.percent_done > 0"
+					class="task-progress"
+				>
+					<ProgressBar
+						class="task-progress__bar"
+						:value="task.percent_done * 100"
+						:aria-label="$t('task.attributes.percentDone')"
+						is-primary
+					/>
+					<span aria-hidden="true">{{ Math.round(task.percent_done * 100) }}%</span>
+				</div>
+
+				<SubtaskToggle
+					v-if="hasSubtasksBelow"
+					:task="task"
+					with-bar
+				/>
+				<SubtaskCount
+					v-else
+					:task="task"
+					with-bar
+				/>
+
+				<div class="footer">
+					<span class="task-id">
+						{{ getTaskIdentifier(task) }}
+						<span
+							v-if="showTaskPosition"
+							class="tw:text-red-600 tw:ps-2"
+						>
+							{{ task.position }}
+						</span>
+					</span>
+					<span
+						v-if="new Date(task.due_date ?? 0).getTime() > 0"
+						v-tooltip="formatDateLong(task.due_date)"
+						class="due-date"
+					>
 						<OverdueIndicator v-if="isOverdue" />
 						<Icon
 							v-else
 							:icon="['far', 'calendar-alt']"
 						/>
+						<time :datetime="formatISO(task.due_date)">
+							{{ formatDisplayDate(task.due_date) }}
+						</time>
 					</span>
-					<time :datetime="formatISO(task.due_date)">
-						{{ formatDisplayDate(task.due_date) }}
-					</time>
-				</span>
-			</div>
-			
-			<h3>
-				<RouterLink
-					:to="{ name: 'task.detail', params: {id: task.id} }"
-					class="kanban-card__title-link"
-					draggable="false"
-					@click.exact.prevent.stop="openTaskDetail()"
-				>
-					{{ task.title }}
-				</RouterLink>
-			</h3>
-			
-			<span
-				v-if="projectTitle"
-				class="project-title"
-			>
-				{{ projectTitle }}
-			</span>
-
-			<span
-				v-if="parentTitles && !hideParent"
-				v-tooltip="$t('task.relation.subtaskOf', {task: parentTitles})"
-				class="parent-task"
-			>
-				<Icon icon="sitemap" />
-				<span class="is-sr-only">{{ $t('task.relation.subtaskOf', {task: ''}) }}</span>
-				<span class="parent-task__title">{{ parentTitles }}</span>
-			</span>
-
-			<ProgressBar
-				v-if="task.percent_done > 0"
-				class="task-progress"
-				:value="task.percent_done * 100"
-			/>
-			<div class="footer">
-				<Labels :labels="task.labels" />
-				<TaskPlaces :places="task.places" />
-				<PriorityLabel
-					:priority="task.priority"
-					:done="task.done"
-					class="is-inline-flex is-align-items-center"
-				/>
-				<span
-					v-if="task.attachments.length > 0"
-					class="icon"
-					role="img"
-					:aria-label="$t('task.attributes.attachment', task.attachments.length)"
-				>
-					<Icon icon="paperclip" />
-				</span>
-				<span
-					v-if="!isEditorContentEmpty(task.description)"
-					class="icon"
-				>
-					<Icon icon="align-left" />
-				</span>
-				<span
-					v-if="isRepeatingTask(task)"
-					class="icon"
-				>
-					<Icon icon="history" />
-				</span>
-				<CommentCount
-					:task="task"
-					class="project-task-icon"
-				/>
-				<AssigneeList
-					v-if="task.assignees.length > 0"
-					:assignees="task.assignees"
-					:avatar-size="24"
-				/>
-				<ChecklistSummary
-					:task="task"
-					class="checklist"
-				/>
-				<SubtaskToggle
-					v-if="hasSubtasksBelow"
-					:task="task"
-				/>
-				<SubtaskCount
-					v-else
-					:task="task"
-					class="subtask-count"
-				/>
-				<span
-					v-if="showUpdated"
-					v-tooltip="{content: updatedTooltip, popperClass: 'is-multiline'}"
-					class="updated"
-				>
-					<Icon :icon="['far', 'clock']" />
-					<span class="is-sr-only">{{ updatedLabel }}</span>
-					<time :datetime="formatISO(task.updated)">
-						{{ formatDateSince(task.updated) }}
-					</time>
-				</span>
+					<PriorityLabel
+						:priority="task.priority"
+						:done="task.done"
+					/>
+					<span
+						v-if="duration"
+						v-tooltip="$t('task.attributes.duration')"
+						class="duration"
+					>
+						<Icon icon="stopwatch" />
+						<span class="is-sr-only">{{ $t('task.attributes.duration') }}</span>
+						{{ duration }}
+					</span>
+					<Labels :labels="task.labels" />
+					<TaskPlaces :places="task.places" />
+					<span
+						v-if="task.attachments.length > 0"
+						class="icon"
+						role="img"
+						:aria-label="$t('task.attributes.attachment', task.attachments.length)"
+					>
+						<Icon icon="paperclip" />
+					</span>
+					<span
+						v-if="!isEditorContentEmpty(task.description)"
+						class="icon"
+						role="img"
+						:aria-label="$t('task.attributes.description')"
+					>
+						<Icon icon="align-left" />
+					</span>
+					<span
+						v-if="isRepeatingTask(task)"
+						class="icon"
+						role="img"
+						:aria-label="$t('task.attributes.repeat')"
+					>
+						<Icon icon="history" />
+					</span>
+					<CommentCount :task="task" />
+					<ChecklistSummary :task="task" />
+					<AssigneeList
+						v-if="task.assignees.length > 0"
+						:assignees="task.assignees"
+						:avatar-size="24"
+					/>
+					<span
+						v-if="showUpdated"
+						v-tooltip="{content: updatedTooltip, popperClass: 'is-multiline'}"
+						class="updated"
+					>
+						<Icon :icon="['far', 'clock']" />
+						<span class="is-sr-only">{{ updatedLabel }}</span>
+						<time :datetime="formatISO(task.updated)">
+							{{ formatDateSince(task.updated) }}
+						</time>
+					</span>
+				</div>
 			</div>
 		</div>
 	</div>
@@ -161,16 +217,18 @@ import {useI18n} from 'vue-i18n'
 
 import {useGlobalNow} from '@/composables/useGlobalNow'
 
+import BaseButton from '@/components/base/BaseButton.vue'
 import PriorityLabel from '@/components/tasks/partials/PriorityLabel.vue'
 import OverdueIndicator from '@/components/tasks/partials/OverdueIndicator.vue'
 import ProgressBar from '@/components/misc/ProgressBar.vue'
-import Done from '@/components/misc/Done.vue'
 import Labels from '@/components/tasks/partials/Labels.vue'
 import TaskPlaces from '@/components/tasks/partials/TaskPlaces.vue'
 import ChecklistSummary from './ChecklistSummary.vue'
 import CommentCount from './CommentCount.vue'
 import SubtaskCount from './SubtaskCount.vue'
 import SubtaskToggle from './SubtaskToggle.vue'
+import TaskExternalLink from './TaskExternalLink.vue'
+import TaskTimerButton from '@/components/time-tracking/TaskTimerButton.vue'
 
 import {getHexColor, getTaskIdentifier} from '@/helpers/task'
 import {parentTasks} from '@/helpers/taskRelations'
@@ -184,6 +242,7 @@ import {fetchAttachmentUrl, releaseAttachmentUrl} from '@/helpers/attachments'
 import {ApiError} from '@/client/problem'
 
 import {formatDateLong, formatDateSince, formatDisplayDate, formatISO} from '@/helpers/time/formatDate'
+import {formatDuration} from '@/helpers/time/taskDuration'
 import {colorIsDark} from '@/helpers/color/colorIsDark'
 import {notifyTaskCompletion} from '@/components/tasks/notifyTaskCompletion'
 import {useTaskCompletion} from '@/composables/useTaskCompletion'
@@ -191,11 +250,13 @@ import AssigneeList from '@/components/tasks/partials/AssigneeList.vue'
 import {isEditorContentEmpty} from '@/helpers/editorContentEmpty'
 import {useProjects} from '@/composables/useProjects'
 import {useDelayedLoading} from '@/composables/useDelayedLoading'
+import {useTimeTracking} from '@/composables/useTimeTracking'
 import {useAuthStore} from '@/stores/auth'
 
 const props = defineProps<{
 	task: TaskResponse,
 	projectId: number,
+	canMarkAsDone?: boolean,
 	/** The card already hangs below its parent. */
 	hideParent?: boolean,
 	/** Subtasks hang below the card, which can be collapsed. */
@@ -211,6 +272,13 @@ const {t} = useI18n({useScope: 'global'})
 const authStore = useAuthStore()
 const {setDone, isPending: loadingInternal} = useTaskCompletion()
 const showLoading = useDelayedLoading(loadingInternal)
+
+const {activeTimer, isAvailable: isTimeTrackingAvailable} = useTimeTracking()
+const runningTimer = computed(() => isTimeTrackingAvailable.value && activeTimer.value?.task_id === props.task.id
+	? activeTimer.value
+	: null)
+
+const duration = computed(() => formatDuration(props.task.duration))
 
 const color = computed(() => getHexColor(props.task.hex_color))
 
@@ -345,9 +413,10 @@ onBeforeUnmount(() => {
 </script>
 
 <style lang="scss" scoped>
-$task-background: var(--white);
-
 .task {
+	// Inherited from the card where it has its own color, which guarantees the contrast.
+	--card-muted: var(--text-muted);
+
 	-webkit-touch-callout: none; // iOS Safari
 	user-select: none;
 	cursor: pointer;
@@ -356,8 +425,12 @@ $task-background: var(--white);
 
 	font-size: .9rem;
 	border-radius: $radius;
-	background: $task-background;
+	background: var(--white);
 	overflow: hidden;
+
+	&.is-tracked {
+		box-shadow: 0 0 0 2px var(--primary);
+	}
 
 	&.loader-container.is-loading::after {
 		inline-size: 1.5rem;
@@ -367,199 +440,241 @@ $task-background: var(--white);
 		border-width: 2px;
 	}
 
-	h3 {
-		font-family: $family-sans-serif;
-		font-size: .85rem;
-		word-break: break-word;
-	}
-
-	.kanban-card__title-link {
-		color: inherit;
-		text-decoration: none;
-	}
-
-	.due-date {
-		float: inline-end;
-		display: flex;
-		align-items: center;
-		padding: 0 .25rem;
-		font-size: .85rem;
-
-		.icon {
-			margin-inline-end: .25rem;
-		}
-
-	}
-
-	&[data-is-overdue] .due-date {
-		color: var(--danger-text);
-	}
-
-	.label-wrapper .tag {
-		margin: .5rem .5rem 0 0;
-	}
-
-	.footer {
-		background: transparent;
-		padding: 0;
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: .25rem;
-		margin-block-start: .25rem;
-
-		:deep(.checklist-summary) {
-			padding-inline-start: 0;
-		}
-
-		.assignees {
-			display: flex;
-
-			.user {
-				display: inline;
-				margin: 0;
-
-				img {
-					margin: 0;
-				}
-			}
-		}
-
-		.priority-label {
-			font-size: .75rem;
-			padding: 0 .5rem 0 .25rem;
-
-			.icon {
-				block-size: 1rem;
-				padding: 0 .25rem;
-				margin-block-start: 0;
-			}
-		}
-	}
-
-	.updated {
-		display: flex;
-		align-items: center;
-		gap: .25rem;
-		padding: 0 .25rem;
-		font-size: .75rem;
-		color: var(--grey-500);
-	}
-
-	.footer .icon,
-	.due-date,
-	.priority-label {
-		background: var(--grey-100);
-		border-radius: $radius;
-		padding: 0 .5rem;
-	}
-
-	.parent-task {
-		display: flex;
-		align-items: center;
-		gap: .35rem;
-		margin-block: .15rem .35rem;
-		color: var(--text-muted);
-		font-size: .8rem;
-	}
-
-	.parent-task__title {
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
-	}
-
-	.subtask-count {
-		padding: .25rem .4rem;
-		border-radius: $radius;
-		background: var(--grey-100);
-		font-size: .75rem;
-	}
-
-	.task-id, .project-title {
-		color: var(--grey-500);
-		font-size: .8rem;
-		margin-block-end: .25rem;
-		display: flex;
-	}
-
 	&.is-moving {
 		opacity: .5;
 	}
+}
 
-	span {
+.card-body {
+	--check-size: 1.25rem;
+
+	padding: .65rem .75rem;
+}
+
+.card-header {
+	display: flex;
+	align-items: flex-start;
+	gap: .5rem;
+
+	h3 {
+		flex: 1;
+		min-inline-size: 0;
+		margin: 0;
+		font-family: $family-sans-serif;
+		font-size: .95rem;
+		line-height: 1.4;
+		overflow-wrap: anywhere;
+	}
+}
+
+// Above the drag handle, which covers the whole card on touch devices.
+.external-link,
+.timer,
+button.check {
+	position: relative;
+	z-index: 2;
+}
+
+.timer:not(.is-running, :hover) {
+	color: var(--card-muted);
+}
+
+.kanban-card__title-link {
+	margin-inline-end: .25rem;
+	color: inherit;
+	font-weight: 600; // headings are forced to 400
+	text-decoration: none;
+
+	.is-done & {
+		color: var(--card-muted);
+		text-decoration: line-through;
+	}
+}
+
+.check {
+	flex: none;
+	display: inline-flex;
+	border-radius: 50%;
+	color: var(--card-muted);
+}
+
+button.check {
+	&:hover {
+		color: var(--primary);
+	}
+
+	// Larger than it looks; on touch devices it fills the corner of the card.
+	&::before {
+		content: '';
+		position: absolute;
+		inset: -.375rem;
+
+		@media (pointer: coarse) {
+			inset: -.75rem;
+		}
+	}
+}
+
+.check__circle {
+	display: grid;
+	place-items: center;
+	inline-size: var(--check-size);
+	block-size: var(--check-size);
+	border: 2px solid currentcolor;
+	border-radius: 50%;
+	font-size: .65rem;
+
+	.is-done & {
+		border-color: var(--success-text);
+		background: var(--success-text);
+		color: var(--white);
+	}
+}
+
+.card-details {
+	display: flex;
+	flex-direction: column;
+	gap: .35rem;
+	margin-block-start: .35rem;
+	padding-inline-start: calc(var(--check-size) + .5rem);
+	font-size: .8rem;
+	line-height: 1.25rem;
+	color: var(--card-muted);
+}
+
+.card-details :deep(.progress-bar) {
+	--progress-bar-background-color: var(--grey-200);
+}
+
+.parent-task {
+	display: flex;
+	align-items: center;
+	gap: .35rem;
+}
+
+.parent-task__title {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.task-progress {
+	display: flex;
+	align-items: center;
+	gap: .5rem;
+	font-variant-numeric: tabular-nums;
+
+	.task-progress__bar {
+		flex: 1;
+		order: 0;
 		inline-size: auto;
+		min-inline-size: 0;
+		margin: 0;
+		block-size: 4px;
+	}
+}
+
+.footer {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: .25rem .75rem;
+	padding: 0;
+	background: transparent;
+
+	.due-date,
+	.duration,
+	.updated,
+	.priority-label {
+		display: inline-flex;
+		align-items: center;
+		gap: .3rem;
 	}
 
-	&.has-custom-background-color {
-		color: #000000; // pure black, not grey-800: guarantees 4.5:1 at the luminance flip point
-
-		.footer .icon,
-		.subtask-count,
-		.subtask-toggle,
-		.due-date,
-		.priority-label {
-			background: hsl(220, 13%, 91%);
-		}
-
-		// beat component-level color: var(--grey-500) so secondary text tracks the guaranteed main text color
-		.task-id, .project-title, .parent-task, .updated {
-			color: inherit;
-		}
-
-		.footer :deep(.checklist-summary) {
-			color: inherit;
-		}
+	.icon,
+	:deep(.priority-label .icon) {
+		inline-size: auto;
+		block-size: auto;
+		padding: 0;
 	}
+
+	:deep(.checklist-summary),
+	:deep(.comment-count:not(.is-unread)) {
+		padding: 0;
+		font-size: inherit;
+		color: inherit;
+	}
+
+	// Only what needs attention is colored.
+	.priority-label:not(.high-priority) {
+		color: inherit;
+	}
+
+	:deep(.tag) {
+		block-size: auto;
+		min-block-size: 0;
+		padding: 0 .4rem;
+		font-size: .75rem;
+		line-height: 1.25rem;
+	}
+
+	:deep(.place-chip) {
+		padding: 0;
+		background: transparent;
+		color: inherit;
+		font-size: inherit;
+	}
+}
+
+.priority-label.high-priority,
+[data-is-overdue] .due-date {
+	color: var(--danger-text);
+	font-weight: 600;
+}
+
+.task.has-custom-background-color {
+	--card-muted: currentcolor;
+
+	color: #000000; // pure black, not grey-800: guarantees 4.5:1 at the luminance flip point
 
 	&.has-light-text {
 		--white: hsla(var(--white-h), var(--white-s), var(--white-l), var(--white-a)) !important;
 		color: var(--white);
+	}
 
-		.footer .icon,
-		.subtask-count,
-		.subtask-toggle,
-		.due-date,
-		.priority-label {
-			background: hsl(215, 27.9%, 16.9%); // grey-800
-		}
+	.check:hover,
+	.timer:not(.is-running):hover {
+		color: inherit;
+	}
 
-		.footer {
-			.icon svg {
-				fill: var(--white);
-			}
-		}
+	.check__circle {
+		border-color: currentcolor;
+		background: transparent;
+		color: inherit;
+	}
 
-		// beat component-level color: var(--grey-500) so secondary text tracks the guaranteed main text color
-		.task-id, .project-title, .parent-task, .updated {
-			color: inherit;
-		}
+	:deep(.progress-bar) {
+		--progress-bar-background-color: hsla(0, 0%, 50%, .4);
+		--progress-value-background-color: currentcolor;
+	}
 
-		.footer :deep(.checklist-summary) {
-			color: inherit;
-		}
-
-		// var(--danger-text)/PriorityLabel's --danger-text fail on the dark grey-800 chip bg; brightened red keeps hue/sat, hits >= 4.5:1
-		&[data-is-overdue] .due-date,
-		.priority-label.high-priority {
-			color: hsl(var(--danger-h), var(--danger-s), 68%);
-		}
+	// Red is unreadable on many card colors, so it gets a background of its own.
+	.priority-label.high-priority,
+	&[data-is-overdue] .due-date {
+		padding: 0 .4rem;
+		border-radius: $radius;
+		background: hsl(220, 13%, 91%);
+		color: hsl(var(--danger-h), var(--danger-s), 36%);
 	}
 }
 
-.kanban-card__done {
-	margin-inline-end: .25rem;
-}
+@media (pointer: coarse) {
+	.card-body {
+		padding-block: .75rem;
+	}
 
-.task-progress {
-	margin: 8px 0 0;
-	inline-size: 100%;
-	block-size: 0.5rem;
-}
-
-:deep(.comment-count) {
-	background: var(--grey-100);
-	border-radius: $radius;
-	padding: 0.25rem;
+	.card-header h3 {
+		font-size: 1rem;
+	}
 }
 </style>

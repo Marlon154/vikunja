@@ -2,6 +2,7 @@ import {test, expect} from '../../support/fixtures'
 import {LabelFactory} from '../../factories/labels'
 import {LabelTaskFactory} from '../../factories/label_task'
 import {BucketFactory} from '../../factories/bucket'
+import {LicenseFactory} from '../../factories/license'
 import {LinkShareFactory} from '../../factories/link_sharing'
 import {TaskBucketFactory} from '../../factories/task_buckets'
 import {TaskFactory} from '../../factories/task'
@@ -391,4 +392,58 @@ test.describe('Link share: Kanban margins', () => {
 		expect(margins.taskList).toEqual({top: '0px', start: '0px'})
 		expect(margins.secondTask).toEqual({top: '0px', start: '0px'})
 	})
+})
+
+test.describe('Link share: Kanban cards', () => {
+	for (const {name, permission} of [
+		{
+			name: 'READ',
+			permission: 0,
+		},
+		{
+			name: 'READ_WRITE',
+			permission: 1,
+		},
+	]) {
+		test(`${name} link share ${permission > 0 ? 'completes a task' : 'cannot complete a task'} on its card`, async ({page}) => {
+			await UserFactory.create(1)
+			const projects = await createProjects()
+			const kanbanView = projects[0].views[3]
+			const buckets = await BucketFactory.create(1, {
+				project_view_id: kanbanView.id,
+			})
+			const [task] = await TaskFactory.create(1, {
+				project_id: projects[0].id,
+			})
+			await TaskBucketFactory.create(1, {
+				task_id: task.id,
+				bucket_id: buckets[0].id,
+				project_view_id: kanbanView.id,
+			})
+			const [share] = await LinkShareFactory.create(1, {
+				project_id: projects[0].id,
+				permission,
+			})
+
+			await LicenseFactory.enable(['time_tracking'])
+			try {
+				await page.goto(`/projects/${projects[0].id}/${kanbanView.id}#share-auth-token=${share.hash}`)
+				const card = page.locator('.kanban .task')
+				await expect(card).toContainText(task.title)
+				await expect(card.locator('[data-cy="taskTimer"]')).toHaveCount(0)
+
+				const circle = card.getByRole('checkbox')
+				if (permission === 0) {
+					await expect(circle).toHaveCount(0)
+					return
+				}
+				await circle.click()
+				await expect(circle).toBeChecked()
+				await page.reload()
+				await expect(circle).toBeChecked()
+			} finally {
+				await LicenseFactory.disable()
+			}
+		})
+	}
 })

@@ -66,7 +66,16 @@
 					{{ getProjectViewTitle(view) }}
 				</BaseButton>
 			</SwitchView>
-			<slot name="header" />
+			<div
+				ref="actionsRef"
+				class="switch-view-actions"
+			>
+				<ProjectQuickTimers
+					v-if="currentProject.id > 0 && !currentProject.is_archived"
+					:project-id="currentProject.id"
+				/>
+				<slot name="header" />
+			</div>
 		</div>
 		<CustomTransition name="fade">
 			<Message
@@ -93,6 +102,7 @@ import Icon from '@/components/misc/Icon'
 import Message from '@/components/misc/Message.vue'
 import CustomTransition from '@/components/misc/CustomTransition.vue'
 import SwitchView from '@/components/misc/SwitchView.vue'
+import ProjectQuickTimers from '@/components/time-tracking/ProjectQuickTimers.vue'
 
 import {getProjectTitle} from '@/helpers/getProjectTitle'
 import {getProjectViewTitle} from '@/helpers/projectView'
@@ -114,17 +124,39 @@ const viewFiltersStore = useViewFiltersStore()
 const {currentProject: queriedProject} = useCurrentProject()
 
 const switchViewContainerRef = ref<HTMLElement>()
+const actionsRef = ref<HTMLElement>()
 const switchViewRef = ref<InstanceType<typeof SwitchView>>()
 const isOverflowing = ref(false)
 const overflowChecked = ref(false)
+
+// What the buttons beside the views need at least: the quick timers give way first.
+function actionsWidth(container: HTMLElement): number {
+	const actions = actionsRef.value
+	// Stacked below the views on small screens.
+	if (!actions || actions.children.length === 0 || getComputedStyle(container).flexDirection === 'column') {
+		return 0
+	}
+	const gap = parseFloat(getComputedStyle(container).columnGap) || 0
+	const flexible = actions.querySelector<HTMLElement>('.project-quick-timers__inline')?.offsetWidth ?? 0
+	const children = Array.from(actions.children) as HTMLElement[]
+	return children.reduce((width, child) => width + child.offsetWidth + gap, 0) - flexible
+}
+
+// The switcher's own width is no measure: while hidden it is as wide as the whole header.
+function viewButtonsWidth(switchView: Element): number {
+	const style = getComputedStyle(switchView)
+	const rects = Array.from(switchView.children, button => button.getBoundingClientRect())
+	return Math.max(...rects.map(rect => rect.right)) - Math.min(...rects.map(rect => rect.left))
+		+ parseFloat(style.paddingInlineStart) + parseFloat(style.paddingInlineEnd)
+}
 
 function checkOverflow() {
 	const switchView = unrefElement(switchViewRef)
 	if (!switchView || !switchViewContainerRef.value) {
 		return
 	}
-	const buttonsWidth = switchView.scrollWidth
-	const containerWidth = switchViewContainerRef.value.clientWidth
+	const buttonsWidth = viewButtonsWidth(switchView)
+	const containerWidth = switchViewContainerRef.value.clientWidth - actionsWidth(switchViewContainerRef.value)
 	isOverflowing.value = buttonsWidth > containerWidth
 	overflowChecked.value = true
 }
@@ -133,7 +165,8 @@ onMounted(() => {
 	checkOverflow()
 })
 
-useResizeObserver(switchViewContainerRef, () => {
+// The actions grow past their share when the timers show up after the first check.
+useResizeObserver([switchViewContainerRef, actionsRef], () => {
 	requestAnimationFrame(() => checkOverflow())
 })
 
@@ -177,6 +210,18 @@ function getViewRoute(view: ProjectView) {
 	@media screen and (max-width: $tablet) {
 		justify-content: center;
 		flex-direction: column;
+	}
+}
+
+.switch-view-actions {
+	flex: 1 1 0;
+	display: flex;
+	align-items: center;
+	justify-content: flex-end;
+	gap: .5rem;
+
+	@media screen and (max-width: $tablet) {
+		flex: 0 0 auto;
 	}
 }
 

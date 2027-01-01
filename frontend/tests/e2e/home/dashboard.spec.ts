@@ -4,6 +4,7 @@ import dayjs from 'dayjs'
 import {ProjectFactory} from '../../factories/project'
 import {TaskFactory} from '../../factories/task'
 import {BucketFactory} from '../../factories/bucket'
+import {LicenseFactory} from '../../factories/license'
 import {createDefaultViews} from '../project/prepareProjects'
 import {updateUserSettings} from '../../support/updateUserSettings'
 
@@ -217,6 +218,41 @@ test.describe('Dashboard', () => {
 		await page.getByTestId('focusNeedsNow').locator('.focus-task', {hasText: 'Step 1'})
 			.locator('.fancy-checkbox').click()
 		await expect(projects).toContainText('2 of 3')
+	})
+
+	test.describe('with time tracking', () => {
+		test.beforeEach(async () => {
+			await LicenseFactory.enable(['time_tracking'])
+		})
+
+		test.afterEach(async () => {
+			await LicenseFactory.disable()
+		})
+
+		test('starts a quick timer and keeps it running across the tabs', async ({
+			authenticatedPage: page,
+			apiContext,
+			currentUser,
+			userToken,
+		}) => {
+			await seedProject(currentUser.id)
+
+			await page.goto('/')
+			const read = page.getByTestId('quickTimers').getByRole('button', {name: 'Read'})
+			await read.click()
+			await expect(read).toHaveAttribute('aria-pressed', 'true')
+			await page.getByRole('tab', {name: 'Day plan'}).click()
+			await page.reload()
+			await expect(read).toHaveAttribute('aria-pressed', 'true')
+
+			const response = await apiContext.get('/api/v2/time-entries', {
+				headers: {Authorization: `Bearer ${userToken}`},
+			})
+			expect((await response.json()).items).toMatchObject([{
+				comment: 'Read',
+				end_time: null,
+			}])
+		})
 	})
 
 	test('keeps the chosen tab across reloads', async ({authenticatedPage: page, currentUser}) => {

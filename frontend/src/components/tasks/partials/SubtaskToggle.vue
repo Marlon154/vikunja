@@ -1,6 +1,7 @@
 <template>
 	<BaseButton
 		class="subtask-toggle"
+		:class="{'has-bar': withBar}"
 		:aria-expanded="!isCollapsed(task.id)"
 		@click.stop="toggle(task.id)"
 	>
@@ -8,7 +9,11 @@
 			icon="chevron-down"
 			class="subtask-toggle__chevron"
 		/>
-		<SubtaskCount :task="task" />
+		<SubtaskCount
+			:task="task"
+			:with-bar="withBar"
+			class="subtask-toggle__count"
+		/>
 	</BaseButton>
 </template>
 
@@ -20,6 +25,7 @@ import type {Task} from '@/client/generated'
 
 defineProps<{
 	task: Task & {id: number}
+	withBar?: boolean
 }>()
 
 const {isCollapsed, toggle} = useCollapsedSubtasks()
@@ -42,6 +48,22 @@ const {isCollapsed, toggle} = useCollapsedSubtasks()
 
 	&:hover {
 		background: var(--grey-200);
+	}
+
+	&.has-bar {
+		inline-size: 100%;
+		padding: 0;
+		background: transparent;
+		font-size: inherit;
+
+		@media (pointer: coarse) {
+			min-block-size: 2.75rem;
+			margin-block: -.5rem;
+		}
+
+		.subtask-toggle__count {
+			flex: 1;
+		}
 	}
 }
 

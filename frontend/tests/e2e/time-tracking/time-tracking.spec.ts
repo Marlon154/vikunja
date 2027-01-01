@@ -1,12 +1,16 @@
 import {test, expect} from '../../support/fixtures'
-import type {Page, Locator} from '@playwright/test'
+import type {APIRequestContext, Page, Locator} from '@playwright/test'
 
+import {BucketFactory} from '../../factories/bucket'
 import {ProjectFactory} from '../../factories/project'
+import {ProjectViewFactory} from '../../factories/project_view'
 import {TaskFactory} from '../../factories/task'
+import {TaskBucketFactory} from '../../factories/task_buckets'
 import {TimeEntryFactory} from '../../factories/time_entry'
 import {LicenseFactory} from '../../factories/license'
 import {UserFactory} from '../../factories/user'
 import {UserProjectFactory} from '../../factories/users_project'
+import {createProjects} from '../project/prepareProjects'
 import {clickTaskAction} from '../../support/taskDetail'
 
 // Pick a project in the form's project picker. Waits for the project store to
@@ -540,6 +544,281 @@ test.describe('Time tracking', () => {
 		})
 	})
 
+	test.describe('quick timers', () => {
+		test.beforeEach(async () => {
+			await LicenseFactory.enable(['time_tracking'])
+		})
+
+		test.afterEach(async () => {
+			await LicenseFactory.disable()
+		})
+
+		async function storedEntries(apiContext: APIRequestContext, userToken: string) {
+			const response = await apiContext.get('/api/v2/time-entries', {
+				headers: {Authorization: `Bearer ${userToken}`},
+			})
+			return (await response.json()).items
+		}
+
+		test('starts and stops a timer without a project', async ({authenticatedPage: page, apiContext, userToken}) => {
+			await page.goto('/time-tracking')
+			const read = page.locator('[data-cy="quickTimer"]').filter({hasText: 'Read'})
+			await read.click()
+
+			await expect(page.locator('[data-cy="timerBadge"]')).toBeVisible()
+			await expect(read).toHaveAttribute('aria-pressed', 'true')
+			await page.reload()
+			await expect(read).toHaveAttribute('aria-pressed', 'true')
+
+			await read.click()
+			await expect(page.locator('[data-cy="timerBadge"]')).not.toBeVisible()
+			const entries = await storedEntries(apiContext, userToken)
+			expect(entries).toHaveLength(1)
+			expect(entries[0]).toMatchObject({
+				comment: 'Read',
+				task_id: 0,
+				project_id: 0,
+			})
+			expect(entries[0].end_time).not.toBeNull()
+		})
+
+		test('turns the plain start button into a stop button', async ({authenticatedPage: page}) => {
+			await page.goto('/time-tracking')
+			const group = page.locator('[data-cy="quickTimers"]')
+			await group.getByRole('button', {name: 'Start timer'}).click()
+			await expect(page.locator('[data-cy="timerBadge"]')).toBeVisible()
+
+			await group.getByRole('button', {name: 'Stop timer'}).click()
+			await expect(page.locator('[data-cy="timerBadge"]')).not.toBeVisible()
+			await expect(group.getByRole('button', {name: 'Start timer'})).toBeVisible()
+		})
+
+		test('switches timers from a project page', async ({authenticatedPage: page, apiContext, userToken}) => {
+			await createProjects(1)
+			await page.goto('/projects/1/1')
+
+			const group = page.locator('[data-cy="projectQuickTimers"]')
+			await group.locator('[data-cy="quickTimer"]').filter({hasText: 'Code'}).click()
+			await expect(group.locator('[data-cy="quickTimer"]').filter({hasText: 'Code'}))
+				.toHaveAttribute('aria-pressed', 'true')
+
+			await group.locator('[data-cy="projectTimerMenu"]').click()
+			await group.locator('[data-cy="projectTimerMenuItem"]').filter({hasText: 'Read'}).click()
+			await expect(group.locator('[data-cy="quickTimer"]').filter({hasText: 'Read'}))
+				.toHaveAttribute('aria-pressed', 'true')
+
+			const entries = await storedEntries(apiContext, userToken)
+			expect(entries.map((entry: {comment: string, project_id: number, end_time: string | null}) => ({
+				comment: entry.comment,
+				project_id: entry.project_id,
+				running: entry.end_time === null,
+			}))).toEqual([
+				{
+					comment: 'Code',
+					project_id: 1,
+					running: false,
+				},
+				{
+					comment: 'Read',
+					project_id: 1,
+					running: true,
+				},
+			])
+		})
+
+		test('offers every timer in the menu on a phone', async ({authenticatedPage: page}) => {
+			await createProjects(1)
+			await page.setViewportSize({
+				width: 390,
+				height: 800,
+			})
+			await page.goto('/projects/1/1')
+
+			const group = page.locator('[data-cy="projectQuickTimers"]')
+			await group.locator('[data-cy="projectTimerMenu"]').click()
+			await expect(group.locator('[data-cy="quickTimer"]').first()).not.toBeVisible()
+			await group.locator('[data-cy="projectTimerMenuItem"]').filter({hasText: 'Code'}).click()
+			await expect(page.locator('[data-cy="timerBadge"]')).toBeVisible()
+		})
+
+		test('never pushes the filter button out of a narrow project header', async ({authenticatedPage: page}) => {
+			await createProjects(1)
+			for (const width of [1100, 1000, 900, 800]) {
+				await page.setViewportSize({
+					width,
+					height: 800,
+				})
+				await page.goto('/projects/1/1')
+				await expect(page.locator('[data-cy="projectTimerMenu"]')).toBeVisible()
+				const filters = page.locator('.switch-view-container .filter-container')
+				await expect.poll(async () => {
+					const box = await filters.boundingBox()
+					const container = await page.locator('.switch-view-container').boundingBox()
+					return box!.x + box!.width - (container!.x + container!.width)
+				}, `at ${width}px`).toBeLessThanOrEqual(1)
+			}
+		})
+
+		test('shows the views as buttons as long as they fit beside the timers', async ({authenticatedPage: page}) => {
+			await ProjectFactory.create(1)
+			await ProjectViewFactory.create(4, {
+				project_id: 1,
+				title: (i: number) => ['List', 'Gantt', 'Table', 'Kanban'][i - 1],
+			})
+			await page.setViewportSize({
+				width: 1280,
+				height: 800,
+			})
+			await page.goto('/projects/1/1')
+			await expect(page.locator('[data-cy="projectTimerMenu"]')).toBeVisible()
+			const gantt = page.locator('.switch-view-container').getByRole('link', {name: 'Gantt'})
+			await expect(gantt).toBeVisible()
+
+			await page.setViewportSize({
+				width: 800,
+				height: 800,
+			})
+			await expect(gantt).not.toBeVisible()
+
+			await page.setViewportSize({
+				width: 1280,
+				height: 800,
+			})
+			await expect(gantt).toBeVisible()
+		})
+
+		test('keeps edited timers and books one on its project', async ({
+			authenticatedPage: page,
+			apiContext,
+			userToken,
+		}) => {
+			await ProjectFactory.create(1, {title: 'Thesis'}, false)
+			await page.goto('/time-tracking')
+			await page.locator('[data-cy="editQuickTimers"]').click()
+
+			const editor = page.locator('[data-cy="quickTimersEditor"]')
+			await editor.locator('[data-cy="removeQuickTimer"]').first().click()
+			await editor.locator('[data-cy="addQuickTimer"]').click()
+			const row = editor.locator('[data-cy="quickTimerRow"]').last()
+			await row.locator('[data-cy="quickTimerTitle"]').fill('Write')
+			await selectProject(page, row, 'Thesis')
+			await editor.locator('[data-cy="saveQuickTimers"]').click()
+			await expect(editor).not.toBeVisible()
+
+			await page.reload()
+			const buttons = page.locator('[data-cy="quickTimer"]')
+			await expect(buttons).toHaveText([/Start timer/, /Read/, /Write\s*Thesis/])
+			await buttons.last().click()
+			await expect(page.locator('[data-cy="timerBadge"]')).toBeVisible()
+			expect((await storedEntries(apiContext, userToken))[0]).toMatchObject({
+				comment: 'Write',
+				project_id: 1,
+			})
+		})
+
+		test('starts and stops a timer on a board card', async ({authenticatedPage: page, apiContext, userToken}) => {
+			const [{views}] = await createProjects(1)
+			const [bucket] = await BucketFactory.create(1, {project_view_id: views[3].id})
+			const tasks = await TaskFactory.create(3, {
+				title: (i: number) => ['Write report', 'Review report', 'Old report'][i - 1],
+				done: (i: number) => i === 3,
+			})
+			for (const [index, {id}] of tasks.entries()) {
+				await TaskBucketFactory.create(1, {
+					task_id: id,
+					bucket_id: bucket.id,
+					project_view_id: views[3].id,
+				}, index === 0)
+			}
+			const cardOf = (title: string) => page.locator('.kanban .task').filter({hasText: title})
+			await page.goto(`/projects/1/${views[3].id}`)
+			await expect(cardOf('Old report')).toBeVisible()
+			await expect(cardOf('Old report').locator('[data-cy="taskTimer"]')).toHaveCount(0)
+
+			await cardOf('Write report').getByRole('button', {name: 'Start timer for Write report'}).click()
+			const stop = cardOf('Write report').getByRole('button', {name: 'Stop timer for Write report'})
+			await expect(stop).toContainText(/\d\d:\d\d/)
+			await expect(page).toHaveURL(new RegExp(`/projects/1/${views[3].id}$`))
+			await page.reload()
+			await expect(stop).toBeVisible()
+			await expect(cardOf('Write report')).toHaveClass(/is-tracked/)
+			await expect(cardOf('Review report')).not.toHaveClass(/is-tracked/)
+
+			// Starting another card ends the first timer.
+			await cardOf('Review report').getByRole('button', {name: 'Start timer for Review report'}).click()
+			await expect(cardOf('Review report')).toHaveClass(/is-tracked/)
+			await expect(cardOf('Write report')).not.toHaveClass(/is-tracked/)
+			await cardOf('Review report').getByRole('button', {name: 'Stop timer for Review report'}).click()
+			await expect(page.locator('[data-cy="timerBadge"]')).not.toBeVisible()
+
+			const entries = await storedEntries(apiContext, userToken)
+			expect(entries.map((entry: {task_id: number, end_time: string | null}) => ({
+				task_id: entry.task_id,
+				running: entry.end_time === null,
+			})).sort((a: {task_id: number}, b: {task_id: number}) => a.task_id - b.task_id)).toEqual([
+				{
+					task_id: tasks[0].id,
+					running: false,
+				},
+				{
+					task_id: tasks[1].id,
+					running: false,
+				},
+			])
+		})
+
+		test('stops a timer with a comment on a card, even once the task is done', async ({authenticatedPage: page}) => {
+			const [{views}] = await createProjects(1)
+			const [bucket] = await BucketFactory.create(1, {project_view_id: views[3].id})
+			const [task] = await TaskFactory.create(1, {title: 'Write report'})
+			await TaskBucketFactory.create(1, {
+				task_id: task.id,
+				bucket_id: bucket.id,
+				project_view_id: views[3].id,
+			})
+			await TimeEntryFactory.create(1, {
+				task_id: task.id,
+				comment: 'First draft',
+				end_time: null,
+			}, false)
+			await page.goto(`/projects/1/${views[3].id}`)
+
+			const card = page.locator('.kanban .task')
+			await card.getByRole('checkbox').click()
+			await expect(card.getByRole('checkbox')).toBeChecked()
+			await card.getByRole('button', {name: 'Stop timer for Write report'}).click()
+			await expect(card.locator('[data-cy="taskTimer"]')).toHaveCount(0)
+			await expect(page.locator('[data-cy="timerBadge"]')).not.toBeVisible()
+			await page.reload()
+			await expect(card).toBeVisible()
+			await expect(page.locator('[data-cy="timerBadge"]')).not.toBeVisible()
+		})
+
+		test('starts a finished entry again', async ({authenticatedPage: page, apiContext, userToken}) => {
+			await ProjectFactory.create(1, {title: 'P'}, false)
+			await TaskFactory.create(1, {
+				title: 'Timed task',
+				project_id: 1,
+			}, false)
+			await TimeEntryFactory.create(1, {
+				task_id: 1,
+				comment: 'first half',
+			}, false)
+
+			await page.goto('/time-tracking')
+			await page.locator('[data-cy="restartTimeEntry"]').click()
+			await expect(page.locator('[data-cy="timerBadge"]')).toBeVisible()
+			await expect(page.locator('[data-cy="timeEntry"]')).toHaveCount(2)
+			// Only the finished one can be started again.
+			await expect(page.locator('[data-cy="restartTimeEntry"]')).toHaveCount(1)
+			expect((await storedEntries(apiContext, userToken)).find((entry: {end_time: string | null}) => !entry.end_time))
+				.toMatchObject({
+					comment: 'first half',
+					task_id: 1,
+				})
+		})
+	})
+
 	test.describe('without the feature licensed', () => {
 		test.beforeEach(async () => {
 			await LicenseFactory.disable()
@@ -551,6 +830,20 @@ test.describe('Time tracking', () => {
 
 			await page.goto('/time-tracking')
 			await expect(page.locator('[data-cy="addTimeEntry"]')).not.toBeVisible()
+		})
+
+		test('offers no timer on a board card', async ({authenticatedPage: page}) => {
+			const [{views}] = await createProjects(1)
+			const [bucket] = await BucketFactory.create(1, {project_view_id: views[3].id})
+			const [task] = await TaskFactory.create(1, {project_id: 1})
+			await TaskBucketFactory.create(1, {
+				task_id: task.id,
+				bucket_id: bucket.id,
+				project_view_id: views[3].id,
+			})
+			await page.goto(`/projects/1/${views[3].id}`)
+			await expect(page.locator('.kanban .task').getByRole('checkbox')).toBeVisible()
+			await expect(page.locator('[data-cy="taskTimer"]')).toHaveCount(0)
 		})
 	})
 })
