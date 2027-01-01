@@ -233,7 +233,6 @@ func convertTickTickToVikunja(tasks []*tickTickTask) (result []*models.ProjectWi
 				Title:       t.Title,
 				Description: t.Content,
 				StartDate:   t.StartDate.Time,
-				EndDate:     t.DueDate.Time,
 				DueDate:     t.DueDate.Time,
 				Done:        t.Status == "1" || t.Status == "2",
 				DoneAt:      t.CompletedTime.Time,
