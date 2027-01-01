@@ -99,7 +99,13 @@
 			"queue": "Noch nicht eingeplant",
 			"queueHint": "Das Wichtigste zuerst. Zieh eine Aufgabe in den Tag oder wähle sie aus und leg dann eine Uhrzeit fest.",
 			"queueEmpty": "Alles, was in den nächsten 7 Tagen fällig ist, ist eingeplant.",
-			"moreInPlanner": "{count} weitere im Planer"
+			"moreInPlanner": "{count} weitere im Planer",
+			"plannedTime": "{duration} geplant",
+			"loadEmpty": "Noch keine Zeit verplant.",
+			"loadLight": "Ruhiger Tag, mit {duration} Luft.",
+			"loadBusy": "Gut gefüllter Tag, mit {duration} Luft.",
+			"loadFull": "Voller Tag, kaum noch Luft.",
+			"loadOver": "Voller Tag, {duration} mehr als deine Arbeitszeit."
 		}
 	},
 	"demo": {

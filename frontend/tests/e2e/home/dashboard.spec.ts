@@ -194,6 +194,42 @@ test.describe('Dashboard', () => {
 		await expect(page.getByTestId('dayPlanQueue')).toContainText('Write the release notes')
 	})
 
+	test('shows how full tomorrow is', async ({authenticatedPage: page, apiContext, currentUser, userToken}) => {
+		const project = await seedProject(currentUser.id)
+		const tomorrow = dayjs().add(1, 'day').startOf('day')
+		await TaskFactory.seed(TaskFactory.table, [
+			task(1, project.id, currentUser.id, {
+				title: 'Order lab supplies',
+				start_date: tomorrow.hour(10).toISOString(),
+				end_date: tomorrow.hour(11).toISOString(),
+			}),
+		])
+
+		await page.goto('/')
+		await page.getByRole('tab', {name: 'Day plan'}).click()
+
+		const card = page.getByTestId('dayPlanTomorrow')
+		await expect(card).toContainText('1h planned')
+		await expect(card).toContainText('Light day')
+
+		const stretched = await apiContext.patch('/api/v2/tasks/1', {
+			headers: {
+				Authorization: `Bearer ${userToken}`,
+				'Content-Type': 'application/merge-patch+json',
+			},
+			data: {end_date: tomorrow.hour(23).toISOString()},
+		})
+		expect(stretched.ok()).toBe(true)
+		await page.reload()
+		await expect(card).toContainText('13h planned')
+		await expect(card).toContainText('more than your working hours')
+
+		// The card is about the day after today, so it goes when another day is open.
+		await page.locator('.plan-nav').getByRole('button', {name: 'Next'}).click()
+		await expect(page.getByTestId('dayPlanCapacity')).toContainText('13h planned')
+		await expect(card).toHaveCount(0)
+	})
+
 	test('plans the suggested task into a free gap', async ({authenticatedPage: page, currentUser}) => {
 		const project = await seedProject(currentUser.id)
 		await TaskFactory.seed(TaskFactory.table, [

@@ -1,6 +1,6 @@
 import {describe, it, expect} from 'vitest'
 
-import {clipSpans, coveredMs, freeSpans, mergeSpans, suggestGapFill} from './dayCapacity'
+import {clipSpans, coveredMs, dayLoad, freeSpans, mergeSpans, suggestGapFill} from './dayCapacity'
 
 const MIN = 60_000
 
@@ -25,6 +25,42 @@ describe('clipSpans', () => {
 	it('cuts spans to the window and drops the ones outside it', () => {
 		expect(clipSpans([span(0, 60), span(100, 200), span(300, 400)], 30 * MIN, 150 * MIN))
 			.toEqual([span(30, 60), span(100, 150)])
+	})
+})
+
+describe('dayLoad', () => {
+	const hours = span(0, 480)
+
+	it('compares what is planned with the working hours', () => {
+		expect(dayLoad([span(0, 60), span(30, 75)], hours)).toEqual({
+			workdaySeconds: 480 * 60,
+			plannedSeconds: 75 * 60,
+			freeSeconds: 405 * 60,
+			overSeconds: 0,
+			level: 'light',
+		})
+	})
+
+	it('keeps the working hours free when something is planned outside of them', () => {
+		const load = dayLoad([span(500, 620)], hours)
+		expect(load.plannedSeconds).toBe(120 * 60)
+		expect(load.freeSeconds).toBe(480 * 60)
+	})
+
+	it.each([
+		[[], 'empty'],
+		[[span(0, 240)], 'light'],
+		[[span(0, 241)], 'busy'],
+		[[span(0, 431)], 'busy'],
+		[[span(0, 432)], 'full'],
+		[[span(0, 480)], 'full'],
+		[[span(0, 481)], 'over'],
+	])('calls a day with %j %s', (planned, level) => {
+		expect(dayLoad(planned, hours).level).toBe(level)
+	})
+
+	it('is over without working hours', () => {
+		expect(dayLoad([span(0, 30)], span(0, 0)).level).toBe('over')
 	})
 })
 

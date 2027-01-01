@@ -95,7 +95,13 @@
       "queue": "Not scheduled yet",
       "queueHint": "Most important first. Drag one into the day, or pick it and choose a time.",
       "queueEmpty": "Everything due this week has a time slot.",
-      "moreInPlanner": "{count} more in the planner"
+      "moreInPlanner": "{count} more in the planner",
+      "plannedTime": "{duration} planned",
+      "loadEmpty": "No time planned yet.",
+      "loadLight": "Light day, with {duration} to spare.",
+      "loadBusy": "Busy day, with {duration} to spare.",
+      "loadFull": "Full day, hardly any time left.",
+      "loadOver": "Full day, {duration} more than your working hours."
     }
   },
   "demo": {
