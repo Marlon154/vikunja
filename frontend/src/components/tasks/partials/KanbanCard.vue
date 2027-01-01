@@ -109,7 +109,7 @@
 						:aria-label="$t('task.attributes.percentDone')"
 						is-primary
 					/>
-					<span aria-hidden="true">{{ Math.round(task.percent_done * 100) }}%</span>
+					<span aria-hidden="true">{{ toPercent(task.percent_done) }}%</span>
 				</div>
 
 				<SubtaskToggle
@@ -231,6 +231,7 @@ import TaskExternalLink from './TaskExternalLink.vue'
 import TaskTimerButton from '@/components/time-tracking/TaskTimerButton.vue'
 
 import {getHexColor, getTaskIdentifier} from '@/helpers/task'
+import {toPercent} from '@/helpers/progress'
 import {parentTasks} from '@/helpers/taskRelations'
 import {isRepeatingTask} from '@/helpers/repeat'
 import {isOverdue as isTaskOverdue} from '@/helpers/taskDates'
@@ -658,13 +659,19 @@ button.check {
 		--progress-value-background-color: currentcolor;
 	}
 
-	// Red is unreadable on many card colors, so it gets a background of its own.
+	// Red and blue are unreadable on many card colors, so they get a background of their own.
 	.priority-label.high-priority,
-	&[data-is-overdue] .due-date {
+	&[data-is-overdue] .due-date,
+	:deep(.comment-count.is-unread) {
 		padding: 0 .4rem;
 		border-radius: $radius;
 		background: hsl(220, 13%, 91%);
 		color: hsl(var(--danger-h), var(--danger-s), 36%);
+	}
+
+	:deep(.comment-count.is-unread) {
+		min-block-size: 1.25rem;
+		color: hsl(var(--primary-h), var(--primary-s), 36%);
 	}
 }
 

@@ -1,8 +1,9 @@
-import type {Locator, Page} from '@playwright/test'
+import type {Page} from '@playwright/test'
 
 import {PlaceFactory} from '../../factories/place'
 import {TaskFactory} from '../../factories/task'
 import {TaskPlaceFactory} from '../../factories/task_place'
+import {contrastOf} from '../../support/contrast'
 import {expect, test} from '../../support/fixtures'
 import {
 	allowPosition,
@@ -22,26 +23,6 @@ const nearbyPlace = (page: Page, title: string) => page.locator('[data-cy="nearb
 const turnOn = (page: Page) => page.getByRole('button', {name: 'Use my position'}).click()
 
 const tasksAtPlaces = (sent: string[]) => sent.filter(request => request.split('\n')[2].includes('places in'))
-
-/** The WCAG contrast ratio of the text of an element to the background behind it. */
-function contrastOf(element: Locator): Promise<number> {
-	return element.evaluate(node => {
-		const channels = (colour: string) => colour.match(/[\d.]+/g)!.map(Number)
-		const luminance = (colour: string) => {
-			const [red, green, blue] = channels(colour)
-				.map(value => value / 255)
-				.map(value => value <= .04045 ? value / 12.92 : ((value + .055) / 1.055) ** 2.4)
-			return .2126 * red + .7152 * green + .0722 * blue
-		}
-		let behind: Element | null = node
-		while (behind && channels(getComputedStyle(behind).backgroundColor)[3] === 0) behind = behind.parentElement
-		const [darker, lighter] = [
-			luminance(getComputedStyle(node).color),
-			luminance(getComputedStyle(behind ?? document.documentElement).backgroundColor),
-		].sort((a, b) => a - b)
-		return (lighter + .05) / (darker + .05)
-	})
-}
 
 test.beforeEach(async () => {
 	await createProjects()

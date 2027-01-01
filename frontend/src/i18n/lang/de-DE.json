@@ -2481,6 +2481,7 @@
 			"name": "Name",
 			"namePlaceholder": "z. B. Coden",
 			"anyProject": "Beliebiges Projekt",
+			"projectUnavailable": "Projekt nicht verfügbar",
 			"add": "Schnelltimer hinzufügen",
 			"remove": "{title} entfernen",
 			"defaults": {

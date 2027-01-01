@@ -5,8 +5,9 @@ export interface TaskExternalLink {
 	host: string
 }
 
-const HTTP_URL_REGEX = /https?:\/\/[^\s<>"]+/gi
-const TRAILING_PUNCTUATION_REGEX = /[.,;:!?']$/
+// Ends at quotes, and before the `](` of a Markdown link or the next link of a comma list.
+const HTTP_URL_REGEX = /https?:\/\/(?:(?!\]\(|,https?:\/\/)[^\s<>"`„“”«»‹›])+/gi
+const TRAILING_PUNCTUATION_REGEX = /[.,;:!?'‚‘’…。*~]$/
 const CLOSING_BRACKETS: Record<string, string> = {
 	')': '(',
 	']': '[',
@@ -14,9 +15,16 @@ const CLOSING_BRACKETS: Record<string, string> = {
 }
 
 // Brackets are only cut when unbalanced: `(see https://a.b/c)` ends before the `)`, `/wiki/Foo_(bar)` keeps it.
-function trimSurroundingPunctuation(url: string): string {
+// Underscores are only cut when they also open the link, because IDs, such as those of YouTube videos, can end in one.
+function trimSurroundingPunctuation(url: string, textBefore: string): string {
+	let openingUnderscores = /_*$/.exec(textBefore)?.[0].length ?? 0
 	for (;;) {
 		const last = url.slice(-1)
+		if (last === '_' && openingUnderscores > 0) {
+			openingUnderscores--
+			url = url.slice(0, -1)
+			continue
+		}
 		const opening = CLOSING_BRACKETS[last]
 		const isUnbalancedBracket = opening !== undefined
 			&& url.split(last).length > url.split(opening).length
@@ -46,8 +54,8 @@ function toExternalLink(href: string): TaskExternalLink | null {
 }
 
 function findLinkInText(text: string): TaskExternalLink | null {
-	for (const [match] of text.matchAll(HTTP_URL_REGEX)) {
-		const link = toExternalLink(trimSurroundingPunctuation(match))
+	for (const match of text.matchAll(HTTP_URL_REGEX)) {
+		const link = toExternalLink(trimSurroundingPunctuation(match[0], text.slice(0, match.index)))
 		if (link !== null) {
 			return link
 		}

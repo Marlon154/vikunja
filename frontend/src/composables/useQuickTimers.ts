@@ -1,10 +1,11 @@
-import {computed} from 'vue'
+import {computed, ref} from 'vue'
+import {useMutation, type MutationOptions} from '@tanstack/vue-query'
 import {useI18n} from 'vue-i18n'
 
 import {useUpdateFrontendSettingsMutation} from '@/client/queries/account'
 import {
-	useCreateTimeEntryMutation,
-	useStopTimerMutation,
+	createTimeEntryMutationOptions,
+	stopTimerMutationOptions,
 } from '@/client/queries/timeEntries'
 import {useTimeTracking} from '@/composables/useTimeTracking'
 import {resolveQuickTimers, type QuickTimer} from '@/helpers/quickTimers'
@@ -17,10 +18,28 @@ export interface TimerTarget {
 }
 
 export function useTimerActions() {
-	const createMutation = useCreateTimeEntryMutation()
-	const stopMutation = useStopTimerMutation()
+	const isSending = ref(false)
+
+	// The mutation stays pending while the lists reload, but its button already shows the new state by then.
+	function trackSending<TData, TInput, TContext>(
+		{mutationFn, ...options}: MutationOptions<TData, Error, TInput, TContext>,
+	): MutationOptions<TData, Error, TInput, TContext> {
+		return {
+			...options,
+			mutationFn: async (input, context) => {
+				isSending.value = true
+				try {
+					return await mutationFn!(input, context)
+				} finally {
+					isSending.value = false
+				}
+			},
+		}
+	}
+
+	const createMutation = useMutation(trackSending(createTimeEntryMutationOptions()))
+	const stopMutation = useMutation(trackSending(stopTimerMutationOptions()))
 	const {activeTimer} = useTimeTracking()
-	const isPending = computed(() => createMutation.isPending.value || stopMutation.isPending.value)
 
 	function isRunning({taskId = 0, projectId = 0, comment = ''}: TimerTarget): boolean {
 		const timer = activeTimer.value
@@ -32,7 +51,7 @@ export function useTimerActions() {
 
 	// The server ends whatever timer is still running.
 	function start({taskId = 0, projectId = 0, comment = ''}: TimerTarget) {
-		if (isPending.value) return
+		if (isSending.value) return
 		createMutation.mutate({
 			comment,
 			start_time: new Date().toISOString(),
@@ -42,7 +61,7 @@ export function useTimerActions() {
 	}
 
 	function stop() {
-		if (isPending.value) return
+		if (isSending.value) return
 		stopMutation.mutate(undefined)
 	}
 
@@ -55,7 +74,6 @@ export function useTimerActions() {
 	}
 
 	return {
-		isPending,
 		isRunning,
 		start,
 		stop,

@@ -189,6 +189,21 @@ describe('KanbanCard', () => {
 		expect(wrapper.getComponent(TaskPlaces).props('places')).toEqual(places)
 	})
 
+	it.each([
+		[.25, '25%'],
+		[.996, '99%'],
+		[50, '100%'],
+	])('shows a progress of %s as %s, like the bar beside it', (percent_done, text) => {
+		const wrapper = mountCard(normalizeTask({
+			id: 9,
+			project_id: 1,
+			title: 'Write thesis',
+			percent_done,
+		}))
+
+		expect(wrapper.get('.task-progress').text()).toBe(text)
+	})
+
 	it('does not load the cover while the card is off screen', async () => {
 		const wrapper = mountCard(taskWithCover)
 		await scrollCard(false)

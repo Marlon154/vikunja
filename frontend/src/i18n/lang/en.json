@@ -2479,6 +2479,7 @@
       "name": "Name",
       "namePlaceholder": "e.g. Code",
       "anyProject": "Any project",
+      "projectUnavailable": "Project not available",
       "add": "Add quick timer",
       "remove": "Remove {title}",
       "defaults": {

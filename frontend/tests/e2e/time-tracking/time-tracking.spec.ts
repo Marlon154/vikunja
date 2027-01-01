@@ -12,6 +12,7 @@ import {UserFactory} from '../../factories/user'
 import {UserProjectFactory} from '../../factories/users_project'
 import {createProjects} from '../project/prepareProjects'
 import {clickTaskAction} from '../../support/taskDetail'
+import {updateUserSettings} from '../../support/updateUserSettings'
 
 // Pick a project in the form's project picker. Waits for the project store to
 // hydrate (the sidebar shows it) before searching so the result is there.
@@ -714,6 +715,61 @@ test.describe('Time tracking', () => {
 				comment: 'Write',
 				project_id: 1,
 			})
+		})
+
+		test('keeps the project of a timer while that project is in the trash', async ({
+			authenticatedPage: page,
+			apiContext,
+			userToken,
+		}) => {
+			await ProjectFactory.create(1, {title: 'Inbox'})
+			await ProjectFactory.create(1, {
+				id: 2,
+				title: 'Thesis',
+				deleted_at: new Date().toISOString(),
+				deleted_by_id: 1,
+			}, false)
+			const timers = [
+				{
+					title: 'Code',
+					project_id: 0,
+				},
+				{
+					title: 'Review',
+					project_id: 0,
+				},
+				{
+					title: 'Review',
+					project_id: 2,
+				},
+			]
+			await updateUserSettings(apiContext, userToken, {frontend_settings: {quick_timers: timers}})
+			await page.goto('/time-tracking')
+			await expect(page.locator('.menu-container').getByText('Inbox')).toBeVisible()
+			await page.locator('[data-cy="editQuickTimers"]').click()
+
+			const editor = page.locator('[data-cy="quickTimersEditor"]')
+			const trashed = editor.locator('[data-cy="quickTimerRow"]').last()
+			await expect(trashed.getByPlaceholder('Project not available')).toBeVisible()
+			await expect(editor.getByPlaceholder('Any project')).toHaveCount(2)
+
+			// Tabbing through the project field makes it report, after a search delay of 200 ms, that it is empty.
+			await trashed.locator('[data-cy="quickTimerTitle"]').focus()
+			await page.keyboard.press('Tab')
+			await expect(trashed.getByPlaceholder('Project not available')).toBeFocused()
+			await page.waitForTimeout(400)
+			await editor.locator('[data-cy="quickTimerTitle"]').first().fill('Write')
+			await editor.locator('[data-cy="saveQuickTimers"]').click()
+			await expect(editor).not.toBeVisible()
+
+			const user = await apiContext.get('user', {headers: {Authorization: `Bearer ${userToken}`}})
+			expect((await user.json()).settings.frontend_settings.quick_timers).toEqual([
+				{
+					title: 'Write',
+					project_id: 0,
+				},
+				...timers.slice(1),
+			])
 		})
 
 		test('starts and stops a timer on a board card', async ({authenticatedPage: page, apiContext, userToken}) => {
