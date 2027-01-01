@@ -172,12 +172,18 @@ type fetchOutcome struct {
 
 func (f *fakeMicrosoft) fetch(t *testing.T, credential string, cfg map[string]any) *fetchOutcome {
 	t.Helper()
+	return f.fetchAfter(t, credential, cfg, "")
+}
+
+func (f *fakeMicrosoft) fetchAfter(t *testing.T, credential string, cfg map[string]any, cursor string) *fetchOutcome {
+	t.Helper()
 	berlin, err := time.LoadLocation("Europe/Berlin")
 	require.NoError(t, err)
 	outcome := &fetchOutcome{}
 	outcome.result, outcome.err = f.provider.Fetch(context.Background(), &models.IntegrationFetchRequest{
 		Config:     cfg,
 		Credential: credential,
+		Cursor:     cursor,
 		Location:   berlin,
 		SaveCredential: func(credential string) error {
 			outcome.saved = append(outcome.saved, credential)
@@ -301,6 +307,27 @@ func TestProvider_Fetch(t *testing.T) {
 		require.NoError(t, err)
 		assert.WithinDuration(t, time.Now(), start, time.Minute)
 		assert.Equal(t, 7*24*time.Hour, end.Sub(start))
+	})
+	t.Run("changed settings", func(t *testing.T) {
+		fake := newFakeMicrosoft(t)
+		credential := testCredential(t, valid)
+		first := fake.fetch(t, credential, map[string]any{})
+		require.NoError(t, first.err)
+		assert.False(t, first.result.SettingsChanged)
+
+		same := fake.fetchAfter(t, credential, map[string]any{"days_ahead": 30}, first.result.Cursor)
+		require.NoError(t, same.err)
+		assert.False(t, same.result.SettingsChanged)
+
+		fewerDays := fake.fetchAfter(t, credential, map[string]any{"days_ahead": 7}, first.result.Cursor)
+		require.NoError(t, fewerDays.err)
+		assert.True(t, fewerDays.result.SettingsChanged)
+
+		withPrivate := fake.fetchAfter(t, credential, map[string]any{"include_private": true}, first.result.Cursor)
+		require.NoError(t, withPrivate.err)
+		withoutPrivate := fake.fetchAfter(t, credential, map[string]any{}, withPrivate.result.Cursor)
+		require.NoError(t, withoutPrivate.err)
+		assert.True(t, withoutPrivate.result.SettingsChanged)
 	})
 	t.Run("event", func(t *testing.T) {
 		fake := newFakeMicrosoft(t)
