@@ -1341,6 +1341,7 @@
     }
   },
   "misc": {
+    "doneOfTotal": "{done} of {total}",
     "loading": "Loading…",
     "save": "Save",
     "delete": "Delete",

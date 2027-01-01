@@ -1316,6 +1316,7 @@
 		}
 	},
 	"misc": {
+		"doneOfTotal": "{done} von {total}",
 		"loading": "Wird geladen…",
 		"save": "Speichern",
 		"delete": "Löschen",
