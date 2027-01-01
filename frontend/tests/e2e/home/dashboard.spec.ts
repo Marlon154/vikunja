@@ -99,6 +99,33 @@ test.describe('Dashboard', () => {
 		await expect(page.getByTestId('dashboardSummary')).toContainText('1 done today')
 	})
 
+	test('shows how far the last viewed projects are', async ({authenticatedPage: page, currentUser}) => {
+		const project = await seedProject(currentUser.id)
+		await ProjectFactory.create(1, {
+			id: 2,
+			title: 'Nothing in here',
+			owner_id: currentUser.id,
+		}, false)
+		await TaskFactory.seed(TaskFactory.table, [1, 2, 3].map(id => task(id, project.id, currentUser.id, {
+			title: `Step ${id}`,
+			due_date: dayjs().subtract(id, 'day').toISOString(),
+			done: id === 3,
+			done_at: id === 3 ? dayjs().subtract(2, 'day').toISOString() : undefined,
+		})))
+		await page.addInitScript(() => localStorage.setItem('projectHistory', JSON.stringify([{id: 1}, {id: 2}])))
+
+		await page.goto('/')
+		const projects = page.getByTestId('projectCardGrid')
+		await expect(projects.getByRole('link', {name: 'Website relaunch 1 of 3 tasks done'})).toBeVisible()
+		await expect(projects.locator('progress')).toHaveCount(1)
+		await expect(projects.locator('progress')).toHaveAttribute('value', '33')
+		await expect(projects.getByRole('link', {name: 'Nothing in here', exact: true})).toBeVisible()
+
+		await page.getByTestId('focusNeedsNow').locator('.focus-task', {hasText: 'Step 1'})
+			.locator('.fancy-checkbox').click()
+		await expect(projects).toContainText('2 of 3')
+	})
+
 	test('keeps the chosen tab across reloads', async ({authenticatedPage: page, currentUser}) => {
 		await seedProject(currentUser.id)
 

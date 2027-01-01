@@ -152,6 +152,25 @@ test.describe('Projects', () => {
 		await expect(page.locator('main.app-content')).toContainText('This project is archived. It is not possible to create new or edit tasks for it.')
 	})
 
+	test('Should show the progress of a project on its card only when it has tasks', async ({authenticatedPage: page}) => {
+		await ProjectFactory.create(1, {id: 20, title: 'Empty project'}, false)
+		await TaskFactory.create(3, {
+			project_id: projects[0].id,
+			done: (i: number) => i < 3,
+		})
+
+		await page.goto('/projects')
+		const card = page.locator('.project-card').filter({
+			has: page.getByRole('link', {name: `${projects[0].title}, 2 of 3 tasks done`}),
+		})
+		await expect(card).toContainText('2 of 3')
+		await expect(card.locator('progress')).toHaveAttribute('value', '67')
+
+		const empty = page.locator('.project-card').filter({hasText: 'Empty project'})
+		await expect(empty).toBeVisible()
+		await expect(empty.locator('progress')).toHaveCount(0)
+	})
+
 	test('Should upload and remove a project background without stale previews', async ({authenticatedPage: page}) => {
 		const project = projects[0]
 		const projectView = `/projects/${project.id}/${project.views[0].id}`

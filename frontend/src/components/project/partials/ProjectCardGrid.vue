@@ -8,7 +8,10 @@
 			:key="`project_${item.id}_${index}`"
 			class="project-grid-item"
 		>
-			<ProjectCard :project="item" />
+			<ProjectCard
+				:project="item"
+				:progress="progress.get(item.id)"
+			/>
 		</li>
 	</ul>
 </template>
@@ -18,6 +21,8 @@ import {computed} from 'vue'
 import type {ProjectResponse} from '@/client/queries/projects'
 
 import ProjectCard from './ProjectCard.vue'
+
+import {useProjectProgress} from '@/composables/useProjectProgress'
 
 const props = withDefaults(defineProps<{
 	projects: ProjectResponse[],
@@ -29,6 +34,9 @@ const props = withDefaults(defineProps<{
 	itemLimit: false,
 	showEvenNumberOfProjects: false,
 })
+
+// Archived projects are not in it, so their cards stay without a bar.
+const progress = useProjectProgress()
 
 const filteredProjects = computed(() => {
 	return props.showArchived

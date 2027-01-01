@@ -4,6 +4,7 @@
 		:class="{
 			'has-background': Boolean(blurHashUrl || background),
 			'is-light-background': backgroundIsLight,
+			'has-progress': progress,
 		}"
 		:style="{
 			'border-inline-start': project.hex_color ? `0.25rem solid ${project.hex_color}` : undefined,
@@ -38,6 +39,17 @@
 				><Icon icon="users" /></span></span>
 			</span>
 		</div>
+		<div
+			v-if="progress"
+			class="project-progress"
+			aria-hidden="true"
+		>
+			<ProgressBar
+				:value="percentOf(progress.done_tasks, progress.total_tasks)"
+				is-thin
+			/>
+			<span>{{ $t('misc.doneOfTotal', {done: progress.done_tasks, total: progress.total_tasks}) }}</span>
+		</div>
 		<BaseButton
 			class="project-button"
 			:aria-label="buttonLabel"
@@ -70,18 +82,23 @@
 import {computed} from 'vue'
 import {useI18n} from 'vue-i18n'
 import {usePatchProjectFavoriteMutation, type ProjectResponse} from '@/client/queries/projects'
+import type {ProjectProgressResponse} from '@/client/queries/projectProgress'
 
 import BaseButton from '@/components/base/BaseButton.vue'
+import ProgressBar from '@/components/misc/ProgressBar.vue'
 import ProjectSettingsDropdown from '@/components/project/ProjectSettingsDropdown.vue'
 import {PERMISSIONS} from '@/constants/permissions'
 
 import {useProjectBackground} from '@/composables/useProjectBackground'
 import {getProjectTitle} from '@/helpers/getProjectTitle'
 import {htmlToPreviewText} from '@/helpers/htmlToPreviewText'
+import {percentOf} from '@/helpers/progress'
 import {blurHashIsLight} from '@/helpers/color/blurHashIsLight'
 
 const props = defineProps<{
 	project: ProjectResponse,
+	// Left out for a project without tasks.
+	progress?: ProjectProgressResponse,
 }>()
 
 const {background, blurHashUrl} = useProjectBackground(() => props.project)
@@ -97,10 +114,15 @@ async function toggleProjectFavorite() {
 }
 
 const {t} = useI18n()
-// The title is aria-hidden, so the shared state has to be in the link label.
-const buttonLabel = computed(() => props.project.is_shared
-	? `${props.project.title}, ${t('project.sharedWithOthers')}`
-	: props.project.title)
+// The title and the bar are aria-hidden, so what they show has to be in the link label.
+const buttonLabel = computed(() => [
+	props.project.title,
+	props.project.is_shared && t('project.sharedWithOthers'),
+	props.progress && t('project.tasksDone', {
+		done: props.progress.done_tasks,
+		total: props.progress.total_tasks,
+	}),
+].filter(Boolean).join(', '))
 
 // Keeps the icon on the same line as the last word.
 const titleParts = computed(() => {
@@ -195,9 +217,36 @@ const textOnlyDescription = computed(() => htmlToPreviewText(props.project.descr
 	-webkit-box-orient: vertical;
 }
 
+.has-progress {
+	align-content: flex-end;
+
+	.project-title {
+		max-block-size: none;
+	}
+
+	// The bar takes the room of the third line.
+	.project-title-text {
+		-webkit-line-clamp: 2;
+	}
+}
+
+.project-progress {
+	display: flex;
+	align-items: center;
+	gap: .5rem;
+	inline-size: 100%;
+	margin-block-start: .5rem;
+	font-size: .8rem;
+	line-height: 1;
+	white-space: nowrap;
+	font-variant-numeric: tabular-nums;
+	color: var(--text-muted);
+}
+
 // Fixed colours, not theme variables: the image looks the same in both themes.
 .has-background {
 	--on-image-text: hsl(0 0% 100%);
+	--on-image-track: rgb(0 0 0 / .5);
 	// Chained drop-shadows compound, hence the light values.
 	--on-image-shadow:
 		drop-shadow(0 0 2px hsl(216.9 19.1% 26.7%))
@@ -205,6 +254,7 @@ const textOnlyDescription = computed(() => htmlToPreviewText(props.project.descr
 
 	&.is-light-background {
 		--on-image-text: hsl(220.9 39.3% 11%);
+		--on-image-track: rgb(255 255 255 / .6);
 		--on-image-shadow:
 			drop-shadow(0 0 2px hsl(0 0% 100%))
 			drop-shadow(0 0 6px rgb(255 255 255 / .7));
@@ -214,10 +264,16 @@ const textOnlyDescription = computed(() => htmlToPreviewText(props.project.descr
 // Not text-shadow: the clamp's overflow would clip it.
 .has-background .project-title,
 .has-background .is-archived,
+.has-background .project-progress,
 .has-background .favorite,
 .has-background :deep(.dropdown-trigger) {
 	filter: var(--on-image-shadow);
 	color: var(--on-image-text);
+}
+
+.has-background .progress-bar {
+	--progress-value-background-color: var(--on-image-text);
+	--progress-bar-background-color: var(--on-image-track);
 }
 
 .has-background .shared-icon {
