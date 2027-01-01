@@ -51,6 +51,8 @@ const (
 	integrationMaxBackoff    = 6 * time.Hour
 
 	integrationMaxExternalIDLength = 250
+	// MySQL only stores 64 KB in the column, and nobody needs such a link.
+	integrationMaxURLLength = 2000
 )
 
 // Someone changed or deleted the integration, or another worker took over after the claim ran out.
@@ -293,6 +295,7 @@ func (p *ProjectIntegration) fetchPage(ctx context.Context, credential *string, 
 			*credential = renewed
 			return nil
 		},
+		OpenEvents: p.getOpenEventIDs,
 	})
 	if err != nil {
 		return nil, err
@@ -543,23 +546,52 @@ func (p *ProjectIntegration) linkSelectedItems(s *xorm.Session, items map[string
 	return nil
 }
 
-// completeMissingItems completes the tasks of all items which are not in the external service anymore.
-func (p *ProjectIntegration) completeMissingItems(s *xorm.Session, owner *user.User, page *IntegrationFetchResult) error {
-	present := make(map[string]bool, len(page.Tasks))
-	for _, external := range page.Tasks {
-		present[cleanExternalTask(external).ID] = true
-	}
-
+// getOpenItems returns all items which can still be completed.
+func (p *ProjectIntegration) getOpenItems(s *xorm.Session) ([]*ProjectIntegrationItem, error) {
 	items := []*ProjectIntegrationItem{}
 	err := s.Where("integration_id = ?", p.ID).
 		And(builder.In("task_id", builder.Select("id").From("tasks").Where(taskNotDeletedCond("tasks")))).
 		OrderBy("id ASC").
 		Find(&items)
+	return slices.DeleteFunc(items, func(item *ProjectIntegrationItem) bool {
+		return item.Synced.Done || item.Synced.Detached
+	}), err
+}
+
+func (p *ProjectIntegration) getOpenEventIDs() ([]string, error) {
+	s := db.NewSession()
+	defer s.Close()
+
+	items, err := p.getOpenItems(s)
+	if err != nil {
+		return nil, err
+	}
+	ids := []string{}
+	for _, item := range items {
+		if item.Synced.EndDate != 0 {
+			ids = append(ids, item.ExternalID)
+		}
+	}
+	return ids, nil
+}
+
+// completeMissingItems completes the tasks of all items which are not in the external service anymore.
+func (p *ProjectIntegration) completeMissingItems(s *xorm.Session, owner *user.User, page *IntegrationFetchResult) error {
+	present := make(map[string]bool, len(page.Tasks)+len(page.Kept))
+	for _, id := range page.Kept {
+		present[id] = true
+	}
+	for _, external := range page.Tasks {
+		present[cleanExternalTask(external).ID] = true
+	}
+
+	items, err := p.getOpenItems(s)
 	if err != nil {
 		return err
 	}
+	now := time.Now().Unix()
 	for _, item := range items {
-		if present[item.ExternalID] || item.Synced.Done || item.Synced.Detached {
+		if present[item.ExternalID] {
 			continue
 		}
 		if page.SettingsChanged {
@@ -567,6 +599,9 @@ func (p *ProjectIntegration) completeMissingItems(s *xorm.Session, owner *user.U
 			if _, err := s.ID(item.ID).Cols("synced").Update(item); err != nil {
 				return err
 			}
+			continue
+		}
+		if page.Unverified && item.Synced.EndDate > now {
 			continue
 		}
 		values := item.Synced
@@ -655,18 +690,30 @@ func cleanExternalTask(external *ExternalTask) *ExternalTask {
 		URL:         clean(external.URL),
 		Title:       strings.TrimSpace(clean(external.Title)),
 		Description: clean(external.Description),
-		StartDate:   external.StartDate,
-		EndDate:     external.EndDate,
-		DueDate:     external.DueDate,
+		StartDate:   cleanExternalDate(external.StartDate),
+		EndDate:     cleanExternalDate(external.EndDate),
+		DueDate:     cleanExternalDate(external.DueDate),
 		Done:        external.Done,
 	}
 	if cleaned.Title == "" {
 		cleaned.Title = cleaned.ID
 	}
+	if len(cleaned.URL) > integrationMaxURLLength {
+		cleaned.URL = ""
+	}
 	if title := []rune(cleaned.Title); len(title) > MaxTaskTitleLength {
 		cleaned.Title = string(title[:MaxTaskTitleLength])
 	}
 	return cleaned
+}
+
+// cleanExternalDate drops dates outside of a sane range. Databases only store some of them, and a year after 9999 can't
+// be sent as JSON, which would break every list with the task.
+func cleanExternalDate(date time.Time) time.Time {
+	if year := date.UTC().Year(); year < 1970 || year > 9998 {
+		return time.Time{}
+	}
+	return date
 }
 
 func (p *ProjectIntegration) finishSync(hasMore bool, syncErr error) error {

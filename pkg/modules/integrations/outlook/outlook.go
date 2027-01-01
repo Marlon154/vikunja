@@ -30,6 +30,7 @@ import (
 	"time"
 
 	"code.vikunja.io/api/pkg/config"
+	"code.vikunja.io/api/pkg/log"
 	"code.vikunja.io/api/pkg/models"
 	"code.vikunja.io/api/pkg/notifications"
 	"code.vikunja.io/api/pkg/utils"
@@ -40,7 +41,9 @@ import (
 const (
 	pageSize = 100
 	// All events are imported in one transaction.
-	maxEvents       = 1000
+	maxEvents = 1000
+	// Only read to find postponed events.
+	maxLaterEvents  = 5000
 	maxResponseSize = 10 << 20
 	untitledEvent   = "Outlook"
 )
@@ -184,14 +187,16 @@ func (p *Provider) Fetch(ctx context.Context, req *models.IntegrationFetchReques
 		return nil, err
 	}
 
-	events, err := p.fetchEvents(ctx, current.AccessToken, parsed.DaysAhead)
+	now := time.Now().UTC()
+	until := now.AddDate(0, 0, parsed.DaysAhead)
+	events, err := p.fetchEvents(ctx, current.AccessToken, now, until, maxEvents)
 	if errors.Is(err, errUnauthorized) && current.AccessToken == token.AccessToken {
 		// Microsoft can revoke an access token before it expires, which a new one resolves.
 		current, err = p.renewToken(ctx, req, &oauth2.Token{RefreshToken: token.RefreshToken})
 		if err != nil {
 			return nil, err
 		}
-		events, err = p.fetchEvents(ctx, current.AccessToken, parsed.DaysAhead)
+		events, err = p.fetchEvents(ctx, current.AccessToken, now, until, maxEvents)
 	}
 	if err != nil {
 		return nil, err
@@ -203,18 +208,47 @@ func (p *Provider) Fetch(ctx context.Context, req *models.IntegrationFetchReques
 		Complete:        true,
 		SettingsChanged: req.Cursor != "" && req.Cursor != string(cursor),
 	}
-	for _, e := range events {
-		// Anything Microsoft doesn't explicitly call normal stays private.
-		if e.Sensitivity != "normal" && !parsed.IncludePrivate {
-			continue
+	if err := addEvents(events, parsed, req.Location, nil, result); err != nil {
+		return nil, err
+	}
+
+	openEvents, err := req.OpenEvents()
+	if err != nil {
+		return nil, err
+	}
+	if missing := result.Missing(openEvents); len(missing) > 0 {
+		// They are postponed or deleted.
+		later, err := p.fetchEvents(ctx, current.AccessToken, until, until.AddDate(1, 0, 0), maxLaterEvents)
+		if err == nil {
+			err = addEvents(later, parsed, req.Location, missing, result)
 		}
-		task, err := e.toTask(req.Location)
 		if err != nil {
-			return nil, unavailable(err)
+			log.Warningf("[Outlook Integration] Could not look for postponed events: %s", err)
+			result.Unverified = true
 		}
-		result.Tasks = append(result.Tasks, task)
 	}
 	return result, nil
+}
+
+// addEvents adds all events to the result, or only the ones with the given ids.
+func addEvents(events []*event, parsed *settings, location *time.Location, only map[string]bool, result *models.IntegrationFetchResult) error {
+	for _, e := range events {
+		task, err := e.toTask(location)
+		if err != nil {
+			return unavailable(err)
+		}
+		switch {
+		case only != nil && !only[task.ID]:
+		// Anything Microsoft doesn't explicitly call normal stays private.
+		case e.Sensitivity != "normal" && !parsed.IncludePrivate:
+			if !task.Done {
+				result.Kept = append(result.Kept, task.ID)
+			}
+		default:
+			result.Tasks = append(result.Tasks, task)
+		}
+	}
+	return nil
 }
 
 // renewToken returns the token itself while it is still valid.
@@ -234,11 +268,10 @@ func (p *Provider) renewToken(ctx context.Context, req *models.IntegrationFetchR
 	return current, req.SaveCredential(encoded)
 }
 
-func (p *Provider) fetchEvents(ctx context.Context, accessToken string, daysAhead int) ([]*event, error) {
-	now := time.Now().UTC()
+func (p *Provider) fetchEvents(ctx context.Context, accessToken string, from time.Time, to time.Time, limit int) ([]*event, error) {
 	query := url.Values{
-		"startDateTime": {now.Format(time.RFC3339)},
-		"endDateTime":   {now.AddDate(0, 0, daysAhead).Format(time.RFC3339)},
+		"startDateTime": {from.Format(time.RFC3339)},
+		"endDateTime":   {to.Format(time.RFC3339)},
 		"$select":       {eventFields},
 		"$orderby":      {"start/dateTime"},
 		"$top":          {strconv.Itoa(pageSize)},
@@ -255,10 +288,10 @@ func (p *Provider) fetchEvents(ctx context.Context, accessToken string, daysAhea
 			return nil, err
 		}
 		events = append(events, page.events...)
-		if len(events) > maxEvents {
+		if len(events) > limit {
 			return nil, &models.IntegrationFetchError{
 				Code: models.IntegrationErrorConfig,
-				Err:  fmt.Errorf("the calendar has more than %d events in the next %d days", maxEvents, daysAhead),
+				Err:  fmt.Errorf("the calendar has more than %d events until %s", limit, to.Format(time.DateOnly)),
 			}
 		}
 		next = page.next
@@ -317,12 +350,10 @@ func (e *event) toTask(location *time.Location) (*models.ExternalTask, error) {
 	if err != nil {
 		return nil, err
 	}
-	due := start
 	if e.IsAllDay {
 		// These are dates without a timezone, and the end is the midnight after the last day.
 		start = time.Date(start.Year(), start.Month(), start.Day(), 0, 0, 0, 0, location)
 		end = time.Date(end.Year(), end.Month(), end.Day(), 0, 0, 0, 0, location).Add(-time.Minute)
-		due = end
 	}
 
 	id := e.ID
@@ -334,6 +365,7 @@ func (e *event) toTask(location *time.Location) (*models.ExternalTask, error) {
 	if strings.TrimSpace(title) == "" {
 		title = untitledEvent
 	}
+	// The due date is the end, because a running event is not overdue yet.
 	return &models.ExternalTask{
 		// The ids have no documented maximum length.
 		ID:          utils.Sha256Hex(id),
@@ -342,7 +374,7 @@ func (e *event) toTask(location *time.Location) (*models.ExternalTask, error) {
 		Description: e.description(),
 		StartDate:   start,
 		EndDate:     end,
-		DueDate:     due,
+		DueDate:     end,
 		Done:        e.IsCancelled || e.ResponseStatus.Response == "declined",
 	}, nil
 }

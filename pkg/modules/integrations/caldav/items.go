@@ -44,90 +44,158 @@ type itemReader struct {
 	includePrivate bool
 }
 
-func (r *itemReader) readEvents(data []string, now time.Time, until time.Time) ([]*models.ExternalTask, error) {
-	tasks := []*models.ExternalTask{}
-	for _, calendar := range parseCalendars(data) {
-		for _, event := range calendar.Events() {
-			if event.HasProperty(ics.ComponentPropertyRrule) || event.HasProperty(ics.ComponentPropertyRdate) {
-				return nil, configError(errNotExpanded)
-			}
-			if !r.isWanted(&event.ComponentBase) {
-				continue
-			}
-			task, err := r.eventTask(&event.ComponentBase)
-			if err != nil {
-				logSkipped(err)
-				continue
-			}
-			if task.EndDate.After(now) && task.StartDate.Before(until) {
-				tasks = append(tasks, task)
-			}
+// readEvents adds the events which start in the period, and the known ones also after it.
+func (r *itemReader) readEvents(data []string, now time.Time, until time.Time, known map[string]bool, result *models.IntegrationFetchResult) error {
+	for _, event := range readItems(data, componentEvent) {
+		if event.HasProperty(ics.ComponentPropertyRrule) || event.HasProperty(ics.ComponentPropertyRdate) {
+			return configError(errNotExpanded)
+		}
+		task, err := r.eventTask(event)
+		switch {
+		case isDone(event):
+		case err != nil:
+			keepUnreadable(event, err, result)
+		case !task.EndDate.After(now):
+		case !r.isVisible(event):
+			result.Kept = append(result.Kept, task.ID)
+		case task.StartDate.Before(until) || known[task.ID]:
+			result.Tasks = append(result.Tasks, task)
 		}
 	}
-	return tasks, nil
+	return nil
 }
 
-func (r *itemReader) readTasks(data []string) []*models.ExternalTask {
-	tasks := []*models.ExternalTask{}
-	for _, calendar := range parseCalendars(data) {
-		for _, component := range calendar.Components {
-			todo, isTodo := component.(*ics.VTodo)
-			// Apps move the date of a recurring task when it is completed. Changes to later repetitions, which
-			// are separate items with the same uid, don't matter until then.
-			if !isTodo || todo.HasProperty(ics.ComponentPropertyRecurrenceId) || !r.isWanted(&todo.ComponentBase) {
-				continue
-			}
-			task, err := r.todoTask(&todo.ComponentBase)
-			if err != nil {
-				logSkipped(err)
-				continue
-			}
-			tasks = append(tasks, task)
+func (r *itemReader) readTasks(data []string, result *models.IntegrationFetchResult) {
+	for _, todo := range readItems(data, componentTask) {
+		// Apps move the date of a recurring task when it is completed. Changes to later repetitions, which
+		// are separate items with the same uid, don't matter until then.
+		if todo.HasProperty(ics.ComponentPropertyRecurrenceId) || isDone(todo) {
+			continue
+		}
+		task, err := r.todoTask(todo)
+		switch {
+		case err != nil:
+			keepUnreadable(todo, err, result)
+		case !r.isVisible(todo):
+			result.Kept = append(result.Kept, task.ID)
+		default:
+			result.Tasks = append(result.Tasks, task)
 		}
 	}
-	return tasks
 }
 
-func parseCalendars(data []string) []*ics.Calendar {
-	calendars := make([]*ics.Calendar, 0, len(data))
+// calendarItem is an event or a task of the calendar.
+type calendarItem struct {
+	ics.ComponentBase
+	// Why the item can't be read, nil if it can.
+	broken error
+}
+
+var errIncomplete = errors.New("it is incomplete")
+
+// readItems returns all items of a kind. Unlike the parser for whole calendars, it goes on after something broken or
+// too long, because servers send all events of a series as one calendar.
+func readItems(data []string, kind string) []*calendarItem {
+	items := []*calendarItem{}
 	for _, content := range data {
-		if err := caldav.CheckVCalendarLimits(content); err != nil {
-			logSkipped(err)
-			continue
+		var item *calendarItem
+		// Items contain others, like alarms.
+		nested := 0
+		stream := ics.NewCalendarStream(strings.NewReader(content))
+		for {
+			line, _, err := stream.ReadLine()
+			if line != nil && *line != "" && !isAttachment(*line) {
+				property, lineErr := parseLine(*line)
+				switch {
+				case lineErr != nil:
+					if item != nil && nested == 0 {
+						item.broken = lineErr
+					}
+				case strings.EqualFold(property.IANAToken, "BEGIN") && strings.EqualFold(property.Value, kind):
+					item = &calendarItem{broken: errIncomplete}
+					items = append(items, item)
+					nested = 0
+				case item == nil:
+				case strings.EqualFold(property.IANAToken, "BEGIN"):
+					nested++
+				case strings.EqualFold(property.IANAToken, "END") && nested > 0:
+					nested--
+				case strings.EqualFold(property.IANAToken, "END"):
+					if errors.Is(item.broken, errIncomplete) {
+						item.broken = nil
+					}
+					item = nil
+				case nested == 0:
+					item.Properties = append(item.Properties, ics.IANAProperty{BaseProperty: *property})
+				}
+			}
+			if err != nil {
+				// The end, reading a string has no other errors.
+				break
+			}
 		}
-		calendar, err := ics.ParseCalendar(strings.NewReader(content))
-		if err != nil {
-			// The error of the parser can quote any line of a private calendar.
-			logSkipped(errors.New("it is not valid iCalendar data"))
-			continue
-		}
-		calendars = append(calendars, calendar)
 	}
-	return calendars
+	return items
 }
 
-// A single broken item must not stop the import, everyone who sends an invitation can create one.
-func logSkipped(err error) {
+// isAttachment finds what is not imported, but often longer than the limit for a line.
+func isAttachment(line ics.ContentLine) bool {
+	const name = "ATTACH"
+	return len(line) > len(name) && strings.EqualFold(string(line[:len(name)]), name) && strings.ContainsRune(":;", rune(line[len(name)]))
+}
+
+func parseLine(line ics.ContentLine) (*ics.BaseProperty, error) {
+	if err := caldav.CheckVCalendarLimits(string(line)); err != nil {
+		return nil, err
+	}
+	property, err := ics.ParseProperty(line)
+	if err != nil || property == nil {
+		// The error of the parser quotes the line, which can be private.
+		return nil, errors.New("it is not valid iCalendar data")
+	}
+	return property, nil
+}
+
+// A single broken item must not stop the import, everyone who sends an invitation can create one. But it still exists,
+// so its task must not be completed.
+func keepUnreadable(item *calendarItem, err error, result *models.IntegrationFetchResult) {
 	log.Warningf("[CalDAV Integration] Skipped an item which can't be read: %s", err)
+	if id := itemID(item); id != "" {
+		result.Kept = append(result.Kept, id)
+	}
 }
 
-// isWanted is false for everything which is done, so the sync completes its task like the one of a deleted item.
-func (r *itemReader) isWanted(item *ics.ComponentBase) bool {
+func (r *itemReader) isVisible(item *calendarItem) bool {
 	class := strings.ToUpper(text(item, ics.ComponentPropertyClass))
-	if class != "" && class != "PUBLIC" && !r.includePrivate {
-		return false
-	}
+	return class == "" || class == "PUBLIC" || r.includePrivate
+}
 
+// The sync completes the tasks of done items like those of deleted ones.
+func isDone(item *calendarItem) bool {
 	switch strings.ToUpper(text(item, ics.ComponentPropertyStatus)) {
 	case "CANCELLED", "COMPLETED":
-		return false
+		return true
 	case "":
-		return !item.HasProperty(ics.ComponentPropertyCompleted)
+		return item.HasProperty(ics.ComponentPropertyCompleted)
 	}
-	return true
+	return false
 }
 
-func (r *itemReader) eventTask(item *ics.ComponentBase) (*models.ExternalTask, error) {
+// itemID is empty for items without a uid.
+func itemID(item *calendarItem) string {
+	uid := text(item, ics.ComponentPropertyUniqueId)
+	if uid == "" {
+		return ""
+	}
+	// Tells the events of a series apart, also when one of them is moved.
+	if occurrence := text(item, ics.ComponentPropertyRecurrenceId); occurrence != "" {
+		uid += " " + occurrence
+	}
+	// Uids have no maximum length.
+	return utils.Sha256Hex(uid)
+}
+
+func (r *itemReader) eventTask(item *calendarItem) (*models.ExternalTask, error) {
 	task, err := r.baseTask(item)
 	if err != nil {
 		return nil, err
@@ -143,19 +211,19 @@ func (r *itemReader) eventTask(item *ics.ComponentBase) (*models.ExternalTask, e
 	}
 	task.StartDate = start
 	task.EndDate = end
-	task.DueDate = start
 	if allDay {
 		if !end.After(start) {
 			end = start.AddDate(0, 0, 1)
 		}
 		// The end is the midnight after the last day.
 		task.EndDate = end.Add(-time.Minute)
-		task.DueDate = task.EndDate
 	}
+	// A running event is not overdue yet.
+	task.DueDate = task.EndDate
 	return task, nil
 }
 
-func (r *itemReader) todoTask(item *ics.ComponentBase) (*models.ExternalTask, error) {
+func (r *itemReader) todoTask(item *calendarItem) (*models.ExternalTask, error) {
 	task, err := r.baseTask(item)
 	if err != nil {
 		return nil, err
@@ -187,14 +255,13 @@ func (r *itemReader) todoTask(item *ics.ComponentBase) (*models.ExternalTask, er
 	return task, nil
 }
 
-func (r *itemReader) baseTask(item *ics.ComponentBase) (*models.ExternalTask, error) {
-	uid := text(item, ics.ComponentPropertyUniqueId)
-	if uid == "" {
-		return nil, errors.New("it has no uid")
+func (r *itemReader) baseTask(item *calendarItem) (*models.ExternalTask, error) {
+	if item.broken != nil {
+		return nil, item.broken
 	}
-	// Tells the events of a series apart, also when one of them is moved.
-	if occurrence := text(item, ics.ComponentPropertyRecurrenceId); occurrence != "" {
-		uid += " " + occurrence
+	id := itemID(item)
+	if id == "" {
+		return nil, errors.New("it has no uid")
 	}
 
 	title := text(item, ics.ComponentPropertySummary)
@@ -203,8 +270,7 @@ func (r *itemReader) baseTask(item *ics.ComponentBase) (*models.ExternalTask, er
 	}
 	link := webURL(text(item, ics.ComponentPropertyUrl))
 	return &models.ExternalTask{
-		// Uids have no maximum length.
-		ID:    utils.Sha256Hex(uid),
+		ID:    id,
 		URL:   link,
 		Title: title,
 		Description: plainTextToMarkdown(
@@ -215,7 +281,7 @@ func (r *itemReader) baseTask(item *ics.ComponentBase) (*models.ExternalTask, er
 	}, nil
 }
 
-func text(item *ics.ComponentBase, property ics.ComponentProperty) string {
+func text(item *calendarItem, property ics.ComponentProperty) string {
 	found := item.GetProperty(property)
 	if found == nil {
 		return ""
@@ -228,7 +294,7 @@ func unreadable(property ics.ComponentProperty) error {
 	return fmt.Errorf("its %s is missing or invalid", property)
 }
 
-func (r *itemReader) date(item *ics.ComponentBase, property ics.ComponentProperty) (date time.Time, wholeDay bool, err error) {
+func (r *itemReader) date(item *calendarItem, property ics.ComponentProperty) (date time.Time, wholeDay bool, err error) {
 	value, err := item.GetTemporalProperty(property, ics.TimezoneMapper(r.timezone))
 	if err != nil {
 		return time.Time{}, false, unreadable(property)
@@ -241,7 +307,7 @@ func (r *itemReader) date(item *ics.ComponentBase, property ics.ComponentPropert
 	return date, wholeDay, nil
 }
 
-func (r *itemReader) endDate(item *ics.ComponentBase, property ics.ComponentProperty, start time.Time) (time.Time, error) {
+func (r *itemReader) endDate(item *calendarItem, property ics.ComponentProperty, start time.Time) (time.Time, error) {
 	if item.HasProperty(property) {
 		end, _, err := r.date(item, property)
 		return end, err

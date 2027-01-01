@@ -26,6 +26,7 @@ import (
 	"slices"
 	"time"
 
+	"code.vikunja.io/api/pkg/log"
 	"code.vikunja.io/api/pkg/models"
 	"code.vikunja.io/api/pkg/utils"
 )
@@ -105,32 +106,53 @@ func (p *Provider) Fetch(ctx context.Context, req *models.IntegrationFetchReques
 		location:       req.Location,
 		includePrivate: parsed.IncludePrivate,
 	}
+	now := p.now()
+	until := now.AddDate(0, 0, parsed.DaysAhead)
 	if slices.Contains(components, componentEvent) {
-		now := p.now()
-		until := now.AddDate(0, 0, parsed.DaysAhead)
 		// Servers guess the timezone of all-day events, so ask for a day more on both sides. The reader knows it.
 		data, err := client.events(ctx, now.AddDate(0, 0, -1), until.AddDate(0, 0, 1))
 		if err != nil {
 			return nil, err
 		}
-		events, err := reader.readEvents(data, now, until)
-		if err != nil {
+		if err := reader.readEvents(data, now, until, nil, result); err != nil {
 			return nil, err
 		}
-		result.Tasks = append(result.Tasks, events...)
 	}
 	if slices.Contains(components, componentTask) {
 		data, err := client.tasks(ctx)
 		if err != nil {
 			return nil, err
 		}
-		result.Tasks = append(result.Tasks, reader.readTasks(data)...)
+		reader.readTasks(data, result)
 	}
 
 	if len(result.Tasks) > maxItems {
 		return nil, configError(fmt.Errorf("the calendar has more than %d events and tasks to import", maxItems))
 	}
+	if slices.Contains(components, componentEvent) {
+		openEvents, err := req.OpenEvents()
+		if err != nil {
+			return nil, err
+		}
+		if missing := result.Missing(openEvents); len(missing) > 0 {
+			addPostponed(ctx, client, reader, until, missing, result)
+		}
+	}
 	return result, nil
+}
+
+// addPostponed looks for missing events after the period. Otherwise they would count as deleted.
+func addPostponed(ctx context.Context, client *calendarClient, reader *itemReader, until time.Time, missing map[string]bool, result *models.IntegrationFetchResult) {
+	data, err := client.events(ctx, until.AddDate(0, 0, -1), until.AddDate(1, 0, 0))
+	if err == nil {
+		// Nothing starts before the zero time, so this only adds the missing ones.
+		err = reader.readEvents(data, until, time.Time{}, missing, result)
+	}
+	if err != nil {
+		// Can be too much for the server or the size limit, which must not stop the import.
+		log.Warningf("[CalDAV Integration] Could not look for postponed events: %s", err)
+		result.Unverified = true
+	}
 }
 
 func (*Provider) componentsToImport(ctx context.Context, client *calendarClient, parsed *settings) ([]string, error) {

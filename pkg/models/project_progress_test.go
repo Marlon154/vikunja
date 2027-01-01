@@ -73,6 +73,20 @@ func TestGetProjectsProgress(t *testing.T) {
 		assert.Equal(t, int64(3660), progress[1].OpenDuration)
 		assert.True(t, progress[1].NextDueDate.Equal(time.Date(2018, 11, 30, 22, 25, 24, 0, time.UTC)), progress[1].NextDueDate)
 	})
+	t.Run("overdue in any timezone of the server", func(t *testing.T) {
+		original := time.Local                      //nolint:gosmopolitan // simulates a server with another timezone
+		t.Cleanup(func() { time.Local = original }) //nolint:gosmopolitan // simulates a server with another timezone
+		for _, offset := range []int{-10, 10} {
+			db.LoadAndAssertFixtures(t)
+			time.Local = time.FixedZone("test", offset*60*60) //nolint:gosmopolitan // simulates a server with another timezone
+			before := get(t, user1, 1)[1].OverdueTasks
+			update(t, 3, &Task{DueDate: time.Now().Add(-time.Hour)}, "due_date")
+			update(t, 4, &Task{DueDate: time.Now().Add(time.Hour)}, "due_date")
+
+			// Task 3 is overdue now, task 4 is due later.
+			assert.Equal(t, before+1, get(t, user1, 1)[1].OverdueTasks, "offset %d", offset)
+		}
+	})
 	t.Run("upcoming tasks are not overdue, a null done is open", func(t *testing.T) {
 		db.LoadAndAssertFixtures(t)
 		due := time.Now().Add(time.Hour).Truncate(time.Second)

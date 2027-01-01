@@ -119,6 +119,9 @@ type IntegrationFetchRequest struct {
 	// SaveCredential replaces the stored credential, for services which renew it. Call it before using the
 	// new credential, so it is not lost when the sync fails afterwards.
 	SaveCredential func(credential string) error
+	// OpenEvents returns the ids of all imported items with an end date which are not done. Providers which only
+	// read a period have to look for the missing ones later in the calendar, because their event can be postponed.
+	OpenEvents func() ([]string, error)
 }
 
 // IntegrationFetchResult is one page of external items. It is saved in one transaction together with the
@@ -130,11 +133,32 @@ type IntegrationFetchResult struct {
 	// HasMore makes the sync ask for the next page right away.
 	HasMore bool
 	// Complete means Tasks are all items which currently match, not only changed ones. Tasks of items which are
-	// missing get completed. It can't be combined with HasMore.
+	// missing get completed, except for those in Kept. It can't be combined with HasMore.
 	Complete bool
+	// Kept are the ids of items which still exist, but can't or must not be imported, for example because they are
+	// broken or private. With a Complete result, tasks which were imported from them before are left as they are.
+	Kept []string
+	// Unverified means the provider could not find out whether missing events were postponed. Tasks of those which
+	// did not end yet are left as they are until the next sync.
+	Unverified bool
 	// SettingsChanged means the previous sync used other settings. Items missing from a Complete result may
 	// just not match the new ones, so their tasks are left alone until the items are back.
 	SettingsChanged bool
+}
+
+// Missing returns which of the ids are not in the result.
+func (r *IntegrationFetchResult) Missing(ids []string) map[string]bool {
+	missing := make(map[string]bool, len(ids))
+	for _, id := range ids {
+		missing[id] = true
+	}
+	for _, task := range r.Tasks {
+		delete(missing, task.ID)
+	}
+	for _, id := range r.Kept {
+		delete(missing, id)
+	}
+	return missing
 }
 
 // ExternalTask is an item of an external service which becomes a task.
