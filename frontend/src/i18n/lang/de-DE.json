@@ -1288,7 +1288,7 @@
 		},
 		"sequence": {
 			"title": "Unteraufgaben einplanen?",
-			"text": "„{task}“ hat {count} Unteraufgabe ohne Datum. Sie kann statt der Aufgabe hier eingeplant werden. | „{task}“ hat {count} Unteraufgaben ohne Datum. Sie können statt der Aufgabe hier nacheinander eingeplant werden.",
+			"text": "„{task}“ hat {count} Unteraufgabe, die noch nicht eingeplant ist. Sie kann statt der Aufgabe hier eingeplant werden. | „{task}“ hat {count} Unteraufgaben, die noch nicht eingeplant sind. Sie können statt der Aufgabe hier nacheinander eingeplant werden.",
 			"plan": "Unteraufgabe einplanen | {count} Unteraufgaben einplanen",
 			"saved": "{count} Unteraufgabe eingeplant. | {count} Unteraufgaben eingeplant."
 		},

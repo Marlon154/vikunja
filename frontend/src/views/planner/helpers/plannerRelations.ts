@@ -138,7 +138,7 @@ export function orderByPrerequisites(tasks: readonly TaskResponse[]): TaskRespon
 }
 
 /**
- * The open work below a task that has no dates yet, in the order to do it. A subtask with open
+ * The open work below a task that is not planned yet, in the order to do it. A subtask with open
  * subtasks of its own stands for those.
  */
 export function unplannedSubtasks(parent: TaskResponse, find: TaskLookup): TaskResponse[] {
@@ -152,8 +152,8 @@ export function unplannedSubtasks(parent: TaskResponse, find: TaskLookup): TaskR
 			if (subtasksOf(child).some(below => !below.done)) {
 				return collect(child)
 			}
-			const isDated = [child.start_date, child.end_date, child.due_date].some(date => parseDateOrNull(date))
-			return isDated ? [] : [child]
+			const isPlanned = [child.start_date, child.end_date].some(date => parseDateOrNull(date))
+			return isPlanned ? [] : [child]
 		})
 	}
 	return orderByPrerequisites(collect(parent))

@@ -1312,7 +1312,7 @@
     },
     "sequence": {
       "title": "Plan the subtasks?",
-      "text": "\"{task}\" has {count} subtask without a date. It can go here instead of the task. | \"{task}\" has {count} subtasks without a date. They can go here one after another instead of the task.",
+      "text": "\"{task}\" has {count} subtask that is not planned yet. It can go here instead of the task. | \"{task}\" has {count} subtasks that are not planned yet. They can go here one after another instead of the task.",
       "plan": "Plan the subtask | Plan {count} subtasks",
       "saved": "Planned {count} subtask. | Planned {count} subtasks."
     },
