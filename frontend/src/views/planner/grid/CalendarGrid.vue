@@ -149,7 +149,7 @@
 			class="grid-body"
 			role="group"
 			tabindex="0"
-			:aria-label="$t('planner.a11y.gridLabel')"
+			:aria-label="hasPlannerKeys ? $t('planner.a11y.gridLabel') : $t('planner.a11y.gridLabelCursor')"
 			@focus="slotCursor.onFocus"
 			@blur="slotCursor.onBlur"
 			@keydown.self="slotCursor.onKeydown"
@@ -225,6 +225,7 @@ import {
 	ALL_DAY_DROP_TARGET,
 	PLANNER_DRAG_FROM_DAY,
 	PLANNER_FOLD_HOVER,
+	PLANNER_KEYBOARD,
 	PLANNER_OPEN_DAYS,
 	PLANNER_PLACEMENT,
 	PLANNER_QUICK_DONE,
@@ -279,6 +280,8 @@ const projectList = useProjects()
 const quickDone = inject(PLANNER_QUICK_DONE, null)
 const relations = inject(PLANNER_RELATIONS, null)
 const placement = inject(PLANNER_PLACEMENT, null)
+// A and I are the planner's own keys; the grid is on the overview as well.
+const hasPlannerKeys = inject(PLANNER_KEYBOARD, null) !== null
 const access = usePlannerAccess()
 const {chipEditable, chipReadOnly, chipLabel, chipConflict} = useChipAccess()
 const {store: timeFormat} = useTimeFormat()

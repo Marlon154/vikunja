@@ -120,4 +120,11 @@ describe('deadlineForPlan', () => {
 	it('goes to the end of the plan when its own time of day comes before', () => {
 		expect(deadlineForPlan({start_date: at(16, 9), end_date: at(16, 11), due_date: at(14, 10)})).toEqual(at(16, 11))
 	})
+
+	it('stays on the day of a slot until midnight', () => {
+		const slot = {start_date: at(15, 22), end_date: at(16)}
+		const due = deadlineForPlan({...slot, due_date: at(14, 17)})
+		expect(due).toEqual(at(15, 23, 59))
+		expect(planEndsAfterDeadline({...slot, due_date: due})).toBe(false)
+	})
 })

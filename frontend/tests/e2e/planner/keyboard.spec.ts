@@ -1,10 +1,11 @@
 import {test, expect} from '../../support/fixtures'
-import type {APIRequestContext, Locator, Page} from '@playwright/test'
+import type {APIRequestContext, Locator, Page, Request} from '@playwright/test'
 import dayjs from 'dayjs'
 
 import {TaskFactory} from '../../factories/task'
 import {ProjectFactory} from '../../factories/project'
 import {ProjectViewFactory} from '../../factories/project_view'
+import {TaskRelationFactory} from '../../factories/task_relation'
 import {UserFactory} from '../../factories/user'
 import {UserProjectFactory} from '../../factories/users_project'
 import {seedPlannerSettings} from '../../support/plannerSettings'
@@ -20,6 +21,7 @@ async function storedTask(apiContext: APIRequestContext, token: string, id: numb
 		end: task.end_date.startsWith('0001') ? null : dayjs(task.end_date).format('YYYY-MM-DD HH:mm'),
 		due: task.due_date.startsWith('0001') ? null : dayjs(task.due_date).format('YYYY-MM-DD HH:mm'),
 		duration: task.duration,
+		done: task.done,
 	}
 }
 
@@ -103,6 +105,42 @@ test.describe('Planner with the keyboard', () => {
 
 		await expect(page).toHaveURL(/\/tasks\/902/)
 		await expect.poll(async () => (await storedTask(apiContext, userToken, 902)).start).toBe('2027-03-10 10:30')
+	})
+
+	test('a move and marking the task done right after it are both kept', async ({authenticatedPage: page, apiContext, userToken}) => {
+		await TaskFactory.create(1, {id: 913, title: 'Return the books', project_id: 1, start_date: at('10:00'), end_date: at('11:00')}, false)
+		await page.goto(`/planner?date=${DAY}&mode=week`)
+		await blockOn(page, 'Return the books').focus()
+		const isPatch = (request: Request) => request.method() === 'PATCH' && request.url().includes('/tasks/913')
+		const order: string[] = []
+		page.on('request', request => isPatch(request) && order.push('sent'))
+		page.on('requestfinished', request => isPatch(request) && order.push('answered'))
+
+		await press(page, 'ArrowDown', 't')
+
+		// The server writes the whole task back, so two at once would undo each other.
+		await expect.poll(() => order).toEqual(['sent', 'answered', 'sent', 'answered'])
+		expect((await storedTask(apiContext, userToken, 913))).toMatchObject({start: '2027-03-10 10:30', done: true})
+	})
+
+	test('delete on a subtask of a collapsed parent moves the focus to the parent', async ({authenticatedPage: page}) => {
+		await TaskFactory.create(1, {id: 914, title: 'Renovate', project_id: 1}, false)
+		await TaskFactory.create(1, {id: 915, title: 'Buy paint', project_id: 1, start_date: at('10:00'), end_date: at('11:00')}, false)
+		await TaskRelationFactory.truncate()
+		await TaskRelationFactory.seed(TaskRelationFactory.table, [
+			{id: 1, task_id: 915, other_task_id: 914, relation_kind: 'parenttask', created_by_id: 1, created: new Date().toISOString()},
+			{id: 2, task_id: 914, other_task_id: 915, relation_kind: 'subtask', created_by_id: 1, created: new Date().toISOString()},
+		])
+		await page.addInitScript(() => localStorage.setItem('collapsedSubtasks', '[914]'))
+		await page.goto(`/planner?date=${DAY}&mode=week`)
+		await blockOn(page, 'Buy paint').focus()
+
+		const save = saved(page, 915)
+		await press(page, 'Delete')
+		await save
+
+		await expect(page.locator('.sidebar-task')).toHaveCount(1)
+		await expect(page.locator('.sidebar-task', {hasText: 'Renovate'})).toBeFocused()
 	})
 
 	test('delete unschedules a block, keeps its deadline and moves the focus to its sidebar row', async ({authenticatedPage: page, apiContext, userToken}) => {

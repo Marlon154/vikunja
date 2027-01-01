@@ -1312,7 +1312,7 @@
     },
     "sequence": {
       "title": "Plan the subtasks?",
-      "text": "\"{task}\" has {count} subtask without a date. It can go here instead of the task. | \"{task}\" has {count} subtasks without a date. They can go here one after another instead of the task.",
+      "text": "\"{task}\" has {count} subtask that is not planned yet. It can go here instead of the task. | \"{task}\" has {count} subtasks that are not planned yet. They can go here one after another instead of the task.",
       "plan": "Plan the subtask | Plan {count} subtasks",
       "saved": "Planned {count} subtask. | Planned {count} subtasks."
     },
@@ -1367,6 +1367,7 @@
       "taskScheduledAllDay": "{task} scheduled all day on {date}",
       "taskUnscheduled": "{task} is now unscheduled",
       "gridLabel": "Calendar grid. Arrow keys move the slot cursor, Shift with up or down resizes it, Enter opens the task under it or creates one, A creates a task and I schedules an existing one.",
+      "gridLabelCursor": "Calendar grid. Arrow keys move the slot cursor, Shift with up or down resizes it, Enter opens the task under it or creates one.",
       "cursorAt": "{slot}, {minutes} minutes",
       "insertPick": "Pick a task to schedule for {slot}. Enter schedules it, Escape cancels.",
       "insertCancelled": "Scheduling cancelled",

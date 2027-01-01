@@ -1,5 +1,5 @@
-import {beforeEach, describe, expect, it, vi} from 'vitest'
-import {QueryClient, QueryObserver} from '@tanstack/vue-query'
+import {beforeEach, describe, expect, it, onTestFinished, vi} from 'vitest'
+import {onlineManager, QueryClient, QueryObserver} from '@tanstack/vue-query'
 import {normalizeTask, taskKeys, tasksQuery} from './tasks'
 import {
 	bucketKeys,
@@ -25,7 +25,9 @@ import {
 import {trashKeys} from './trash'
 import {timeEntryKeys} from './timeEntries'
 import type {Task, PaginatedTask} from '@/client/generated'
-import {success} from '@/message'
+import {error, success} from '@/message'
+import {assertClientRequestContext, isClientRequestContextCurrent} from '@/client/requestContext'
+import {OfflineError} from '@/client/offline/network'
 
 const sdk = vi.hoisted(() => ({
 	bucketsList: vi.fn(),
@@ -302,6 +304,101 @@ describe('task mutations', () => {
 		expect(sdk.patchTasksRead).toHaveBeenCalledWith({path: {task: 3}, body: [
 			{op: 'add', path: '/start_date', value: at(15, 9)},
 		]})
+	})
+
+	it('fails at once offline instead of waiting to fetch the tasks a query stands for', async () => {
+		const offline = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+		onlineManager.setOnline(false)
+		onTestFinished(() => {
+			onlineManager.setOnline(true)
+			offline.mockRestore()
+		})
+		const client = new QueryClient({defaultOptions: {mutations: {networkMode: 'always'}}})
+
+		await expect(client.getMutationCache()
+			.build(client, bulkUpdateTasksMutationOptions())
+			.execute({
+				target: {kind: 'query', selector: {project_id: 1, project_view_id: 2}, total: 60},
+				values: {due_date: '2026-12-16T17:00:00Z'},
+			}),
+		).rejects.toBeInstanceOf(OfflineError)
+		expect(error).toHaveBeenCalledOnce()
+		expect(sdk.tasksBulkUpdate).not.toHaveBeenCalled()
+	})
+
+	describe('several updates at a time', () => {
+		// Holds every request until the test answers it.
+		function holdPatches() {
+			const held: {task: number, path: string, resolve: () => void, reject: (cause: Error) => void}[] = []
+			sdk.patchTasksRead.mockImplementation(({path, body}) => new Promise((resolve, reject) => held.push({
+				task: path.task,
+				path: body[0].path,
+				resolve: () => resolve({data: {id: path.task}}),
+				reject,
+			})))
+			return held
+		}
+
+		const update = (client: QueryClient, task: Task & {id: number}) => client.getMutationCache()
+			.build(client, updateTaskMutationOptions(true))
+			.execute(task)
+
+		it('sends one for the same task only after the one before is answered', async () => {
+			const held = holdPatches()
+			const client = new QueryClient()
+			const saves = [
+				update(client, {id: 1, start_date: '2026-12-14T09:00:00Z'}),
+				update(client, {id: 1, done: true}),
+				update(client, {id: 1, priority: 3}),
+				update(client, {id: 2, done: true}),
+			]
+			await vi.waitFor(() => expect(held).toHaveLength(2))
+			expect(held.map(({task, path}) => [task, path])).toEqual([[1, '/start_date'], [2, '/done']])
+
+			held[0].resolve()
+			await vi.waitFor(() => expect(held).toHaveLength(3))
+			expect(held[2]).toMatchObject({task: 1, path: '/done'})
+
+			held[2].resolve()
+			await vi.waitFor(() => expect(held).toHaveLength(4))
+			expect(held[3]).toMatchObject({task: 1, path: '/priority'})
+
+			held[1].resolve()
+			held[3].resolve()
+			await Promise.all(saves)
+		})
+
+		it('sends the next one after one that failed', async () => {
+			const held = holdPatches()
+			const client = new QueryClient()
+			const failed = update(client, {id: 1, start_date: '2026-12-14T09:00:00Z'}).catch((cause: Error) => cause.message)
+			const saved = update(client, {id: 1, done: true})
+			await vi.waitFor(() => expect(held).toHaveLength(1))
+
+			held[0].reject(new Error('not saved'))
+			await vi.waitFor(() => expect(held).toHaveLength(2))
+			held[1].resolve()
+
+			expect(await failed).toBe('not saved')
+			await expect(saved).resolves.toEqual({id: 1})
+		})
+
+		it('does not send a waiting one for somebody else', async () => {
+			const held = holdPatches()
+			const client = new QueryClient()
+			const first = update(client, {id: 1, start_date: '2026-12-14T09:00:00Z'}).catch(() => 'aborted')
+			const second = update(client, {id: 1, done: true}).catch(() => 'aborted')
+			await vi.waitFor(() => expect(held).toHaveLength(1))
+
+			vi.mocked(assertClientRequestContext).mockImplementation(() => {
+				throw new Error('identity changed')
+			})
+			vi.mocked(isClientRequestContextCurrent).mockReturnValue(false)
+			held[0].resolve()
+
+			expect(await Promise.all([first, second])).toEqual(['aborted', 'aborted'])
+			expect(held).toHaveLength(1)
+		})
 	})
 
 	it('refreshes cached tasks and lists after a bulk update', async () => {

@@ -101,6 +101,17 @@ describe('unplannedSubtasks', () => {
 		expect(unplannedSubtasks(parent, find).map(({id}) => id)).toEqual([3, 2])
 	})
 
+	it('takes a subtask that only has a due date, as that does not plan it', () => {
+		const parent = task(1, {related_tasks: {subtask: [{id: 2}, {id: 3}, {id: 4}]}})
+		const due = at(18, '12:00').toISOString()
+		const find = lookup(
+			task(2, {due_date: due}),
+			task(3, {start_date: at(14, '9:00').toISOString(), due_date: due}),
+			task(4, {end_date: at(14, '9:00').toISOString()}),
+		)
+		expect(unplannedSubtasks(parent, find).map(({id}) => id)).toEqual([2])
+	})
+
 	it('goes down to the subtasks of subtasks, and stops at a loop', () => {
 		const parent = task(1, {related_tasks: {subtask: [{id: 2}, {id: 3}]}})
 		const find = lookup(task(2, {related_tasks: {subtask: [{id: 4}, {id: 1}]}}), task(3), task(4))

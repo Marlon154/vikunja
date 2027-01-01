@@ -51,7 +51,7 @@ import {moveTaskTo} from '@/helpers/taskDates'
 import type {RelationEdge} from '@/helpers/taskRelations'
 import {translatedError} from '@/message'
 import {parseDateOrNull} from '@/helpers/parseDateOrNull'
-import {isBrowserOffline} from '@/client/offline/network'
+import {isBrowserOffline, OfflineError} from '@/client/offline/network'
 import {queueTaskCreates, queueTaskUpdate, sendQueuedChangesFirst} from '@/client/offline/outbox'
 import {taskPatchBody, taskWriteBody} from './taskWrite'
 import {sortTaskPlaces} from '@/helpers/places'
@@ -140,15 +140,32 @@ export function createTaskMutationOptions() {
 	})
 }
 
+// The server reads the whole task, applies the patch and writes the task back, so of two patches at
+// the same time one is lost. The next one for a task waits for the answer to the one before.
+const updatesInFlight = new Map<number, Promise<unknown>>()
+
+async function afterUpdateInFlight<T>(taskId: number, send: () => Promise<T>): Promise<T> {
+	// Whether the one before was saved or failed, its own caller hears about it.
+	const sent = updatesInFlight.get(taskId)?.then(send, send) ?? send()
+	updatesInFlight.set(taskId, sent)
+	try {
+		return await sent
+	} finally {
+		if (updatesInFlight.get(taskId) === sent) updatesInFlight.delete(taskId)
+	}
+}
+
 export function updateTaskMutationOptions(optimistic = false) {
 	return contextMutationOptions({
-		mutationFn: async (task: Task & Required<Pick<Task, 'id'>>, {client}): Promise<Task> => {
-			if (isBrowserOffline()) return queueTaskUpdate(task, client)
-			return (await patchTasksRead({
-				path: {task: await sendQueuedChangesFirst(task.id, client)},
-				body: taskPatchBody(task),
-			})).data
-		},
+		mutationFn: (task: Task & Required<Pick<Task, 'id'>>, {client, request}): Promise<Task> =>
+			afterUpdateInFlight(task.id, async () => {
+				assertClientRequestContext(request)
+				if (isBrowserOffline()) return queueTaskUpdate(task, client)
+				return (await patchTasksRead({
+					path: {task: await sendQueuedChangesFirst(task.id, client)},
+					body: taskPatchBody(task),
+				})).data
+			}),
 		optimistic: optimistic ? {
 			queryKeys: ({id}, client) => taskQueryKeys(client, id),
 			// Offline the queue answers at once, and it diffs the edit against the cache it would overwrite.
@@ -245,6 +262,9 @@ async function movePlansAlong(before: TaskResponse[], due: Date): Promise<Map<nu
 export function bulkUpdateTasksMutationOptions() {
 	return contextMutationOptions({
 		mutationFn: async ({target, values, labelChanges, tasks}: BulkUpdateTasksInput, {client}): Promise<Task[]> => {
+			// Offline a query waits for the connection, so fetching the tasks below would hang and then
+			// send the change whenever that is back.
+			if (isBrowserOffline()) throw new OfflineError()
 			const {assignees} = values
 			const due = parseDateOrNull(values.due_date)
 			const before = due && target.kind === 'query'

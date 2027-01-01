@@ -92,10 +92,16 @@ export function moveTask(task: TaskDates, days: number): MovedDates {
 	return moved
 }
 
+/** Whole calendar days from one day to another, whatever their times of day. */
+export function daysBetween(from: Date | dayjs.Dayjs, to: Date | dayjs.Dayjs): number {
+	// Rounded, as a day begins at 01:00 where the clocks change at midnight.
+	return Math.round(dayjs(to).startOf('day').diff(dayjs(from).startOf('day'), 'day', true))
+}
+
 /** Moves the whole task so that it is due at `due`, for the api. A task without a deadline only gets one. */
 export function moveTaskTo(task: TaskDates, due: Date) {
 	const current = parseDateOrNull(task.due_date)
-	const days = current ? dayjs(due).startOf('day').diff(dayjs(current).startOf('day'), 'day') : 0
+	const days = current ? daysBetween(current, due) : 0
 	const {start_date, end_date} = days === 0 ? {} as MovedDates : moveTask(task, days)
 	return {
 		...(start_date && {start_date: start_date.toISOString()}),
@@ -129,7 +135,10 @@ export function deadlineForPlan(task: TaskDates): Date | null {
 		.second(due.getSeconds())
 		.millisecond(due.getMilliseconds())
 		.toDate()
-	return !plan.wholeDay && plan.last.isAfter(dueDeadline(sameTime))
-		? parseDateOrNull(task.end_date ?? task.start_date)
-		: sameTime
+	if (plan.wholeDay || !plan.last.isAfter(dueDeadline(sameTime))) {
+		return sameTime
+	}
+	const end = parseDateOrNull(task.end_date ?? task.start_date)
+	// Due at midnight would mean all of the day which begins then.
+	return end && minutesOfDay(end) === 0 ? plan.last.startOf('minute').toDate() : end
 }
