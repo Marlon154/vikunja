@@ -17,8 +17,10 @@ const field = (page: Page) => page.locator('.task-view .property-places')
 const chips = (page: Page) => field(page).locator('.place-chip')
 const picker = (page: Page) => field(page).getByRole('combobox')
 
+// Right after minutes it is no position but a timestamp, such as 10:20:48.131Z.
+const POSITION = /(?<!\d:)(?:48\.13|11\.57)|Marienplatz/
 // What only the owner may know about SUPERMARKET.
-const SECRETS = /latitude|longitude|radius|spots|48\.13|11\.57|Marienplatz/
+const SECRETS = new RegExp(`latitude|longitude|radius|spots|${POSITION.source}`)
 
 test.describe('Places of a task', () => {
 	test.beforeEach(async () => {
@@ -43,7 +45,7 @@ test.describe('Places of a task', () => {
 		await field(page).getByRole('option', {name: 'Supermarket'}).click()
 		expect((await attached).ok()).toBe(true)
 		await expect(chips(page).filter({hasText: 'Supermarket'})).toBeVisible()
-		expect(sent.filter(request => /48\.13|11\.57|Marienplatz/.test(request))).toEqual([])
+		expect(sent.filter(request => POSITION.test(request))).toEqual([])
 
 		await page.reload()
 		await expect(chips(page)).toHaveText('Supermarket')
@@ -298,7 +300,7 @@ test.describe('Places on a shared task', () => {
 			const bodies = (await Promise.all(received)).join('\n')
 			expect(bodies).toContain('Buy milk')
 			expect(bodies).not.toContain('Supermarket')
-			expect(bodies).not.toMatch(/latitude|48\.13|Marienplatz/)
+			expect(bodies).not.toMatch(SECRETS)
 			expect(sent.filter(request => request.split('\n')[1].includes('/places'))
 				.filter(request => request.split('\n')[1].includes('/api/'))).toEqual([])
 		})
