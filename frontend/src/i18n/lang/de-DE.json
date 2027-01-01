@@ -2396,7 +2396,7 @@
 			"help": "Starte einen Timer mit einem Klick, ganz ohne Aufgabe. Ein Timer ohne Projekt bucht auf das Projekt, in dem du ihn startest.",
 			"name": "Name",
 			"namePlaceholder": "z. B. Coden",
-			"anyProject": "Jedes Projekt",
+			"anyProject": "Beliebiges Projekt",
 			"add": "Schnelltimer hinzufügen",
 			"remove": "{title} entfernen",
 			"defaults": {
