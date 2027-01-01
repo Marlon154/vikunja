@@ -307,7 +307,7 @@
 										:date="t.end_date"
 									/>
 									<td v-if="activeColumns.percentDone">
-										{{ t.percent_done * 100 }}%
+										{{ toPercent(t.percent_done) }}%
 									</td>
 									<DateTableCell
 										v-if="activeColumns.doneAt"
@@ -392,6 +392,7 @@ import {PERMISSIONS as Permissions} from '@/constants/permissions'
 import {useTaskSelection} from '@/composables/useTaskSelection'
 import {useMatchingTasks} from '@/composables/useTasks'
 import {eventToShortcutString} from '@/helpers/shortcut'
+import {toPercent} from '@/helpers/progress'
 
 const props = defineProps<{
 	isLoadingProject: boolean,

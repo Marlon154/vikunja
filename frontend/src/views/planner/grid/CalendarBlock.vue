@@ -47,7 +47,7 @@
 			<span
 				v-if="occurrence.task.percent_done > 0"
 				class="block-percent"
-			>{{ Math.round(occurrence.task.percent_done * 100) }}%</span>
+			>{{ toPercent(occurrence.task.percent_done) }}%</span>
 			<PlannerRelationMarks
 				v-if="!isBusy"
 				:task="occurrence.task"
@@ -99,6 +99,7 @@ import dayjs from 'dayjs'
 
 import {useProjects} from '@/composables/useProjects'
 import {getTextColor} from '@/helpers/color/getTextColor'
+import {toPercent} from '@/helpers/progress'
 import {formatDuration} from '@/helpers/time/taskDuration'
 import {isEditorContentEmpty} from '@/helpers/editorContentEmpty'
 import PriorityLabel from '@/components/tasks/partials/PriorityLabel.vue'

@@ -6,6 +6,8 @@
 		<svg
 			width="12"
 			height="12"
+			role="img"
+			:aria-label="$t('task.checklistProgress', {...checklist})"
 			:class="{'is-all-done': allDone}"
 		>
 			<circle
@@ -26,7 +28,7 @@
 				r="5"
 			/>
 		</svg>
-		<span>{{ label }}</span>
+		<span aria-hidden="true">{{ label }}</span>
 	</span>
 </template>
 

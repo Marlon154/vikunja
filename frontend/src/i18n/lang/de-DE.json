@@ -1605,6 +1605,7 @@
 		"undo": "Rückgängig",
 		"checklistTotal": "{checked} von {total} Aufgaben",
 		"checklistAllDone": "{total} Aufgaben",
+		"checklistProgress": "Checkliste: {checked} von {total} erledigt",
 		"show": {
 			"titleCurrent": "Aktuelle Aufgaben",
 			"noDates": "Aufgaben ohne Datum anzeigen",

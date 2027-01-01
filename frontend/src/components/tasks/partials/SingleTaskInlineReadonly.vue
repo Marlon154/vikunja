@@ -99,14 +99,11 @@
 
 		<ChecklistSummary :task="task" />
 
-		<progress
+		<ProgressBar
 			v-if="(task.percent_done ?? 0) > 0"
-			class="progress is-small"
 			:value="(task.percent_done ?? 0) * 100"
-			max="100"
-		>
-			{{ (task.percent_done ?? 0) * 100 }}%
-		</progress>
+			is-small
+		/>
 	</div>
 </template>
 
@@ -125,6 +122,7 @@ import ChecklistSummary from '@/components/tasks/partials/ChecklistSummary.vue'
 import OverdueIndicator from '@/components/tasks/partials/OverdueIndicator.vue'
 
 import ColorBubble from '@/components/misc/ColorBubble.vue'
+import ProgressBar from '@/components/misc/ProgressBar.vue'
 
 import {formatDisplayDate, formatISO, formatDateLong} from '@/helpers/time/formatDate'
 
@@ -183,6 +181,12 @@ const project = computed(() => projectList.projects[props.task.project_id ?? 0])
 		color: var(--grey-400);
 		font-size: .9rem;
 		white-space: nowrap;
+	}
+
+	.progress-bar {
+		@media screen and (min-width: $tablet) {
+			margin-inline-start: .5rem;
+		}
 	}
 
 	.avatar {

@@ -50,6 +50,22 @@ test.describe('Project View Table', () => {
 		await expect(page.locator('.project-table table.table th').filter({hasText: /^Done$/})).not.toBeVisible()
 	})
 
+	test('Should show the progress as a whole percentage', async ({authenticatedPage: page}) => {
+		await createProjects(1)
+		// 0.29 * 100 is 28.999999999999996.
+		const [task] = await TaskFactory.create(1, {
+			project_id: 1,
+			percent_done: 0.29,
+		})
+		await page.goto('/projects/1/3')
+		await page.getByRole('button', {name: 'Columns', exact: true}).click()
+		await page.locator('.columns-filter').getByText('Progress', {exact: true}).click()
+		await page.getByRole('button', {name: 'Columns', exact: true}).click()
+
+		await expect(page.locator('.project-table tbody tr').filter({hasText: task.title})
+			.getByRole('cell', {name: '29%', exact: true})).toBeVisible()
+	})
+
 	test('Should show every priority for open and completed tasks', async ({authenticatedPage: page}) => {
 		await createProjects(1)
 		const priorities = ['Unset', 'Low', 'Medium', 'High', 'Urgent', 'DO NOW']
