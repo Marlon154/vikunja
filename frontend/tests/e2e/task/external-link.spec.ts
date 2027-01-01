@@ -1,4 +1,5 @@
 import {devices, type Locator, type Page} from '@playwright/test'
+import dayjs from 'dayjs'
 
 import {test, expect} from '../../support/fixtures'
 import {BucketFactory} from '../../factories/bucket'
@@ -110,6 +111,18 @@ test.describe('Task external link', () => {
 		await page.goto(`/projects/1/${kanbanViewId}`)
 
 		const link = page.locator('.kanban .task').getByRole('link', {name: 'Open title.example'})
+		await expectToOpenInNewTab(page, link, TITLE_URL)
+	})
+
+	test('Opens the link from the Focus list on the overview', async ({authenticatedPage: page}) => {
+		await TaskFactory.create(1, {
+			title: TITLE_URL,
+			due_date: dayjs().subtract(2, 'day').toISOString(),
+		})
+
+		await page.goto('/')
+
+		const link = page.getByTestId('focusNeedsNow').getByRole('link', {name: 'Open title.example'})
 		await expectToOpenInNewTab(page, link, TITLE_URL)
 	})
 

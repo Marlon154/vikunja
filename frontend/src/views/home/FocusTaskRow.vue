@@ -44,9 +44,10 @@
 				</div>
 			</div>
 			<div
-				v-if="chips.length > 0"
+				v-if="hasLink || chips.length > 0"
 				class="focus-task-chips"
 			>
+				<TaskExternalLink :task="task" />
 				<span
 					v-for="chip in chips"
 					:key="chip.label"
@@ -72,9 +73,11 @@ import {useI18n} from 'vue-i18n'
 import type {TaskResponse} from '@/client/queries/tasks'
 import FancyCheckbox from '@/components/input/FancyCheckbox.vue'
 import ColorBubble from '@/components/misc/ColorBubble.vue'
+import TaskExternalLink from '@/components/tasks/partials/TaskExternalLink.vue'
 import {PRIORITIES} from '@/constants/priorities'
 import {PERMISSIONS} from '@/constants/permissions'
 import {useProjects} from '@/composables/useProjects'
+import {getTaskExternalLink} from '@/helpers/taskExternalLink'
 import {formatDuration} from '@/helpers/time/taskDuration'
 import {usePlannerTimeFormatter} from '@/views/planner/helpers/usePlannerTimeFormatter'
 import type {ImportanceReason} from './helpers/importance'
@@ -106,6 +109,7 @@ const formatTime = usePlannerTimeFormatter()
 const project = computed(() => projectList.projects[props.task.project_id])
 const canMarkAsDone = computed(() => (project.value?.max_permission ?? 0) > PERMISSIONS.READ)
 const duration = computed(() => formatDuration(props.task.duration))
+const hasLink = computed(() => getTaskExternalLink(props.task) !== null)
 const time = computed(() => props.at ? formatTime.value(props.at) : '')
 
 const detailRoute = computed(() => ({
