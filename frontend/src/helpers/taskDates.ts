@@ -129,7 +129,10 @@ export function deadlineForPlan(task: TaskDates): Date | null {
 		.second(due.getSeconds())
 		.millisecond(due.getMilliseconds())
 		.toDate()
-	return !plan.wholeDay && plan.last.isAfter(dueDeadline(sameTime))
-		? parseDateOrNull(task.end_date ?? task.start_date)
-		: sameTime
+	if (plan.wholeDay || !plan.last.isAfter(dueDeadline(sameTime))) {
+		return sameTime
+	}
+	const end = parseDateOrNull(task.end_date ?? task.start_date)
+	// Due at midnight would mean all of the day which begins then.
+	return end && minutesOfDay(end) === 0 ? plan.last.startOf('minute').toDate() : end
 }
