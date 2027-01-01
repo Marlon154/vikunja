@@ -115,6 +115,21 @@ describe('expandOccurrences', () => {
 		])
 	})
 
+	// The month grid shows up to six weeks, and a task that is older than them is projected from a
+	// little before their start.
+	it.each(['2026-06-01', '2024-01-01'])('projects a five-minute repeat from %s to the end of six weeks', start => {
+		const task = makeTask({
+			start_date: new Date(`${start}T00:00:00`).toISOString(),
+			end_date: new Date(`${start}T00:01:00`).toISOString(),
+			repeat_after: 5 * 60,
+		})
+		const rangeEnd = new Date('2026-07-13T00:00:00')
+
+		const out = expandOccurrences(task, new Date('2026-06-01T00:00:00'), rangeEnd)
+
+		expect(rangeEnd.getTime() - out[out.length - 1].start.getTime()).toBeLessThanOrEqual(5 * 60 * 1000)
+	})
+
 	it('does not project ghosts for from-current-date repeats', () => {
 		// The next occurrence depends on when the user completes the task, so any
 		// projection would be fiction; only the real stored instance shows.
