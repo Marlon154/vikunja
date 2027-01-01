@@ -114,6 +114,28 @@ test.describe('Task external link', () => {
 		await expectToOpenInNewTab(page, link, TITLE_URL)
 	})
 
+	test('Shows the end of a long host, which tells whose site it is', async ({authenticatedPage: page}) => {
+		const host = 'login.microsoftonline.com.session-check.attacker.example'
+		await createTaskOnBoard(`https://${host}/`, kanbanViewId)
+
+		await page.goto(`/projects/1/${kanbanViewId}`)
+
+		const label = page.locator('.kanban .task .task-external-link .host')
+		await expect(label).toHaveText(host)
+		const hidden = await label.evaluate(element => {
+			const box = element.getBoundingClientRect()
+			const text = document.createRange()
+			text.selectNodeContents(element)
+			const {left, right} = text.getBoundingClientRect()
+			return {
+				atStart: box.left - left,
+				atEnd: right - box.right,
+			}
+		})
+		expect(hidden.atStart).toBeGreaterThan(20)
+		expect(hidden.atEnd).toBeLessThanOrEqual(1)
+	})
+
 	test('Opens the link from the Focus list on the overview', async ({authenticatedPage: page}) => {
 		await TaskFactory.create(1, {
 			title: TITLE_URL,

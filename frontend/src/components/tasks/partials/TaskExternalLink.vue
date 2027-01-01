@@ -13,7 +13,7 @@
 	>
 		<span class="chip">
 			<Icon icon="arrow-up-right-from-square" />
-			<span class="host">{{ link.host }}</span>
+			<span class="host"><bdi>{{ link.host }}</bdi></span>
 		</span>
 	</a>
 </template>
@@ -86,6 +86,8 @@ const link = computed(() => getTaskExternalLink(props.task))
 }
 
 .host {
+	// Cuts a long host at its start: the end tells whose site it is.
+	direction: rtl;
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
