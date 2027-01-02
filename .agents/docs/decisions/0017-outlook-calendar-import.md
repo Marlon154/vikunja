@@ -6,7 +6,7 @@
 - **Upstream:** Upstream candidate, not offered. Builds on the integrations of [0015](0015-github-issue-import.md).
 - **Commits:** merge `8985434`; `26a0842` (sync: dates, full listings, renewed credentials), `ac59eef` (sign-in),
   `3ee7416` (Outlook), `dc03666` (API), `8924adf` (settings page), `c5d1a84` (e2e config); with [0028](0028-caldav-calendar-import.md):
-  `ea9946c77`, `ac096287d`, `f50663f11`, `f61f97b6a`, `315bd2349`, `4edcb1f1e` and `3d9ec7a74`
+  `ea9946c77`, `ac096287d`, `f50663f11`, `f61f97b6a`, `315bd2349`, `4edcb1f1e` and `3d9ec7a74`; with [0029](0029-caldav-accounts.md): `df8af3381`
 - **Touches:** No migration. New config keys `integrations.outlook.tenantid`, `.clientid` and `.clientsecret`. New routes
   `POST /api/v2/projects/{project}/integrations/{integration}/connect` and `POST /api/v2/integrations/callback`,
   `integration_providers` in `/info`. New error codes 20002, 20003 and 20004. New frontend route
@@ -23,6 +23,8 @@ Calendar events from Outlook could not be imported as tasks.
   options are set, users don't see the feature.
 - The sign-in is bound to the user who started it, works once and expires after 10 minutes. Whoever signs in becomes the
   owner. If someone else changes the settings, the saved access is dropped.
+- A sign-in is refused (error code 20007) if the settings changed since it started. Before, someone else could turn on
+  private events in the meantime.
 - Every sync reads the whole period, 30 days by default and up to 90. An event that is missing from it is looked for in the
   year after it. If it was postponed, its task gets the new dates. If it is gone, its task is completed, and reopened
   when the event comes back. Cancelled and declined events complete their task too.

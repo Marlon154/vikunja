@@ -30,6 +30,10 @@ Vikunja could not import issues from GitHub or keep tasks in step with them.
 
 ## Alternatives
 
+Known gap, found on 2027-01-02: when a project is moved below another one and the owner of an integration loses access that
+way, the integration is only deleted if they also have a webhook, link share, subscription or assigned task there. Otherwise it
+stays with its encrypted token.
+
 The security review before the merge also suggested three smaller hardening changes: offered, not picked by the owner.
 
 ## Upstream impact

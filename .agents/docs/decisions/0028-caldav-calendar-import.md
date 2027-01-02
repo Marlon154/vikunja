@@ -6,7 +6,7 @@
 - **Upstream:** Upstream candidate, not offered. Builds on the integrations of [0015](0015-github-issue-import.md).
 - **Commits:** merge `da6fc1ca7`; `366e33728` (sync: changed settings), `ea9946c77` (the same for Outlook), `3c90173d9`
   (CalDAV), `1a115d2f4` (settings page); review fixes `a0c2e4d80`, `ac096287d`, `f50663f11`,
-  `f61f97b6a`, `315bd2349`, `897d6e6ee`, `4edcb1f1e` and `3d9ec7a74`
+  `f61f97b6a`, `315bd2349`, `897d6e6ee`, `4edcb1f1e` and `3d9ec7a74`; with [0029](0029-caldav-accounts.md): `2d3df7a2e`
 - **Touches:** No migration and no new route. `caldav` in `integration_providers` and as a provider of
   `/projects/{project}/integrations`. New package `pkg/modules/integrations/caldav`. Only the comment of
   `outgoingrequests.allownonroutableips` changed in the config.
@@ -20,7 +20,7 @@ every task as done that no longer matched.
 
 - A project can import the open tasks, the upcoming events or both from one CalDAV calendar. The calendar is only read.
 - Username and password are stored encrypted like the other credentials and never returned. Changing the address as
-  another user drops the saved password.
+  another user drops the saved password. Since 2027-01-02 the owner has to enter it again too when the server changes.
 - https is required, private addresses are blocked, and redirects are not followed, so the password goes to no other
   host. `outgoingrequests.allownonroutableips` lifts the first two. Vikunja's own `/dav` is refused.
 - The server expands repeating events, so Vikunja needs no repeat logic for them.
@@ -39,7 +39,7 @@ every task as done that no longer matched.
 
 - Tested against fake servers only. The source branch was tried with Radicale and sabre/dav; Nextcloud and iCloud are
   untested.
-- Known limits: one calendar address per integration and no search for calendars; no Google, which needs OAuth; no labels,
+- Known limits: one calendar address per integration, the search for calendars came with [0029](0029-caldav-accounts.md); no Google, which needs OAuth; no labels,
   priorities, reminders or repeat rules; at most 1000 entries. An event postponed by more than a year past the period still
   completes its task. Entries that can't be read only show up in the server's log.
 - If `service.publicurl` is empty or the instance is reached by another name, its own `/dav` is not recognized.
