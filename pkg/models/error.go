@@ -3753,6 +3753,32 @@ func (err ErrIntegrationRequestFailed) HTTPError() web.HTTPError {
 	}
 }
 
+// ErrIntegrationChangedDuringSignIn represents an error where someone changed the settings of an integration while a user
+// signed in for it.
+type ErrIntegrationChangedDuringSignIn struct{}
+
+// IsErrIntegrationChangedDuringSignIn checks if an error is ErrIntegrationChangedDuringSignIn.
+func IsErrIntegrationChangedDuringSignIn(err error) bool {
+	_, ok := err.(ErrIntegrationChangedDuringSignIn)
+	return ok
+}
+
+func (err ErrIntegrationChangedDuringSignIn) Error() string {
+	return "The settings of the integration were changed during the sign-in"
+}
+
+// ErrCodeIntegrationChangedDuringSignIn holds the unique world-error code of this error
+const ErrCodeIntegrationChangedDuringSignIn = 20007
+
+// HTTPError holds the http error description
+func (err ErrIntegrationChangedDuringSignIn) HTTPError() web.HTTPError {
+	return web.HTTPError{
+		HTTPCode: http.StatusConflict,
+		Code:     ErrCodeIntegrationChangedDuringSignIn,
+		Message:  "The settings of this integration were changed while you signed in. Check them and sign in again.",
+	}
+}
+
 // ============
 // Place errors
 // ============

@@ -587,7 +587,7 @@ export const info = <ThrowOnError extends boolean = true>(options?: Options<Info
 /**
  * Finish connecting an integration
  *
- * Saves the access the user granted while signing in, makes them the owner of the integration and starts a sync within a minute. Refuses with 400 if the state is expired, already used or belongs to another user, and with 502 if the external service doesn't accept the code.
+ * Saves the access the user granted while signing in, makes them the owner of the integration and starts a sync within a minute. Refuses with 400 if the state is expired, already used or belongs to another user, with 409 and the code 20007 if the config was changed since the sign-in started, and with 502 if the external service doesn't accept the code.
  */
 export const integrationsCallback = <ThrowOnError extends boolean = true>(options: Options<IntegrationsCallbackData, ThrowOnError>): RequestResult<IntegrationsCallbackResponses, IntegrationsCallbackErrors, ThrowOnError> => (options.client ?? client).post<IntegrationsCallbackResponses, IntegrationsCallbackErrors, ThrowOnError>({
     security: [{

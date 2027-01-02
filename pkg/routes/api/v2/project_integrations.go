@@ -104,7 +104,7 @@ func RegisterProjectIntegrationRoutes(api huma.API) {
 	Register(api, huma.Operation{
 		OperationID:   "integrations-callback",
 		Summary:       "Finish connecting an integration",
-		Description:   "Saves the access the user granted while signing in, makes them the owner of the integration and starts a sync within a minute. Refuses with 400 if the state is expired, already used or belongs to another user, and with 502 if the external service doesn't accept the code.",
+		Description:   "Saves the access the user granted while signing in, makes them the owner of the integration and starts a sync within a minute. Refuses with 400 if the state is expired, already used or belongs to another user, with 409 and the code 20007 if the config was changed since the sign-in started, and with 502 if the external service doesn't accept the code.",
 		Method:        http.MethodPost,
 		Path:          "/integrations/callback",
 		Tags:          tags,

@@ -2449,6 +2449,7 @@
     "20006": "The other service could not be read. Try again later.",
     "21001": "The place does not exist.",
     "21002": "This place is not valid. Check its title, positions and radii.",
+    "20007": "The settings of this integration were changed while you signed in. Check them and sign in again.",
     "21003": "This place is already on that task.",
     "21004": "The address search is not available right now. Try again later or enter the position yourself.",
     "21005": "There are too many address searches at the moment. Wait a few seconds and try again."
