@@ -114,6 +114,7 @@ function defaultConfig(): ConfigState {
 		public_teams_enabled: false,
 		allow_icon_changes: true,
 		enabled_pro_features: [],
+		fork_features: [],
 		concurrent_writes: false,
 		places: {
 			search_enabled: false,
