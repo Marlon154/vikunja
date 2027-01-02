@@ -34,8 +34,8 @@ security check.
 
 - Tested with Radicale 3.9.4 and sabre/dav 4.7.1, and the migration with Postgres 16 and MariaDB 10.11. Not tested: iCloud, a
   full Nextcloud, MySQL.
-- Open: whether only the owner of a project may manage its integrations, and has to allow others to. Everyone with write
-  access can now, and can also turn an integration back on which its owner turned off.
+- Was open: whether only the owner of a project may manage its integrations. Decided in
+  [0030](0030-integrations-owner-only.md).
 
 ## Upstream impact
 

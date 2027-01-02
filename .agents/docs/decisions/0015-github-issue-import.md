@@ -24,7 +24,8 @@ Vikunja could not import issues from GitHub or keep tasks in step with them.
 - Every integration needs a personal access token, stored encrypted with a key derived from `service.secret`. Without a
   configured `service.secret` no token can be saved, and after changing it all tokens have to be entered again.
 - An integration runs as the user who entered the token. Someone else who changes the repository, the filters or the
-  token becomes the owner and has to enter their own.
+  token becomes the owner and has to enter their own. Who may do that changed with
+  [0030](0030-integrations-owner-only.md).
 - The sync ignores bucket limits when an issue is closed or reopened. It used to fail at a full bucket and never got past
   that issue. Moving a task by hand still respects the limit.
 - It is deleted when its owner loses access to the project. Unlike webhooks, it can't be kept, because it uses their token.
