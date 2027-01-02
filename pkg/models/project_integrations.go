@@ -60,7 +60,7 @@ type ProjectIntegration struct {
 	OnlySelected bool `xorm:"not null default false" json:"only_selected" readOnly:"true" doc:"Whether this integration only keeps the issues up to date which a user selected. Its config can't be changed."`
 
 	// Whether syncing is turned off.
-	Disabled bool `xorm:"not null default false" json:"disabled" doc:"Whether syncing is turned off."`
+	Disabled bool `xorm:"not null default false" json:"disabled" doc:"Whether syncing is turned off. Only the owner can turn it on again."`
 	// The minutes between two syncs.
 	PollIntervalMinutes int64 `xorm:"bigint not null" json:"poll_interval_minutes" doc:"The minutes between two syncs, from 5 to 10080. Defaults to 10."`
 
@@ -225,13 +225,8 @@ func (p *ProjectIntegration) Update(s *xorm.Session, a web.Auth) (err error) {
 	if configChanged && p.OnlySelected {
 		return InvalidFieldErrorWithMessage([]string{"config"}, "The settings of an integration for selected issues can't be changed.")
 	}
-	if p.OwnerID != a.GetID() && (configChanged || accessChanged) {
-		p.OwnerID = a.GetID()
-		if !accessChanged {
-			// Otherwise a member could point someone else's credential at another target and read it from there.
-			p.AccountID = 0
-			p.EncryptedCredential = ""
-		}
+	if err := p.checkUpdateBy(s, a, existing, configChanged, accessChanged); err != nil {
+		return err
 	}
 	if configChanged && !accessChanged {
 		isSameServer, err := p.hasServerOf(existing)
@@ -278,6 +273,33 @@ func (p *ProjectIntegration) Update(s *xorm.Session, a web.Auth) (err error) {
 
 	p.Owner, err = user.GetUserByID(s, p.OwnerID)
 	return err
+}
+
+// checkUpdateBy checks what the user changes, and makes them the owner if the integration can't use the access of its
+// current one anymore.
+func (p *ProjectIntegration) checkUpdateBy(s *xorm.Session, a web.Auth, existing *ProjectIntegration, configChanged, accessChanged bool) error {
+	if configChanged || accessChanged || !p.Disabled {
+		// Without the permission to add integrations, users can still stop their own.
+		can, err := p.CanCreate(s, a)
+		if err != nil {
+			return err
+		}
+		if !can {
+			return ErrGenericForbidden{}
+		}
+	}
+	if p.OwnerID != a.GetID() && (configChanged || accessChanged) {
+		p.OwnerID = a.GetID()
+		if !accessChanged {
+			// Otherwise users could point someone else's credential at another target and read it from there.
+			p.AccountID = 0
+			p.EncryptedCredential = ""
+		}
+	}
+	if existing.Disabled && !p.Disabled && p.OwnerID != a.GetID() {
+		return InvalidFieldErrorWithMessage([]string{"disabled"}, "Only the user whose access this integration uses can turn it on again.")
+	}
+	return nil
 }
 
 // SyncNow makes the next sync due right away. A rate limit still has to run out first.

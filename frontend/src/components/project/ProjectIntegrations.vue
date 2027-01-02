@@ -13,13 +13,20 @@ import {
 	type IntegrationProvider,
 	type IssuesConfig,
 } from '@/client/queries/projectIntegrations'
+import {
+	projectQuery,
+	usePatchProjectMemberIntegrationsMutation,
+} from '@/client/queries/projects'
 import BaseButton from '@/components/base/BaseButton.vue'
+import FormCheckbox from '@/components/input/FormCheckbox.vue'
+import Message from '@/components/misc/Message.vue'
 import PaginationEmit from '@/components/misc/PaginationEmit.vue'
 import TimeDisplay from '@/components/misc/TimeDisplay.vue'
 import User from '@/components/misc/User.vue'
 import ProjectIntegrationForm from '@/components/project/ProjectIntegrationForm.vue'
 import {useClampedPage} from '@/composables/useClampedPage'
 import {useDelayedLoading} from '@/composables/useDelayedLoading'
+import {useIntegrationPermissions} from '@/composables/useIntegrationPermissions'
 import {integrationErrorText} from '@/helpers/integrationErrorText'
 import {useAuthStore} from '@/stores/auth'
 import {useConfigStore} from '@/stores/config'
@@ -30,6 +37,21 @@ defineOptions({name: 'ProjectIntegrations'})
 
 const configStore = useConfigStore()
 const authStore = useAuthStore()
+
+const {isProjectOwner, canAddIntegrations, canChangeIntegration} = useIntegrationPermissions()
+const {data: project} = useQuery(computed(() => projectQuery(props.projectId)))
+const isOwner = computed(() => project.value !== undefined && isProjectOwner(project.value))
+const canAdd = computed(() => project.value !== undefined && canAddIntegrations(project.value))
+const memberIntegrationsMutation = usePatchProjectMemberIntegrationsMutation()
+
+function canChange(integration: ProjectIntegration): boolean {
+	return project.value !== undefined && canChangeIntegration(project.value, integration)
+}
+
+// Without the permission to add integrations, all that is left is turning an own one off.
+function canEdit(integration: ProjectIntegration): boolean {
+	return canChange(integration) && (canAdd.value || !integration.disabled)
+}
 
 const CREATE_BUTTONS: {provider: IntegrationProvider, label: string}[] = [
 	{
@@ -127,8 +149,28 @@ function doDelete() {
 		<p class="mbe-4">
 			{{ $t('project.integrations.description') }}
 		</p>
+		<Message
+			v-if="project && !canAdd"
+			class="mbe-4"
+		>
+			{{ $t('project.integrations.onlyOwner', {owner: project.owner?.name || project.owner?.username}) }}
+		</Message>
+		<div
+			v-if="project && isOwner"
+			class="mbe-4"
+		>
+			<FormCheckbox
+				:model-value="Boolean(project.allow_member_integrations)"
+				:label="$t('project.integrations.allowMembers')"
+				:disabled="memberIntegrationsMutation.isPending.value"
+				@update:modelValue="allow => memberIntegrationsMutation.mutate({id: projectId, allow})"
+			/>
+			<p class="help">
+				{{ $t('project.integrations.allowMembersHint') }}
+			</p>
+		</div>
 		<p
-			v-if="hasIssueProviders"
+			v-if="canAdd && hasIssueProviders"
 			class="mbe-4"
 		>
 			<BaseButton
@@ -141,7 +183,7 @@ function doDelete() {
 			</BaseButton>
 		</p>
 		<p
-			v-if="hasCaldav"
+			v-if="canAdd && hasCaldav"
 			class="mbe-4"
 		>
 			<BaseButton
@@ -160,12 +202,13 @@ function doDelete() {
 			:project-id="projectId"
 			:provider="editing.provider"
 			:integration="editing.integration"
+			:only-turn-off="!canAdd"
 			class="mbe-4"
 			@saved="editing = undefined"
 			@cancel="editing = undefined"
 		/>
 		<div
-			v-else-if="!isPending"
+			v-else-if="canAdd && !isPending"
 			class="create-buttons mbe-4"
 		>
 			<XButton
@@ -268,7 +311,7 @@ function doDelete() {
 						</td>
 						<td class="actions">
 							<XButton
-								v-if="!integration.disabled"
+								v-if="canChange(integration) && !integration.disabled"
 								v-tooltip="$t('project.integrations.syncNow')"
 								variant="secondary"
 								icon="redo"
@@ -276,6 +319,7 @@ function doDelete() {
 								@click="sync(integration)"
 							/>
 							<XButton
+								v-if="canEdit(integration)"
 								v-tooltip="$t('menu.edit')"
 								variant="secondary"
 								icon="pen"
@@ -286,6 +330,7 @@ function doDelete() {
 								}"
 							/>
 							<XButton
+								v-if="canChange(integration)"
 								v-tooltip="$t('misc.delete')"
 								danger
 								icon="trash-alt"

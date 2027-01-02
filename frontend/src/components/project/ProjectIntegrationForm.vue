@@ -29,6 +29,7 @@ const props = defineProps<{
 	projectId: number,
 	provider: IntegrationProvider,
 	integration?: ProjectIntegration,
+	onlyTurnOff?: boolean,
 }>()
 const emit = defineEmits<{
 	saved: [],
@@ -72,6 +73,7 @@ function createDraft() {
 }
 const draft = ref(createDraft())
 
+const ownerName = computed(() => props.integration?.owner?.name || props.integration?.owner?.username)
 const isOwnedBySomeoneElse = computed(() =>
 	props.integration !== undefined && props.integration.owner?.id !== authStore.info?.id)
 
@@ -91,7 +93,7 @@ const accountOptions = computed(() => {
 		options.unshift({
 			value: savedAccountId,
 			label: t('project.integrations.accountOf', {
-				owner: props.integration?.owner?.name || props.integration?.owner?.username,
+				owner: ownerName.value,
 			}),
 		})
 	}
@@ -123,7 +125,8 @@ const hasSavedToken = computed(() => Boolean(props.integration?.has_credential) 
 // Without changes by someone else, the saved one is only refused for another server.
 const needsCredentialAgain = computed(() => hasSavedToken.value && !isOwnedBySomeoneElse.value)
 
-const needsSignIn = computed(() => props.provider === 'outlook' && (
+const canSignIn = computed(() => props.provider === 'outlook' && !props.onlyTurnOff)
+const needsSignIn = computed(() => canSignIn.value && (
 	!props.integration?.has_credential ||
 	['auth_failed', 'credential_unreadable'].includes(props.integration.last_error ?? '')
 ))
@@ -162,6 +165,7 @@ const fieldErrors = computed<Record<string, string>>(() => ({
 		: needsCredentialAgain.value
 			? 'project.integrations.tokenAgain'
 			: 'project.integrations.tokenRequired',
+	disabled: 'project.integrations.turnOnOwner',
 	poll_interval_minutes: 'project.integrations.pollIntervalInvalid',
 }))
 const errors = ref<Record<string, string>>({})
@@ -172,7 +176,7 @@ const OWNER_HINTS: Partial<Record<IntegrationProvider, string>> = {
 }
 
 function buildConfig(): IssuesConfig | OutlookConfig | CaldavConfig {
-	if (props.integration?.only_selected) {
+	if (props.integration && (props.integration.only_selected || props.onlyTurnOff)) {
 		// Can't be changed.
 		return props.integration.config as IssuesConfig
 	}
@@ -241,7 +245,7 @@ async function save() {
 		errors.value = Object.fromEntries(
 			Object.keys(parseValidationErrors(e as ValidationError))
 				.filter(field => field in fieldErrors.value)
-				.map(field => [field, t(fieldErrors.value[field])]),
+				.map(field => [field, t(fieldErrors.value[field], {owner: ownerName.value})]),
 		)
 		if ('credential' in errors.value) {
 			// The account of someone else can't be used for other settings. This shows the field with the error.
@@ -250,7 +254,7 @@ async function save() {
 		return
 	}
 	// Changing the settings of someone else also drops their access.
-	if (saved.id !== undefined && (needsSignIn.value || props.provider === 'outlook' && !saved.has_credential)) {
+	if (saved.id !== undefined && (needsSignIn.value || canSignIn.value && !saved.has_credential)) {
 		await signIn(saved.id)
 		return
 	}
@@ -267,10 +271,16 @@ async function save() {
 		>
 			{{ $t(
 				OWNER_HINTS[provider] ?? 'project.integrations.ownerHint',
-				{owner: integration?.owner?.name || integration?.owner?.username},
+				{owner: ownerName},
 			) }}
 		</Message>
-		<template v-if="provider === 'outlook'">
+		<Message
+			v-if="onlyTurnOff"
+			class="mbe-4"
+		>
+			{{ $t('project.integrations.onlyTurnOff') }}
+		</Message>
+		<template v-else-if="provider === 'outlook'">
 			<p class="mbe-4">
 				{{ $t('project.integrations.outlook.description') }}
 				{{ $t('project.integrations.outlook.visibilityHint') }}
@@ -488,6 +498,7 @@ async function save() {
 			</template>
 		</template>
 		<FormField
+			v-if="!onlyTurnOff"
 			id="integration-poll-interval"
 			v-model="draft.pollInterval"
 			:label="$t('project.integrations.pollInterval')"
@@ -497,25 +508,34 @@ async function save() {
 			max="10080"
 			required
 		/>
-		<FormCheckbox
-			v-if="provider === 'outlook'"
-			v-model="draft.includePrivate"
-			:label="$t('project.integrations.outlook.includePrivate')"
-		/>
-		<FormCheckbox
-			v-else-if="provider === 'caldav'"
-			v-model="draft.includePrivate"
-			:label="$t('project.integrations.caldav.includePrivate')"
-		/>
-		<FormCheckbox
-			v-else-if="!integration?.only_selected"
-			v-model="draft.includePullRequests"
-			:label="$t('project.integrations.includePullRequests')"
-		/>
+		<template v-if="!onlyTurnOff">
+			<FormCheckbox
+				v-if="provider === 'outlook'"
+				v-model="draft.includePrivate"
+				:label="$t('project.integrations.outlook.includePrivate')"
+			/>
+			<FormCheckbox
+				v-else-if="provider === 'caldav'"
+				v-model="draft.includePrivate"
+				:label="$t('project.integrations.caldav.includePrivate')"
+			/>
+			<FormCheckbox
+				v-else-if="!integration?.only_selected"
+				v-model="draft.includePullRequests"
+				:label="$t('project.integrations.includePullRequests')"
+			/>
+		</template>
 		<FormCheckbox
 			v-model="draft.enabled"
 			:label="$t('project.integrations.enabled')"
 		/>
+		<p
+			v-if="errors.disabled"
+			class="help is-danger"
+			role="alert"
+		>
+			{{ errors.disabled }}
+		</p>
 		<div class="form-actions">
 			<XButton
 				type="submit"

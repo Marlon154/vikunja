@@ -59,6 +59,9 @@ type Project struct {
 	// Whether a project is archived.
 	IsArchived bool `xorm:"not null default false" json:"is_archived" query:"is_archived" doc:"Whether the project is archived. Archived projects are read-only."`
 
+	// Whether others than the owner can add integrations. Hidden from the v1 docs, because v1 is frozen.
+	AllowMemberIntegrations *bool `xorm:"null" json:"allow_member_integrations" swaggerignore:"true" doc:"Whether everyone with write access can add integrations of their own, instead of only the owner of the project. Only the owner can change this. Omit it on a write to leave it unchanged."`
+
 	// The id of the file this project has set as background
 	BackgroundFileID int64 `xorm:"null index" json:"-"`
 	// Holds extra information about the background set since some background providers require attribution or similar. If not null, the background can be accessed at /projects/{projectID}/background
@@ -151,6 +154,9 @@ func noParentProjectID() *int64 {
 func (p *Project) AfterLoad() {
 	if p.ParentProjectID == nil {
 		p.ParentProjectID = noParentProjectID()
+	}
+	if p.AllowMemberIntegrations == nil {
+		p.AllowMemberIntegrations = Ptr(false)
 	}
 }
 
@@ -1117,6 +1123,10 @@ func CreateProject(s *xorm.Session, project *Project, auth web.Auth, createBackl
 	if project.ParentProjectID == nil {
 		project.ParentProjectID = noParentProjectID()
 	}
+	// The owner decides about this, and a bot is not the owner of its projects.
+	if project.AllowMemberIntegrations == nil || doer.IsBot() {
+		project.AllowMemberIntegrations = Ptr(false)
+	}
 
 	// Nullable maps the 0 sentinel to a stored NULL, keeping the index on
 	// parent_project_id to real children; the struct keeps the plain 0 the API returns.
@@ -1289,6 +1299,28 @@ func checkProjectHierarchyBeforeUpdate(s *xorm.Session, project, storedProject *
 	return nil
 }
 
+// Only the owner decides whether others can add integrations. A project without the setting keeps the stored one.
+func checkMemberIntegrationsBeforeUpdate(s *xorm.Session, project, storedProject *Project, auth web.Auth) (changed bool, err error) {
+	if project.AllowMemberIntegrations == nil || *project.AllowMemberIntegrations == *storedProject.AllowMemberIntegrations {
+		return false, nil
+	}
+	if !storedProject.isOwnerOrInstanceAdmin(s, auth) {
+		return false, ErrGenericForbidden{}
+	}
+	return true, nil
+}
+
+func updateProjectFavorite(s *xorm.Session, project *Project, auth web.Auth) error {
+	wasFavorite, err := isFavorite(s, project.ID, auth, FavoriteKindProject)
+	if err != nil || project.IsFavorite == wasFavorite {
+		return err
+	}
+	if project.IsFavorite {
+		return addToFavorites(s, project.ID, auth, FavoriteKindProject)
+	}
+	return removeFromFavorite(s, project.ID, auth, FavoriteKindProject)
+}
+
 func UpdateProject(s *xorm.Session, project *Project, auth web.Auth, updateProjectBackground bool) (err error) {
 	err = checkProjectBeforeUpdateOrDelete(s, project)
 	if err != nil {
@@ -1313,6 +1345,11 @@ func UpdateProject(s *xorm.Session, project *Project, auth web.Auth, updateProje
 	}
 
 	err = checkProjectHierarchyBeforeUpdate(s, project, storedProject, auth)
+	if err != nil {
+		return err
+	}
+
+	memberIntegrationsChanged, err := checkMemberIntegrationsBeforeUpdate(s, project, storedProject, auth)
 	if err != nil {
 		return err
 	}
@@ -1356,25 +1393,17 @@ func UpdateProject(s *xorm.Session, project *Project, auth web.Auth, updateProje
 	if project.Description != "" {
 		colsToUpdate = append(colsToUpdate, "description")
 	}
+	if memberIntegrationsChanged {
+		colsToUpdate = append(colsToUpdate, "allow_member_integrations")
+	}
 
 	if updateProjectBackground {
 		colsToUpdate = append(colsToUpdate, "background_file_id", "background_blur_hash")
 	}
 
-	wasFavorite, err := isFavorite(s, project.ID, auth, FavoriteKindProject)
+	err = updateProjectFavorite(s, project, auth)
 	if err != nil {
 		return err
-	}
-	if project.IsFavorite && !wasFavorite {
-		if err := addToFavorites(s, project.ID, auth, FavoriteKindProject); err != nil {
-			return err
-		}
-	}
-
-	if !project.IsFavorite && wasFavorite {
-		if err := removeFromFavorite(s, project.ID, auth, FavoriteKindProject); err != nil {
-			return err
-		}
 	}
 
 	project.HexColor = utils.NormalizeHex(project.HexColor)

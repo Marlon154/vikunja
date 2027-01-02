@@ -52,6 +52,7 @@ import {
 	projectQuery,
 	projectQuickAddPath,
 	patchProjectFavoriteMutationOptions,
+	patchProjectMemberIntegrationsMutationOptions,
 	projectsQuery,
 	setProjectSubscriptionMutationOptions,
 	updateProjectMutationOptions,
@@ -106,6 +107,23 @@ describe('project queries', () => {
 		queryClient.clear()
 		Object.values(sdk).forEach(mock => mock.mockReset())
 		vi.mocked(error).mockClear()
+	})
+
+	it('updates who can add integrations without touching the rest', async () => {
+		const cached = serverProject({description: '<p>Kept</p>'})
+		queryClient.setQueryData(projectKeys.list(), {projects: [cached], favoriteProject: null, savedFilterProjects: []})
+		queryClient.setQueryData(projectKeys.detail(1), cached)
+		sdk.patchProjectsRead.mockResolvedValue({data: serverProject({allow_member_integrations: true})})
+
+		await execute(patchProjectMemberIntegrationsMutationOptions(), {id: 1, allow: true})
+
+		expect(sdk.patchProjectsRead).toHaveBeenCalledWith(expect.objectContaining({
+			path: {id: 1},
+			body: [{op: 'replace', path: '/allow_member_integrations', value: true}],
+		}))
+		const expected = {...cached, allow_member_integrations: true}
+		expect(queryClient.getQueryData(projectKeys.detail(1))).toEqual(expected)
+		expect(queryClient.getQueryData(projectKeys.list())).toMatchObject({projects: [expected]})
 	})
 
 	it('reads the detail before falling back to the navigation list', () => {

@@ -335,6 +335,11 @@ func (p *Project) isOwner(u *user.User) bool {
 	return p.OwnerID == u.ID
 }
 
+// isOwnerOrInstanceAdmin needs a loaded project. Everyone else who is an admin of the project is not its owner.
+func (p *Project) isOwnerOrInstanceAdmin(s *xorm.Session, a web.Auth) bool {
+	return p.OwnerID == a.GetID() || IsInstanceAdmin(s, a)
+}
+
 // Checks n different permissions for any given user
 func (p *Project) checkPermission(s *xorm.Session, u *user.User, permissions ...Permission) (bool, error) {
 	projectPermissions, err := checkPermissionsForProjects(s, u, []int64{p.ID})

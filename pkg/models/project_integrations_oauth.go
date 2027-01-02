@@ -60,7 +60,7 @@ func getIntegrationOAuthProvider(name string) (IntegrationOAuthProvider, error) 
 	return provider, nil
 }
 
-// StartConnect returns the url where the user signs in to the external service. Check CanUpdate before.
+// StartConnect returns the url where the user signs in to the external service. Check CanConnect before.
 func (p *ProjectIntegration) StartConnect(s *xorm.Session, a web.Auth) (authURL string, err error) {
 	has, err := s.ID(p.ID).Get(p)
 	if err != nil {
@@ -142,7 +142,7 @@ func FinishIntegrationConnect(ctx context.Context, a web.Auth, code string, stat
 		return nil, err
 	}
 	// Access could have been revoked during the sign-in.
-	can, err := integration.CanUpdate(s, a)
+	can, err := integration.CanConnect(s, a)
 	if err != nil {
 		return nil, err
 	}

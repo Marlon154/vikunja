@@ -1972,7 +1972,7 @@ export const projectIntegrationsList = <ThrowOnError extends boolean = true>(opt
 /**
  * Create an integration in a project
  *
- * Imports tasks from an external service into the project and keeps them up to date, starting within a minute. The service is not contacted while saving, so a wrong credential or repository shows up as last_error after the first sync. Requires write access to the project, and link shares can't create integrations.
+ * Imports tasks from an external service into the project and keeps them up to date, starting within a minute. The service is not contacted while saving, so a wrong credential or repository shows up as last_error after the first sync. Only for the owner of the project, unless allow_member_integrations of the project allows it for everyone with write access. Link shares can't create integrations.
  *
  * The available providers are listed as integration_providers in the info endpoint.
  *
@@ -2003,7 +2003,7 @@ export const projectIntegrationsCreate = <ThrowOnError extends boolean = true>(o
 /**
  * Delete an integration
  *
- * Stops importing and deletes the saved credential. Tasks which were already imported stay in the project.
+ * Only for the owner of the integration and the owner of the project. Stops importing and deletes the saved credential. Tasks which were already imported stay in the project.
  */
 export const projectIntegrationsDelete = <ThrowOnError extends boolean = true>(options: Options<ProjectIntegrationsDeleteData, ThrowOnError>): RequestResult<ProjectIntegrationsDeleteResponses, ProjectIntegrationsDeleteErrors, ThrowOnError> => (options.client ?? client).delete<ProjectIntegrationsDeleteResponses, ProjectIntegrationsDeleteErrors, ThrowOnError>({
     security: [{
@@ -2022,7 +2022,7 @@ export const projectIntegrationsDelete = <ThrowOnError extends boolean = true>(o
 /**
  * Update an integration
  *
- * Replaces the settings and syncs again within a minute. The provider can't be changed. Without a credential and account_id the saved access is kept, with two exceptions. A saved credential has to be sent again when the config points to another server. And when someone other than the owner changes the config, they become the owner and have to send their own credential or account_id. The config of an integration with only_selected can't be changed.
+ * Replaces the settings and syncs again within a minute. Only the owner of the project can change the integrations of others, and turning one on again is up to its own owner. Users who may not add integrations to the project can only turn theirs off. The provider can't be changed. Without a credential and account_id the saved access is kept, with two exceptions. A saved credential has to be sent again when the config points to another server. And when someone other than the owner changes the config, they become the owner and have to send their own credential or account_id. The config of an integration with only_selected can't be changed.
  */
 export const projectIntegrationsUpdate = <ThrowOnError extends boolean = true>(options: Options<ProjectIntegrationsUpdateData, ThrowOnError>): RequestResult<ProjectIntegrationsUpdateResponses, ProjectIntegrationsUpdateErrors, ThrowOnError> => (options.client ?? client).put<ProjectIntegrationsUpdateResponses, ProjectIntegrationsUpdateErrors, ThrowOnError>({
     security: [{
@@ -2064,7 +2064,7 @@ export const projectIntegrationsConnect = <ThrowOnError extends boolean = true>(
 /**
  * Sync an integration now
  *
- * Schedules a sync which starts within a minute, without waiting for the poll interval. While the external service limits our requests, next_sync_at stays when the limit ends.
+ * Only for the owner of the integration and the owner of the project. Schedules a sync which starts within a minute, without waiting for the poll interval. While the external service limits our requests, next_sync_at stays when the limit ends.
  */
 export const projectIntegrationsSync = <ThrowOnError extends boolean = true>(options: Options<ProjectIntegrationsSyncData, ThrowOnError>): RequestResult<ProjectIntegrationsSyncResponses, ProjectIntegrationsSyncErrors, ThrowOnError> => (options.client ?? client).post<ProjectIntegrationsSyncResponses, ProjectIntegrationsSyncErrors, ThrowOnError>({
     security: [{

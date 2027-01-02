@@ -82,6 +82,14 @@ func inTestSession(t *testing.T, run func(s *xorm.Session)) {
 	require.NoError(t, s.Commit())
 }
 
+func allowMemberIntegrations(t *testing.T, projectID int64, allow bool) {
+	t.Helper()
+	inTestSession(t, func(s *xorm.Session) {
+		_, err := s.ID(projectID).Cols("allow_member_integrations").Update(&Project{AllowMemberIntegrations: &allow})
+		require.NoError(t, err)
+	})
+}
+
 func getTestIntegration(t *testing.T, id int64) *ProjectIntegration {
 	t.Helper()
 	integration := &ProjectIntegration{}
@@ -227,20 +235,23 @@ func TestProjectIntegration_ReadAll(t *testing.T) {
 }
 
 func TestProjectIntegration_Update(t *testing.T) {
-	owner := &user.User{ID: 6}
-	member := &user.User{ID: 1}
+	// User 1 can write to project 10 and may add integrations there. The project belongs to user 6.
+	owner := &user.User{ID: 1}
+	projectOwner := &user.User{ID: 6}
 
 	// Integration 3 with a credential of its owner, in the middle of a sync.
 	setup := func(t *testing.T) *ProjectIntegration {
 		t.Helper()
 		setupIntegrationTest(t)
+		allowMemberIntegrations(t, 10, true)
 		integration := getTestIntegration(t, 3)
+		integration.OwnerID = owner.ID
 		integration.Credential = "token of the owner"
 		require.NoError(t, integration.encryptCredential())
 		integration.ClaimID = "running"
 		integration.LastError = IntegrationErrorAuth
 		inTestSession(t, func(s *xorm.Session) {
-			_, err := s.ID(3).Cols("encrypted_credential", "claim_id", "last_error").Update(integration)
+			_, err := s.ID(3).Cols("owner_id", "encrypted_credential", "claim_id", "last_error").Update(integration)
 			require.NoError(t, err)
 		})
 		return integration
@@ -272,9 +283,9 @@ func TestProjectIntegration_Update(t *testing.T) {
 		assert.Empty(t, after.LastError)
 		assert.True(t, after.NextSyncAt.Before(before.NextSyncAt))
 	})
-	t.Run("member changes the interval", func(t *testing.T) {
+	t.Run("project owner changes the interval", func(t *testing.T) {
 		before := setup(t)
-		after := update(t, member, &ProjectIntegration{
+		after := update(t, projectOwner, &ProjectIntegration{
 			// The provider removes the space, so this is not a change.
 			Config:              map[string]any{"source": "write "},
 			PollIntervalMinutes: 30,
@@ -284,16 +295,16 @@ func TestProjectIntegration_Update(t *testing.T) {
 		assert.Equal(t, before.EncryptedCredential, after.EncryptedCredential)
 		assert.Equal(t, "fixture-cursor", after.SyncCursor)
 	})
-	t.Run("member can't redirect the owner's credential", func(t *testing.T) {
+	t.Run("project owner can't redirect the owner's credential", func(t *testing.T) {
 		setup(t)
-		after := update(t, member, &ProjectIntegration{
+		after := update(t, projectOwner, &ProjectIntegration{
 			Config: map[string]any{"source": "changed"},
 		})
 
-		assert.Equal(t, member.ID, after.OwnerID)
+		assert.Equal(t, projectOwner.ID, after.OwnerID)
 		assert.Empty(t, after.EncryptedCredential)
 	})
-	t.Run("member has to send their own credential if one is needed", func(t *testing.T) {
+	t.Run("project owner has to send their own credential if one is needed", func(t *testing.T) {
 		setup(t)
 		s := db.NewSession()
 		defer s.Close()
@@ -305,20 +316,20 @@ func TestProjectIntegration_Update(t *testing.T) {
 				"source":  "changed",
 				"private": true,
 			},
-		}).Update(s, member)
+		}).Update(s, projectOwner)
 
 		var validationErr ValidationHTTPError
 		require.ErrorAs(t, err, &validationErr)
 		assert.Equal(t, []string{"credential"}, validationErr.InvalidFields)
 	})
-	t.Run("member replaces the credential", func(t *testing.T) {
+	t.Run("project owner replaces the credential", func(t *testing.T) {
 		before := setup(t)
-		after := update(t, member, &ProjectIntegration{
+		after := update(t, projectOwner, &ProjectIntegration{
 			Config:     map[string]any{"source": "write"},
-			Credential: "token of the member",
+			Credential: "token of the project owner",
 		})
 
-		assert.Equal(t, member.ID, after.OwnerID)
+		assert.Equal(t, projectOwner.ID, after.OwnerID)
 		assert.NotEmpty(t, after.EncryptedCredential)
 		assert.NotEqual(t, before.EncryptedCredential, after.EncryptedCredential)
 		assert.Equal(t, "fixture-cursor", after.SyncCursor)
@@ -332,6 +343,108 @@ func TestProjectIntegration_Update(t *testing.T) {
 
 		assert.True(t, after.Disabled)
 		assert.True(t, after.NextSyncAt.IsZero())
+	})
+
+	try := func(t *testing.T, a web.Auth, integration *ProjectIntegration) error {
+		t.Helper()
+		integration.ID = 3
+		integration.ProjectID = 10
+		s := db.NewSession()
+		defer s.Close()
+		if err := integration.Update(s, a); err != nil {
+			return err
+		}
+		return s.Commit()
+	}
+	turnOff := func(t *testing.T) {
+		t.Helper()
+		inTestSession(t, func(s *xorm.Session) {
+			_, err := s.ID(3).Cols("disabled").Update(&ProjectIntegration{Disabled: true})
+			require.NoError(t, err)
+		})
+	}
+	t.Run("project owner turns it off", func(t *testing.T) {
+		before := setup(t)
+		after := update(t, projectOwner, &ProjectIntegration{
+			Config:   map[string]any{"source": "write"},
+			Disabled: true,
+		})
+
+		assert.True(t, after.Disabled)
+		assert.Equal(t, owner.ID, after.OwnerID)
+		assert.Equal(t, before.EncryptedCredential, after.EncryptedCredential)
+	})
+	t.Run("project owner can't turn it on again with the owner's credential", func(t *testing.T) {
+		setup(t)
+		turnOff(t)
+
+		err := try(t, projectOwner, &ProjectIntegration{Config: map[string]any{"source": "write"}})
+
+		var validationErr ValidationHTTPError
+		require.ErrorAs(t, err, &validationErr)
+		assert.Equal(t, []string{"disabled"}, validationErr.InvalidFields)
+		assert.True(t, getTestIntegration(t, 3).Disabled)
+	})
+	t.Run("project owner turns it on again with their own credential", func(t *testing.T) {
+		setup(t)
+		turnOff(t)
+		after := update(t, projectOwner, &ProjectIntegration{
+			Config:     map[string]any{"source": "write"},
+			Credential: "token of the project owner",
+		})
+
+		assert.False(t, after.Disabled)
+		assert.Equal(t, projectOwner.ID, after.OwnerID)
+	})
+	t.Run("owner turns it on again", func(t *testing.T) {
+		setup(t)
+		turnOff(t)
+		after := update(t, owner, &ProjectIntegration{Config: map[string]any{"source": "write"}})
+
+		assert.False(t, after.Disabled)
+	})
+	t.Run("owner who may not add integrations anymore", func(t *testing.T) {
+		for name, changed := range map[string]*ProjectIntegration{
+			"changes the config": {
+				Config:   map[string]any{"source": "changed"},
+				Disabled: true,
+			},
+			"changes the credential": {
+				Config:     map[string]any{"source": "write"},
+				Credential: "another token",
+				Disabled:   true,
+			},
+			"changes the interval": {
+				Config:              map[string]any{"source": "write"},
+				PollIntervalMinutes: 30,
+			},
+		} {
+			t.Run(name, func(t *testing.T) {
+				before := setup(t)
+				allowMemberIntegrations(t, 10, false)
+
+				err := try(t, owner, changed)
+
+				assert.True(t, IsErrGenericForbidden(err), "%v", err)
+				after := getTestIntegration(t, 3)
+				assert.Equal(t, before.Config, after.Config)
+				assert.Equal(t, before.EncryptedCredential, after.EncryptedCredential)
+			})
+		}
+		t.Run("turns it off but not on again", func(t *testing.T) {
+			setup(t)
+			allowMemberIntegrations(t, 10, false)
+			after := update(t, owner, &ProjectIntegration{
+				Config:   map[string]any{"source": "write"},
+				Disabled: true,
+			})
+			assert.True(t, after.Disabled)
+
+			err := try(t, owner, &ProjectIntegration{Config: map[string]any{"source": "write"}})
+
+			assert.True(t, IsErrGenericForbidden(err), "%v", err)
+			assert.True(t, getTestIntegration(t, 3).Disabled)
+		})
 	})
 }
 
@@ -380,122 +493,149 @@ func TestProjectIntegration_Delete(t *testing.T) {
 }
 
 func TestProjectIntegration_Permissions(t *testing.T) {
-	// Fixture integrations 2, 3 and 4 are in projects shared to user 1 with read, write and admin permission.
-	tests := []struct {
-		name        string
-		auth        web.Auth
-		integration ProjectIntegration
-		canCreate   bool
-		canChange   bool
-	}{
-		{
-			name: "project owner",
-			auth: &user.User{ID: 1},
-			integration: ProjectIntegration{
-				ID:        1,
-				ProjectID: 1,
-			},
-			canCreate: true,
-			canChange: true,
-		},
-		{
-			name: "read share",
-			auth: &user.User{ID: 1},
-			integration: ProjectIntegration{
-				ID:        2,
-				ProjectID: 9,
-			},
-		},
-		{
-			name: "write share",
-			auth: &user.User{ID: 1},
-			integration: ProjectIntegration{
-				ID:        3,
-				ProjectID: 10,
-			},
-			canCreate: true,
-			canChange: true,
-		},
-		{
-			name: "admin share",
-			auth: &user.User{ID: 1},
-			integration: ProjectIntegration{
-				ID:        4,
-				ProjectID: 11,
-			},
-			canCreate: true,
-			canChange: true,
-		},
-		{
-			name: "no access",
-			auth: &user.User{ID: 13},
-			integration: ProjectIntegration{
-				ID:        1,
-				ProjectID: 1,
-			},
-		},
-		{
-			name: "integration of another project",
-			auth: &user.User{ID: 1},
-			integration: ProjectIntegration{
-				ID:        2,
-				ProjectID: 1,
-			},
-			canCreate: true,
-		},
-		{
-			name: "link share with write permission",
-			auth: &LinkSharing{
-				ID:         1,
-				ProjectID:  1,
-				Permission: PermissionWrite,
-			},
-			integration: ProjectIntegration{
-				ID:        1,
-				ProjectID: 1,
-			},
-		},
+	// User 1 owns project 1. Projects 9, 10 and 11 belong to user 6 and are shared to user 1 with read, write and admin
+	// permission, and project 13 with write permission through a team.
+	user1 := &user.User{ID: 1}
+	writeShare := &LinkSharing{
+		ID:         1,
+		ProjectID:  1,
+		Permission: PermissionWrite,
+	}
+	type permissions struct {
+		read    bool
+		create  bool
+		change  bool
+		connect bool
+	}
+	all := permissions{
+		read:    true,
+		create:  true,
+		change:  true,
+		connect: true,
 	}
 
-	setupIntegrationTest(t)
-	for _, tt := range tests {
+	for _, tt := range []struct {
+		name          string
+		auth          web.Auth
+		projectID     int64
+		integrationID int64
+		// The user who set up the integration.
+		ownerID int64
+		allowed bool
+		can     permissions
+	}{
+		{name: "project owner", auth: user1, projectID: 1, integrationID: 1, ownerID: 1, can: all},
+		{name: "project owner with an integration of someone else", auth: user1, projectID: 1, integrationID: 1, ownerID: 6, can: all},
+		{name: "read share", auth: user1, projectID: 9, integrationID: 2, ownerID: 6},
+		{name: "read share when members are allowed to", auth: user1, projectID: 9, integrationID: 2, ownerID: 1, allowed: true},
+		{name: "write share", auth: user1, projectID: 10, integrationID: 3, ownerID: 6, can: permissions{read: true}},
+		{
+			name:          "write share with an own integration",
+			auth:          user1,
+			projectID:     10,
+			integrationID: 3,
+			ownerID:       1,
+			can: permissions{
+				read:   true,
+				change: true,
+			},
+		},
+		{
+			name:          "write share when members are allowed to",
+			auth:          user1,
+			projectID:     10,
+			integrationID: 3,
+			ownerID:       6,
+			allowed:       true,
+			can: permissions{
+				read:   true,
+				create: true,
+			},
+		},
+		{name: "write share with an own integration when members are allowed to", auth: user1, projectID: 10, integrationID: 3, ownerID: 1, allowed: true, can: all},
+		{name: "admin share", auth: user1, projectID: 11, integrationID: 4, ownerID: 6, can: permissions{read: true}},
+		{name: "no access", auth: &user.User{ID: 13}, projectID: 1, integrationID: 1, ownerID: 13, allowed: true},
+		{
+			name:          "integration of another project",
+			auth:          user1,
+			projectID:     1,
+			integrationID: 2,
+			ownerID:       1,
+			can: permissions{
+				read:   true,
+				create: true,
+			},
+		},
+		{name: "link share with the id of the owner", auth: writeShare, projectID: 1, integrationID: 1, ownerID: 1, allowed: true},
+	} {
 		t.Run(tt.name, func(t *testing.T) {
+			setupIntegrationTest(t)
+			allowMemberIntegrations(t, tt.projectID, tt.allowed)
+			inTestSession(t, func(s *xorm.Session) {
+				_, err := s.ID(tt.integrationID).Cols("owner_id").Update(&ProjectIntegration{OwnerID: tt.ownerID})
+				require.NoError(t, err)
+			})
 			s := db.NewSession()
 			defer s.Close()
+			integration := &ProjectIntegration{
+				ID:        tt.integrationID,
+				ProjectID: tt.projectID,
+			}
 
-			canRead, _, err := tt.integration.CanRead(s, tt.auth)
+			can := permissions{}
+			var err error
+			can.read, _, err = integration.CanRead(s, tt.auth)
 			require.NoError(t, err)
-			assert.Equal(t, tt.canCreate, canRead)
-			canCreate, err := tt.integration.CanCreate(s, tt.auth)
+			can.create, err = integration.CanCreate(s, tt.auth)
 			require.NoError(t, err)
-			assert.Equal(t, tt.canCreate, canCreate)
-			canUpdate, err := tt.integration.CanUpdate(s, tt.auth)
+			can.change, err = integration.CanUpdate(s, tt.auth)
 			require.NoError(t, err)
-			assert.Equal(t, tt.canChange, canUpdate)
-			canDelete, err := tt.integration.CanDelete(s, tt.auth)
+			can.connect, err = integration.CanConnect(s, tt.auth)
 			require.NoError(t, err)
-			assert.Equal(t, tt.canChange, canDelete)
+			canDelete, err := integration.CanDelete(s, tt.auth)
+			require.NoError(t, err)
+
+			assert.Equal(t, tt.can, can)
+			assert.Equal(t, tt.can.change, canDelete)
 		})
 	}
 
+	setupIntegrationTest(t)
 	t.Run("access through a team", func(t *testing.T) {
+		for _, allowed := range []bool{false, true} {
+			allowMemberIntegrations(t, 13, allowed)
+			inTestSession(t, func(s *xorm.Session) {
+				canCreate, err := (&ProjectIntegration{ProjectID: 13}).CanCreate(s, user1)
+				require.NoError(t, err)
+				assert.Equal(t, allowed, canCreate)
+			})
+		}
+	})
+	t.Run("instance admin", func(t *testing.T) {
+		admin := setUpInstanceAdmin(t)
 		s := db.NewSession()
 		defer s.Close()
+		integration := &ProjectIntegration{
+			ID:        3,
+			ProjectID: 10,
+		}
 
-		// Team 6 of user 1 has write permission on project 13.
-		canCreate, err := (&ProjectIntegration{ProjectID: 13}).CanCreate(s, &user.User{ID: 1})
+		canCreate, err := integration.CanCreate(s, admin)
 		require.NoError(t, err)
 		assert.True(t, canCreate)
+		canDelete, err := integration.CanDelete(s, admin)
+		require.NoError(t, err)
+		assert.True(t, canDelete)
 	})
 	t.Run("archived project", func(t *testing.T) {
 		s := db.NewSession()
 		defer s.Close()
 		integration := &ProjectIntegration{ProjectID: 22}
 
-		canRead, _, err := integration.CanRead(s, &user.User{ID: 1})
+		canRead, _, err := integration.CanRead(s, user1)
 		require.NoError(t, err)
 		assert.True(t, canRead)
-		_, err = integration.CanCreate(s, &user.User{ID: 1})
+		_, err = integration.CanCreate(s, user1)
 		assert.True(t, IsErrProjectIsArchived(err))
 	})
 }
