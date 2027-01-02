@@ -7,13 +7,11 @@ import {useRoute, useRouter} from 'vue-router'
 
 import type {IntegrationIssue} from '@/client/generated'
 import {
-	allIntegrationAccountsQuery,
 	integrationIssuesQuery,
 	integrationRepositoriesQuery,
 	useImportIntegrationIssuesMutation,
 	type IntegrationIssueFilter,
 } from '@/client/queries/integrationAccounts'
-import type {ProjectResponse} from '@/client/queries/projects'
 import {isRequestContextAbort} from '@/client/requestContext'
 import BaseButton from '@/components/base/BaseButton.vue'
 import FormCheckbox from '@/components/input/FormCheckbox.vue'
@@ -24,9 +22,8 @@ import TimeDisplay from '@/components/misc/TimeDisplay.vue'
 import ProjectSearch from '@/components/tasks/partials/ProjectSearch.vue'
 import {useClampedPage} from '@/composables/useClampedPage'
 import {useDelayedLoading} from '@/composables/useDelayedLoading'
-import {useProjects} from '@/composables/useProjects'
+import {useIntegrationImport} from '@/composables/useIntegrationImport'
 import {useTitle} from '@/composables/useTitle'
-import {PERMISSIONS} from '@/constants/permissions'
 import {integrationErrorText} from '@/helpers/integrationErrorText'
 import {
 	integrationAccountName,
@@ -53,22 +50,13 @@ useTitle(() => `${t('user.settings.integrations.chooseIssues')} - ${t('user.sett
 
 const route = useRoute()
 const router = useRouter()
-const projects = useProjects()
-
-const accountsQuery = useQuery({
-	...allIntegrationAccountsQuery(),
-	meta: {handlesError: true},
-})
-const account = computed(() => accountsQuery.data.value?.find(({id}) => id === props.accountId))
-// A new account is missing until the list was loaded again.
-const isMissing = computed(() =>
-	accountsQuery.isSuccess.value && !accountsQuery.isFetching.value && account.value === undefined)
-
-const project = ref<ProjectResponse | null>(null)
-watch(() => projects.projects[Number(route.query.project)], preset => {
-	project.value ??= preset ?? null
-}, {immediate: true})
-const canImportTo = (candidate: ProjectResponse) => candidate.max_permission !== PERMISSIONS.READ
+const {
+	accountsQuery,
+	account,
+	isMissing,
+	project,
+	canImportTo,
+} = useIntegrationImport(() => props.accountId)
 
 const repositoryText = ref('')
 const searchText = ref('')

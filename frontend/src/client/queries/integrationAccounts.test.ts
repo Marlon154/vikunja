@@ -4,6 +4,7 @@ import {
 	deleteIntegrationAccountMutationOptions,
 	importIntegrationIssuesMutationOptions,
 	integrationAccountKeys,
+	integrationCalendarsQuery,
 	integrationIssuesQuery,
 	saveIntegrationAccountMutationOptions,
 } from './integrationAccounts'
@@ -13,6 +14,7 @@ import {taskKeys} from './tasks'
 import {error} from '@/message'
 
 const sdk = vi.hoisted(() => ({
+	integrationAccountsCalendars: vi.fn(),
 	integrationAccountsCreate: vi.fn(),
 	integrationAccountsDelete: vi.fn(),
 	integrationAccountsImport: vi.fn(),
@@ -63,10 +65,20 @@ it('asks for the issues once, because the service limits the requests', async ()
 	}))
 })
 
+it('asks for the calendars once, because servers block users after wrong passwords', async () => {
+	const client = new QueryClient({defaultOptions: {queries: {retry: 3}}})
+	sdk.integrationAccountsCalendars.mockRejectedValue(new Error('auth failed'))
+	await expect(client.fetchQuery(integrationCalendarsQuery(1))).rejects.toThrow('auth failed')
+	expect(sdk.integrationAccountsCalendars).toHaveBeenCalledTimes(1)
+	expect(sdk.integrationAccountsCalendars).toHaveBeenCalledWith(expect.objectContaining({path: {account: 1}}))
+})
+
 it('forgets what an old token could read', async () => {
 	const client = new QueryClient()
 	const changed = integrationAccountKeys.issueList(1, {page: 1})
 	const other = integrationAccountKeys.issueList(2, {page: 1})
+	const calendars = integrationAccountKeys.calendars(1)
+	client.setQueryData(calendars, [])
 	client.setQueryData(changed, page([issue]))
 	client.setQueryData(other, page([issue]))
 	client.setQueryData(projectIntegrationKeys.list(7, 1), page([]))
@@ -80,6 +92,7 @@ it('forgets what an old token could read', async () => {
 	})
 	expect(sdk.integrationAccountsCreate).not.toHaveBeenCalled()
 	expect(client.getQueryData(changed)).toBeUndefined()
+	expect(client.getQueryData(calendars)).toBeUndefined()
 	expect(client.getQueryData(other)).toBeDefined()
 	expect(isInvalidated(client, projectIntegrationKeys.list(7, 1))).toBe(true)
 })

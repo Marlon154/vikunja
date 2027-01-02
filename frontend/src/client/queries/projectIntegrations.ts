@@ -18,7 +18,9 @@ import type {
 } from '@/client/generated'
 import {parseDateOrNull} from '@/helpers/parseDateOrNull'
 import {i18n} from '@/i18n'
+import {assertClientRequestContext} from '@/client/requestContext'
 import {contextMutationOptions} from './contextMutation'
+import {fetchAllPages} from './fetchAllPages'
 import {kanbanKeys} from './kanban'
 import {
 	removeFromPages,
@@ -59,6 +61,7 @@ export const projectIntegrationKeys = {
 	all: ['project-integrations'] as const,
 	project: (projectId: number) => ['project-integrations', 'list', projectId] as const,
 	list: (projectId: number, page: number) => [...projectIntegrationKeys.project(projectId), page] as const,
+	complete: (projectId: number) => ['project-integrations', 'complete', projectId] as const,
 }
 
 // The server moves next_sync_at into the future once a sync is done.
@@ -85,6 +88,19 @@ export function projectIntegrationsQuery(projectId: number, page: number) {
 	})
 }
 
+export function allProjectIntegrationsQuery(projectId: number) {
+	return queryOptions({
+		queryKey: projectIntegrationKeys.complete(projectId),
+		queryFn: ({signal}) => fetchAllPages(async page => (await projectIntegrationsList({
+			path: {project: projectId},
+			query: {page},
+			signal,
+		})).data),
+		// Other members of the project can change them too.
+		staleTime: 0,
+	})
+}
+
 type SaveInput = {
 	projectId: number,
 	// Creates a new integration if empty.
@@ -108,6 +124,37 @@ export function saveProjectIntegrationMutationOptions() {
 			}))).data,
 		onSettled: ({projectId}, client) =>
 			client.invalidateQueries({queryKey: projectIntegrationKeys.project(projectId)}),
+	})
+}
+
+type AddCalendarsInput = {
+	projectId: number,
+	accountId: number,
+	configs: CaldavConfig[],
+}
+
+export function addCalendarsMutationOptions() {
+	return contextMutationOptions({
+		mutationFn: async ({projectId, accountId, configs}: AddCalendarsInput, {request}) => {
+			for (const config of configs) {
+				assertClientRequestContext(request)
+				await projectIntegrationsCreate({
+					path: {project: projectId},
+					body: {
+						provider: 'caldav',
+						account_id: accountId,
+						config,
+					},
+				})
+			}
+		},
+		// Some of them can be saved even if it fails.
+		onSettled: ({projectId}, client) => Promise.all([
+			client.invalidateQueries({queryKey: projectIntegrationKeys.project(projectId)}),
+			client.invalidateQueries({queryKey: projectIntegrationKeys.complete(projectId)}),
+		]),
+		// The page shows it.
+		toastError: () => false,
 	})
 }
 
@@ -180,6 +227,7 @@ export function projectIntegrationSyncedMutationOptions() {
 }
 
 export function useSaveProjectIntegrationMutation() { return useSecretMutation(saveProjectIntegrationMutationOptions()) }
+export function useAddCalendarsMutation() { return useMutation(addCalendarsMutationOptions()) }
 export function useConnectProjectIntegrationMutation() { return useSecretMutation(connectProjectIntegrationMutationOptions()) }
 export function useFinishIntegrationConnectMutation() { return useSecretMutation(finishIntegrationConnectMutationOptions()) }
 export function useDeleteProjectIntegrationMutation() { return useMutation(deleteProjectIntegrationMutationOptions()) }

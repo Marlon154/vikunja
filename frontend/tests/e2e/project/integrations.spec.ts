@@ -234,6 +234,43 @@ test.describe('Project integrations', () => {
 		expect(stored.has_credential).toBe(true)
 	})
 
+	test('asks for the password again when the server changes', async ({authenticatedPage: page, currentUser, apiContext, userToken}) => {
+		await ProjectIntegrationFactory.create(1, {
+			owner_id: currentUser.id,
+			provider: 'caldav',
+			config: JSON.stringify({
+				url: 'https://dav.example.com/alice/work/',
+				username: 'alice',
+				import_events: true,
+				import_tasks: true,
+				days_ahead: 30,
+			}),
+		})
+		const url = async () => (await storedIntegrations(apiContext, userToken))[0].config.url
+		await page.goto('/projects/1/settings/integrations')
+		const row = page.locator('table.table tbody tr')
+		await row.getByRole('button', {name: 'Edit'}).click()
+		// Keeps the server from contacting the calendar.
+		await page.getByLabel('Sync automatically').uncheck()
+
+		await page.getByLabel('Calendar address').fill('https://dav.example.org/alice/work/')
+		await page.getByRole('button', {name: 'Save'}).click()
+		await expect(page.getByText('Enter the password for this server')).toBeVisible()
+		expect(await url()).toBe('https://dav.example.com/alice/work/')
+
+		await page.getByLabel('Calendar address').fill('https://dav.example.com/alice/home/')
+		await page.getByRole('button', {name: 'Save'}).click()
+		await expect(row).toContainText('dav.example.com/alice/home/')
+		expect(await url()).toBe('https://dav.example.com/alice/home/')
+
+		await row.getByRole('button', {name: 'Edit'}).click()
+		await page.getByLabel('Calendar address').fill('https://dav.example.org/alice/work/')
+		await page.getByLabel('Password').fill('e2e-password')
+		await page.getByRole('button', {name: 'Save'}).click()
+		await expect(row).toContainText('dav.example.org/alice/work/')
+		expect(await url()).toBe('https://dav.example.org/alice/work/')
+	})
+
 	test('explains errors of a CalDAV server', async ({authenticatedPage: page, currentUser}) => {
 		await ProjectIntegrationFactory.create(1, {
 			owner_id: currentUser.id,

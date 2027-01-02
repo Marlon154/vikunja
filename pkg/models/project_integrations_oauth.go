@@ -18,6 +18,7 @@ package models
 
 import (
 	"context"
+	"encoding/json"
 	"time"
 
 	"code.vikunja.io/api/pkg/config"
@@ -43,6 +44,8 @@ type integrationConnectState struct {
 	IntegrationID int64
 	Provider      string
 	Verifier      string
+	// Config is what the user agreed to import, as JSON.
+	Config string
 }
 
 func integrationConnectKey(state string) string {
@@ -75,6 +78,10 @@ func (p *ProjectIntegration) StartConnect(s *xorm.Session, a web.Auth) (authURL 
 		return "", ErrIntegrationCredentialNotStorable{}
 	}
 
+	configJSON, err := json.Marshal(p.Config)
+	if err != nil {
+		return "", err
+	}
 	state, err := utils.CryptoRandomString(32)
 	if err != nil {
 		return "", err
@@ -86,6 +93,7 @@ func (p *ProjectIntegration) StartConnect(s *xorm.Session, a web.Auth) (authURL 
 		IntegrationID: p.ID,
 		Provider:      p.Provider,
 		Verifier:      verifier,
+		Config:        string(configJSON),
 	}, integrationConnectTTL)
 	if err != nil {
 		return "", err
@@ -141,19 +149,27 @@ func FinishIntegrationConnect(ctx context.Context, a web.Auth, code string, stat
 	if !can {
 		return nil, ErrGenericForbidden{}
 	}
-	if err := integration.connect(s, a, credential); err != nil {
+	if err := integration.connect(s, a, credential, started.Config); err != nil {
 		return nil, err
 	}
 	return integration, s.Commit()
 }
 
-func (p *ProjectIntegration) connect(s *xorm.Session, a web.Auth, credential string) error {
+func (p *ProjectIntegration) connect(s *xorm.Session, a web.Auth, credential string, agreedConfig string) error {
 	has, err := s.ID(p.ID).Get(p)
 	if err != nil {
 		return err
 	}
 	if !has {
 		return ErrGenericForbidden{}
+	}
+	configJSON, err := json.Marshal(p.Config)
+	if err != nil {
+		return err
+	}
+	if string(configJSON) != agreedConfig {
+		// Another member could have added the private events in the meantime.
+		return ErrIntegrationChangedDuringSignIn{}
 	}
 
 	p.OwnerID = a.GetID()

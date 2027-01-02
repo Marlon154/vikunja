@@ -36,14 +36,18 @@ type IntegrationAccount struct {
 	// The unique, numeric id of this account.
 	ID int64 `xorm:"bigint autoincr not null unique pk" json:"id" param:"account" readOnly:"true" doc:"The unique, numeric id of this account."`
 	// The kind of service.
-	Provider string `xorm:"varchar(50) not null" json:"provider" valid:"required" required:"true" doc:"The kind of service, github or gitea. Can only be set on create; ignored on update."`
+	Provider string `xorm:"varchar(50) not null" json:"provider" valid:"required" required:"true" doc:"The kind of service: github, gitea or caldav. Can only be set on create; ignored on update."`
 	// Where the service runs.
-	Server string `xorm:"varchar(250) not null" json:"server" doc:"Where the service runs, a url for gitea and a host for github. Defaults to github.com for github and is required for gitea. Can only be set on create; ignored on update, because the credential is only sent to this server."`
+	Server string `xorm:"varchar(250) not null" json:"server" doc:"Where the service runs, a url for gitea and caldav and a host for github. Defaults to github.com for github and is required for the others. Can only be set on create; ignored on update, because the credential is only sent to this server."`
+	// Who signs in there.
+	Username string `xorm:"varchar(250) not null default ''" json:"username" maxLength:"250" doc:"The user who signs in with the credential. Required for caldav and always empty for the others. Can only be set on create; ignored on update."`
 	// Tells several accounts on the same server apart.
 	Title string `xorm:"varchar(250) not null default ''" json:"title" maxLength:"250" doc:"Tells several accounts on the same server apart. Can be empty."`
-	// The token for the external service.
-	Credential          string `xorm:"-" json:"credential,omitempty" writeOnly:"true" doc:"The access token for the external service. Write-only: never returned in responses. Required on create. Leave it empty on update to keep the saved one."`
+	// The token or password for the external service.
+	Credential          string `xorm:"-" json:"credential,omitempty" writeOnly:"true" doc:"The access token for the external service, or the password for caldav. Write-only: never returned in responses. Required on create. Leave it empty on update to keep the saved one."`
 	EncryptedCredential string `xorm:"text not null" json:"-"`
+	// Where the server had its calendars when they were listed. Only these may get the password too.
+	CalendarServers []string `xorm:"json null" json:"-"`
 
 	UserID int64 `xorm:"bigint not null INDEX" json:"-"`
 
@@ -75,7 +79,7 @@ func getIntegrationAccount(s *xorm.Session, id int64, userID int64) (*Integratio
 
 // Create saves a new account. The service is not contacted, so a wrong credential shows up when it is used.
 func (i *IntegrationAccount) Create(s *xorm.Session, a web.Auth) (err error) {
-	provider, err := getIntegrationIssueProvider(i.Provider)
+	provider, err := getIntegrationAccountProvider[IntegrationAccountProvider](i.Provider)
 	if err != nil {
 		return err
 	}
@@ -83,9 +87,17 @@ func (i *IntegrationAccount) Create(s *xorm.Session, a web.Auth) (err error) {
 	if err != nil {
 		return err
 	}
-	i.Credential = strings.TrimSpace(i.Credential)
+	i.Username = strings.TrimSpace(i.Username)
+	if calendarProvider, is := provider.(IntegrationCalendarProvider); is {
+		if err := calendarProvider.ValidateUsername(i.Username); err != nil {
+			return err
+		}
+	} else {
+		i.Username = ""
+	}
+	i.trimCredential()
 	if i.Credential == "" {
-		return InvalidFieldErrorWithMessage([]string{"credential"}, "An access token is required.")
+		return InvalidFieldErrorWithMessage([]string{"credential"}, "An access token or a password is required.")
 	}
 	if err := i.encryptCredential(); err != nil {
 		return err
@@ -124,11 +136,12 @@ func (i *IntegrationAccount) Update(s *xorm.Session, a web.Auth) (err error) {
 	}
 	i.Provider = existing.Provider
 	i.Server = existing.Server
+	i.Username = existing.Username
 	i.UserID = existing.UserID
 	i.Created = existing.Created
 	i.EncryptedCredential = existing.EncryptedCredential
 	i.Title = strings.TrimSpace(i.Title)
-	i.Credential = strings.TrimSpace(i.Credential)
+	i.trimCredential()
 	newCredential := i.Credential != ""
 	if newCredential {
 		if err := i.encryptCredential(); err != nil {
@@ -178,6 +191,13 @@ func resetProjectIntegrations(s *xorm.Session, cond builder.Cond, reset *Project
 		NoAutoTime().
 		Update(reset)
 	return err
+}
+
+// trimCredential removes what was copied along with a token. Passwords can start or end with a space.
+func (i *IntegrationAccount) trimCredential() {
+	if _, isPassword := integrationProviders[i.Provider].(IntegrationCalendarProvider); !isPassword {
+		i.Credential = strings.TrimSpace(i.Credential)
+	}
 }
 
 func (i *IntegrationAccount) encryptCredential() (err error) {

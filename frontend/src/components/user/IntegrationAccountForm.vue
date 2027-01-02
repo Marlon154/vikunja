@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {ref} from 'vue'
+import {computed, ref} from 'vue'
 import {useI18n} from 'vue-i18n'
 
 import type {IntegrationAccount} from '@/client/generated'
@@ -34,11 +34,31 @@ const saveMutation = useSaveIntegrationAccountMutation()
 // Seeded once, so a refetch keeps the draft. The parent mounts a fresh form for every account.
 /* eslint-disable vue/no-setup-props-reactivity-loss */
 const server = ref(props.account?.server ?? '')
+const username = ref(props.account?.username ?? '')
 const title = ref(props.account?.title ?? '')
 /* eslint-enable vue/no-setup-props-reactivity-loss */
 const token = ref('')
 
-const errors = ref<{server?: string, credential?: string}>({})
+const TOKEN_TEXTS = {
+	label: 'project.integrations.token',
+	keep: 'project.integrations.tokenKeep',
+	required: 'project.integrations.tokenRequired',
+	save: 'user.settings.integrations.saveAndChoose',
+}
+const PASSWORD_TEXTS: typeof TOKEN_TEXTS = {
+	label: 'user.auth.password',
+	keep: 'project.integrations.caldav.passwordKeep',
+	required: 'project.integrations.caldav.passwordRequired',
+	save: 'user.settings.integrations.caldav.saveAndChoose',
+}
+const isCaldav = computed(() => props.provider === 'caldav')
+const texts = computed(() => isCaldav.value ? PASSWORD_TEXTS : TOKEN_TEXTS)
+
+const errors = ref<{
+	server?: string,
+	username?: string,
+	credential?: string,
+}>({})
 
 async function save() {
 	if (saveMutation.isPending.value) {
@@ -52,6 +72,7 @@ async function save() {
 			body: {
 				provider: props.provider,
 				server: server.value,
+				username: username.value,
 				title: title.value,
 				credential: token.value,
 			},
@@ -60,7 +81,8 @@ async function save() {
 		const invalid = parseValidationErrors(e as ValidationError)
 		errors.value = {
 			server: 'server' in invalid ? t(`user.settings.integrations.${props.provider}.serverInvalid`) : undefined,
-			credential: 'credential' in invalid ? t('project.integrations.tokenRequired') : undefined,
+			username: 'username' in invalid ? t('project.integrations.caldav.usernameInvalid') : undefined,
+			credential: 'credential' in invalid ? t(texts.value.required) : undefined,
 		}
 		return
 	}
@@ -81,7 +103,7 @@ async function save() {
 				type="text"
 				inputmode="url"
 				autocomplete="off"
-				:required="provider === 'gitea'"
+				:required="provider !== 'github'"
 			/>
 			<p
 				id="integration-account-server-help"
@@ -89,23 +111,36 @@ async function save() {
 			>
 				{{ $t(`user.settings.integrations.${provider}.serverHint`) }}
 			</p>
+			<FormField
+				v-if="isCaldav"
+				id="integration-account-username"
+				v-model="username"
+				:label="$t('user.auth.username')"
+				:error="errors.username"
+				type="text"
+				autocomplete="off"
+				maxlength="250"
+				required
+			/>
 		</template>
 		<FormField
 			id="integration-account-token"
 			v-model="token"
-			:label="$t('project.integrations.token')"
-			:placeholder="account ? $t('project.integrations.tokenKeep') : undefined"
+			:label="$t(texts.label)"
+			:placeholder="account ? $t(texts.keep) : undefined"
 			:error="errors.credential"
 			aria-describedby="integration-account-token-help"
 			type="password"
-			autocomplete="off"
+			:autocomplete="isCaldav ? 'new-password' : 'off'"
 			:required="account === undefined"
 		/>
 		<p
 			id="integration-account-token-help"
 			class="help"
 		>
-			{{ $t(`user.settings.integrations.${provider}.tokenHint`) }}
+			{{ $t(provider === 'caldav'
+				? 'project.integrations.caldav.passwordHint'
+				: `user.settings.integrations.${provider}.tokenHint`) }}
 			<BaseButton
 				v-if="provider === 'github'"
 				:href="GITHUB_TOKEN_URL"
@@ -133,7 +168,7 @@ async function save() {
 				type="submit"
 				:loading="saveMutation.isPending.value"
 			>
-				{{ account ? $t('misc.save') : $t('user.settings.integrations.saveAndChoose') }}
+				{{ account ? $t('misc.save') : $t(texts.save) }}
 			</XButton>
 			<XButton
 				variant="tertiary"

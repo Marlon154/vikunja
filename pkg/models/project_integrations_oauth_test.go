@@ -142,6 +142,45 @@ func TestIntegrationConnect(t *testing.T) {
 		assert.True(t, IsErrGenericForbidden(err))
 		assert.Empty(t, getTestIntegration(t, 3).EncryptedCredential)
 	})
+	t.Run("settings changed during the sign-in", func(t *testing.T) {
+		provider := setupOAuthIntegrationTest(t)
+		startTestConnect(t, 3, user1)
+		provider.exchange = func(string, string) (string, error) {
+			inTestSession(t, func(s *xorm.Session) {
+				require.NoError(t, (&ProjectIntegration{
+					ID:        3,
+					ProjectID: 10,
+					Config: map[string]any{
+						"source":          "write",
+						"include_private": true,
+					},
+				}).Update(s, &user.User{ID: 6}))
+			})
+			return "credential", nil
+		}
+
+		_, err := FinishIntegrationConnect(context.Background(), user1, "code", provider.state)
+
+		assert.True(t, IsErrIntegrationChangedDuringSignIn(err))
+		stored := getTestIntegration(t, 3)
+		assert.Empty(t, stored.EncryptedCredential)
+		assert.Equal(t, int64(6), stored.OwnerID)
+	})
+	t.Run("interval changed during the sign-in", func(t *testing.T) {
+		provider := setupOAuthIntegrationTest(t)
+		startTestConnect(t, 3, user1)
+		inTestSession(t, func(s *xorm.Session) {
+			require.NoError(t, (&ProjectIntegration{
+				ID:                  3,
+				ProjectID:           10,
+				Config:              map[string]any{"source": "write"},
+				PollIntervalMinutes: 45,
+			}).Update(s, &user.User{ID: 6}))
+		})
+
+		_, err := FinishIntegrationConnect(context.Background(), user1, "code", provider.state)
+		require.NoError(t, err)
+	})
 	t.Run("rejected code", func(t *testing.T) {
 		provider := setupOAuthIntegrationTest(t)
 		startTestConnect(t, 1, user1)

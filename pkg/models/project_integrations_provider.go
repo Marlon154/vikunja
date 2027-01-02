@@ -51,14 +51,19 @@ type IntegrationOAuthProvider interface {
 	ExchangeCode(ctx context.Context, code string, verifier string) (credential string, err error)
 }
 
-// IntegrationIssueProvider is a provider whose credential can be saved in an account, to choose from the issues of all
-// repositories it has access to.
-type IntegrationIssueProvider interface {
+// IntegrationAccountProvider is a provider whose credential can be saved in an account, to use it for several
+// integrations.
+type IntegrationAccountProvider interface {
 	IntegrationProvider
 	// NormalizeServer checks where an account belongs to and brings it into the form it is stored in.
 	NormalizeServer(server string) (string, error)
-	// ServerOf returns the server which gets the credential of an integration with this config, in the same form.
+	// ServerOf returns the server which gets the credential of an integration with this config.
 	ServerOf(config map[string]any) (string, error)
+}
+
+// IntegrationIssueProvider is a provider with accounts to choose from the issues of all repositories they have access to.
+type IntegrationIssueProvider interface {
+	IntegrationAccountProvider
 	// ListRepositories returns the repositories to choose from, in the form the config takes. It returns nothing if
 	// the credential is only good for issues.
 	ListRepositories(ctx context.Context, access *IntegrationAccess) ([]string, error)
@@ -70,10 +75,34 @@ type IntegrationIssueProvider interface {
 	CursorSince(config map[string]any, fetchedAt time.Time) (string, error)
 }
 
+// IntegrationCalendarProvider is a provider with accounts to choose from all calendars of a user.
+type IntegrationCalendarProvider interface {
+	IntegrationAccountProvider
+	// ValidateUsername checks who an account belongs to. Calendars need it next to the password.
+	ValidateUsername(username string) error
+	// BelongsToAccount tells whether an integration with this config signs in as the user of an account on its server,
+	// so the credential of the account may be used for it.
+	BelongsToAccount(config map[string]any, access *IntegrationAccess) (bool, error)
+	// ListCalendars returns all calendars which can be imported.
+	ListCalendars(ctx context.Context, access *IntegrationAccess) ([]*IntegrationCalendar, error)
+}
+
 // IntegrationAccess is where to find an external service and how to sign in there.
 type IntegrationAccess struct {
-	Server     string
+	Server string
+	// Username is empty if the credential is enough to sign in.
+	Username   string
 	Credential string
+	// CalendarServers are where the server of the account had its calendars, without the path.
+	CalendarServers []string
+}
+
+// IntegrationCalendar is a calendar which can be imported.
+type IntegrationCalendar struct {
+	URL            string `json:"url" doc:"The address of this calendar, in the form an integration has it in its config."`
+	Title          string `json:"title" doc:"The name of this calendar, or the last part of its address if it has none."`
+	SupportsEvents bool   `json:"supports_events" doc:"Whether this calendar can contain events."`
+	SupportsTasks  bool   `json:"supports_tasks" doc:"Whether this calendar can contain tasks."`
 }
 
 // IntegrationIssueFilter narrows down a list of issues.
@@ -238,10 +267,10 @@ func RegisterIntegrationProvider(provider IntegrationProvider) error {
 	return nil
 }
 
-func getIntegrationIssueProvider(name string) (IntegrationIssueProvider, error) {
-	provider, is := integrationProviders[name].(IntegrationIssueProvider)
+func getIntegrationAccountProvider[P IntegrationAccountProvider](name string) (provider P, err error) {
+	provider, is := integrationProviders[name].(P)
 	if !is {
-		return nil, InvalidFieldErrorWithMessage([]string{"provider"}, "This provider does not exist or can't be used with an account.")
+		return provider, InvalidFieldErrorWithMessage([]string{"provider"}, "This provider does not exist or can't be used with an account like this.")
 	}
 	return provider, nil
 }

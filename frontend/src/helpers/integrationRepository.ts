@@ -6,8 +6,9 @@ function serverUrl({server = ''}: IntegrationAccount): string {
 }
 
 export function integrationAccountName(account: IntegrationAccount): string {
-	const server = serverUrl(account).replace(/^https?:\/\//, '')
-	return account.title ? `${account.title} (${server})` : server
+	const server = serverUrl(account).replace(/^https?:\/\/|\/$/g, '')
+	const name = account.title || account.username
+	return name ? `${name} (${server})` : server
 }
 
 // Leaves out the server, which is the same for all repositories of an account.

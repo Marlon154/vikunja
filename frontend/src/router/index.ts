@@ -209,6 +209,12 @@ const router = createRouter({
 					props: route => ({accountId: Number(route.params.accountId)}),
 				},
 				{
+					path: '/user/settings/integrations/:accountId(\\d+)/calendars',
+					name: 'user.settings.integrations.calendars',
+					component: () => import('@/views/user/settings/IntegrationCalendars.vue'),
+					props: route => ({accountId: Number(route.params.accountId)}),
+				},
+				{
 					path: '/user/settings/bots',
 					name: 'user.settings.bots',
 					component: () => import('@/views/user/settings/BotUsers.vue'),
