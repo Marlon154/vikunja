@@ -68,6 +68,17 @@ type VikunjaInfos struct {
 	ConcurrentWrites bool `json:"concurrent_writes" doc:"Whether the configured database supports concurrent writes. False on SQLite; clients should serialize batched writes when this is false."`
 	// Hidden from the v1 docs, because v1 is frozen.
 	Places PlacesInfo `json:"places" swaggerignore:"true" doc:"The optional services which help to enter a place."`
+	// Hidden from the v1 docs, because v1 is frozen.
+	ForkFeatures []string `json:"fork_features" swaggerignore:"true" doc:"The features this server has on top of upstream Vikunja, so clients know which task fields and routes they can use: calendar_repeats, task_duration, planner_views, places."`
+}
+
+// forkFeatures are the features clients can't tell from the version: an upstream server
+// answers a request which uses one of their fields with an error.
+var forkFeatures = []string{
+	"calendar_repeats",
+	"task_duration",
+	"planner_views",
+	"places",
 }
 
 // PlacesInfo describes the optional services which help to enter a place.
@@ -192,6 +203,7 @@ func BuildInfo() VikunjaInfos {
 			MapTileURL:     config.PlacesMapTileURL.GetString(),
 			MapAttribution: config.PlacesMapAttribution.GetString(),
 		},
+		ForkFeatures: slices.Clone(forkFeatures),
 		AuthInfo: AuthInfo{
 			Local: LocalAuthInfo{
 				Enabled:             config.AuthLocalEnabled.GetBool(),
