@@ -25,11 +25,9 @@ import (
 	"code.vikunja.io/api/pkg/db"
 	"code.vikunja.io/api/pkg/models"
 	"code.vikunja.io/api/pkg/modules/humabridge"
-	"code.vikunja.io/api/pkg/web"
 	"code.vikunja.io/api/pkg/web/handler"
 
 	"github.com/danielgtaylor/huma/v2"
-	"xorm.io/xorm"
 )
 
 type projectIntegrationListBody struct {
@@ -57,7 +55,7 @@ func RegisterProjectIntegrationRoutes(api huma.API) {
 	Register(api, huma.Operation{
 		OperationID: "project-integrations-create",
 		Summary:     "Create an integration in a project",
-		Description: "Imports tasks from an external service into the project and keeps them up to date, starting within a minute. The service is not contacted while saving, so a wrong credential or repository shows up as last_error after the first sync. Requires write access to the project, and link shares can't create integrations.\n\nThe available providers are listed as integration_providers in the info endpoint.\n\ngithub and gitea import issues. They need an access token as credential, or the account_id of an integration account of the authenticated user on the same server. Their config has these keys: repository (required, a url, or owner/name on github.com), labels (a list, issues need all of them), assignee (a username, on github also none or *) and include_pull_requests (off by default).\n\noutlook imports the events of the user's main calendar. It has no credential, use the connect endpoint after creating it. Its config has these keys: days_ahead (1 to 90, defaults to 30) and include_private (off by default).\n\ncaldav imports the upcoming events and open tasks of a calendar on a CalDAV server. It needs the password of the user there as credential, or the account_id of an integration account of the authenticated user with the same username on the same server. API tokens can't use the account_id of a caldav account. Its config has these keys: url (required, the https address of a single calendar), username (required), import_events and import_tasks (at least one has to be true), days_ahead (only for events, 1 to 90, defaults to 30) and include_private (off by default).",
+		Description: "Imports tasks from an external service into the project and keeps them up to date, starting within a minute. The service is not contacted while saving, so a wrong credential or repository shows up as last_error after the first sync. Only for the owner of the project, unless allow_member_integrations of the project allows it for everyone with write access. Link shares can't create integrations.\n\nThe available providers are listed as integration_providers in the info endpoint.\n\ngithub and gitea import issues. They need an access token as credential, or the account_id of an integration account of the authenticated user on the same server. Their config has these keys: repository (required, a url, or owner/name on github.com), labels (a list, issues need all of them), assignee (a username, on github also none or *) and include_pull_requests (off by default).\n\noutlook imports the events of the user's main calendar. It has no credential, use the connect endpoint after creating it. Its config has these keys: days_ahead (1 to 90, defaults to 30) and include_private (off by default).\n\ncaldav imports the upcoming events and open tasks of a calendar on a CalDAV server. It needs the password of the user there as credential, or the account_id of an integration account of the authenticated user with the same username on the same server. API tokens can't use the account_id of a caldav account. Its config has these keys: url (required, the https address of a single calendar), username (required), import_events and import_tasks (at least one has to be true), days_ahead (only for events, 1 to 90, defaults to 30) and include_private (off by default).",
 		Method:      http.MethodPost,
 		Path:        "/projects/{project}/integrations",
 		Tags:        tags,
@@ -66,7 +64,7 @@ func RegisterProjectIntegrationRoutes(api huma.API) {
 	Register(api, huma.Operation{
 		OperationID: "project-integrations-update",
 		Summary:     "Update an integration",
-		Description: "Replaces the settings and syncs again within a minute. The provider can't be changed. Without a credential and account_id the saved access is kept, with two exceptions. A saved credential has to be sent again when the config points to another server. And when someone other than the owner changes the config, they become the owner and have to send their own credential or account_id. The config of an integration with only_selected can't be changed.",
+		Description: "Replaces the settings and syncs again within a minute. Only the owner of the project can change the integrations of others, and turning one on again is up to its own owner. Users who may not add integrations to the project can only turn theirs off. The provider can't be changed. Without a credential and account_id the saved access is kept, with two exceptions. A saved credential has to be sent again when the config points to another server. And when someone other than the owner changes the config, they become the owner and have to send their own credential or account_id. The config of an integration with only_selected can't be changed.",
 		Method:      http.MethodPut,
 		Path:        "/projects/{project}/integrations/{integration}",
 		Tags:        tags,
@@ -75,7 +73,7 @@ func RegisterProjectIntegrationRoutes(api huma.API) {
 	Register(api, huma.Operation{
 		OperationID: "project-integrations-delete",
 		Summary:     "Delete an integration",
-		Description: "Stops importing and deletes the saved credential. Tasks which were already imported stay in the project.",
+		Description: "Only for the owner of the integration and the owner of the project. Stops importing and deletes the saved credential. Tasks which were already imported stay in the project.",
 		Method:      http.MethodDelete,
 		Path:        "/projects/{project}/integrations/{integration}",
 		Tags:        tags,
@@ -84,7 +82,7 @@ func RegisterProjectIntegrationRoutes(api huma.API) {
 	Register(api, huma.Operation{
 		OperationID:   "project-integrations-sync",
 		Summary:       "Sync an integration now",
-		Description:   "Schedules a sync which starts within a minute, without waiting for the poll interval. While the external service limits our requests, next_sync_at stays when the limit ends.",
+		Description:   "Only for the owner of the integration and the owner of the project. Schedules a sync which starts within a minute, without waiting for the poll interval. While the external service limits our requests, next_sync_at stays when the limit ends.",
 		Method:        http.MethodPost,
 		Path:          "/projects/{project}/integrations/{integration}/sync",
 		Tags:          tags,
@@ -208,23 +206,9 @@ func projectIntegrationsSync(ctx context.Context, in *struct {
 	s := db.NewSession()
 	defer s.Close()
 
-	integration, err := changeableProjectIntegration(s, a, in.ProjectID, in.ID)
-	if err != nil {
-		return nil, err
-	}
-	if err := integration.SyncNow(s); err != nil {
-		return nil, translateDomainError(err)
-	}
-	if err := s.Commit(); err != nil {
-		return nil, translateDomainError(err)
-	}
-	return &singleBody[models.ProjectIntegration]{Body: integration}, nil
-}
-
-func changeableProjectIntegration(s *xorm.Session, a web.Auth, projectID int64, id int64) (*models.ProjectIntegration, error) {
 	integration := &models.ProjectIntegration{
-		ID:        id,
-		ProjectID: projectID,
+		ID:        in.ID,
+		ProjectID: in.ProjectID,
 	}
 	can, err := integration.CanUpdate(s, a)
 	if err != nil {
@@ -233,7 +217,13 @@ func changeableProjectIntegration(s *xorm.Session, a web.Auth, projectID int64, 
 	if !can {
 		return nil, huma.Error403Forbidden("forbidden")
 	}
-	return integration, nil
+	if err := integration.SyncNow(s); err != nil {
+		return nil, translateDomainError(err)
+	}
+	if err := s.Commit(); err != nil {
+		return nil, translateDomainError(err)
+	}
+	return &singleBody[models.ProjectIntegration]{Body: integration}, nil
 }
 
 func projectIntegrationsConnect(ctx context.Context, in *struct {
@@ -248,9 +238,16 @@ func projectIntegrationsConnect(ctx context.Context, in *struct {
 	s := db.NewSession()
 	defer s.Close()
 
-	integration, err := changeableProjectIntegration(s, a, in.ProjectID, in.ID)
+	integration := &models.ProjectIntegration{
+		ID:        in.ID,
+		ProjectID: in.ProjectID,
+	}
+	can, err := integration.CanConnect(s, a)
 	if err != nil {
-		return nil, err
+		return nil, translateDomainError(err)
+	}
+	if !can {
+		return nil, huma.Error403Forbidden("forbidden")
 	}
 	url, err := integration.StartConnect(s, a)
 	if err != nil {

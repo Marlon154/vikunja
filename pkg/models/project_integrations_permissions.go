@@ -31,12 +31,30 @@ func (p *ProjectIntegration) CanRead(s *xorm.Session, a web.Auth) (bool, int, er
 	return can, int(PermissionWrite), err
 }
 
-// CanCreate checks if the auth can add an integration to the project
+// CanCreate checks if the auth can add an integration to the project. That is up to the owner of the project, who can
+// allow it for everyone with write access.
 func (p *ProjectIntegration) CanCreate(s *xorm.Session, a web.Auth) (bool, error) {
-	return p.canWriteProject(s, a)
+	can, err := p.canWriteProject(s, a)
+	if err != nil || !can {
+		return false, err
+	}
+	project, err := GetProjectSimpleByID(s, p.ProjectID)
+	if err != nil {
+		return false, err
+	}
+	return *project.AllowMemberIntegrations || project.isOwnerOrInstanceAdmin(s, a), nil
 }
 
-// CanUpdate checks if the auth can change the integration
+// CanConnect checks if the auth can give the integration new access to the external service
+func (p *ProjectIntegration) CanConnect(s *xorm.Session, a web.Auth) (bool, error) {
+	can, err := p.canChange(s, a)
+	if err != nil || !can {
+		return false, err
+	}
+	return p.CanCreate(s, a)
+}
+
+// CanUpdate checks if the auth can change the integration. Update only lets those who can't add one turn it off.
 func (p *ProjectIntegration) CanUpdate(s *xorm.Session, a web.Auth) (bool, error) {
 	return p.canChange(s, a)
 }
@@ -46,12 +64,25 @@ func (p *ProjectIntegration) CanDelete(s *xorm.Session, a web.Auth) (bool, error
 	return p.canChange(s, a)
 }
 
+// canChange lets only the owner of the project change the integrations of others.
 func (p *ProjectIntegration) canChange(s *xorm.Session, a web.Auth) (bool, error) {
-	exists, err := s.Where("id = ? AND project_id = ?", p.ID, p.ProjectID).Exist(&ProjectIntegration{})
-	if err != nil || !exists {
+	existing := &ProjectIntegration{}
+	has, err := s.Where("id = ? AND project_id = ?", p.ID, p.ProjectID).Cols("owner_id").Get(existing)
+	if err != nil || !has {
 		return false, err
 	}
-	return p.canWriteProject(s, a)
+	can, err := p.canWriteProject(s, a)
+	if err != nil || !can {
+		return false, err
+	}
+	if existing.OwnerID == a.GetID() {
+		return true, nil
+	}
+	project, err := GetProjectSimpleByID(s, p.ProjectID)
+	if err != nil {
+		return false, err
+	}
+	return project.isOwnerOrInstanceAdmin(s, a), nil
 }
 
 func (p *ProjectIntegration) canWriteProject(s *xorm.Session, a web.Auth) (bool, error) {

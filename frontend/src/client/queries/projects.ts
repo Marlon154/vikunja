@@ -456,6 +456,28 @@ export function patchProjectFavoriteMutationOptions() {
 	})
 }
 
+export function patchProjectMemberIntegrationsMutationOptions() {
+	return contextMutationOptions({
+		mutationFn: async ({id, allow}: {id: number; allow: boolean}) => {
+			const {data} = await patchProjectsRead({
+				path: {id},
+				body: [{op: 'replace', path: '/allow_member_integrations', value: allow}],
+			})
+			return normalizeProject(data)
+		},
+		onSuccess: ({allow_member_integrations}, {id}, client) => {
+			client.setQueryData<ProjectListResult>(projectKeys.list(), current =>
+				current ? mapProjectNavigationItem(current, id, project => ({...project, allow_member_integrations})) : current,
+			)
+			client.setQueryData<ProjectResponse>(projectKeys.detail(id), current =>
+				current ? {...current, allow_member_integrations} : current,
+			)
+		},
+		onSettled: ({id}, client) => client.invalidateQueries({queryKey: projectKeys.detail(id)}),
+		toastError,
+	})
+}
+
 export function setProjectSubscriptionMutationOptions() {
 	return contextMutationOptions({
 		mutationFn: ({projectId, subscribed}: {projectId: number; subscribed: boolean}) =>
@@ -552,6 +574,10 @@ export function useUpdateProjectMutation(successMessage?: string) {
 
 export function usePatchProjectFavoriteMutation() {
 	return useMutation(patchProjectFavoriteMutationOptions())
+}
+
+export function usePatchProjectMemberIntegrationsMutation() {
+	return useMutation(patchProjectMemberIntegrationsMutationOptions())
 }
 
 export function useSetProjectSubscriptionMutation() {

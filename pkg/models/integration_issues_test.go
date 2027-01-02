@@ -325,6 +325,12 @@ func TestImportIntegrationIssues_Refused(t *testing.T) {
 	}
 
 	t.Run("write share", func(t *testing.T) {
+		_, err := ImportIntegrationIssues(context.Background(), &user.User{ID: 1}, account.ID, 10, garden)
+		assert.True(t, IsErrGenericForbidden(err), "%v", err)
+		assert.Empty(t, getSelectedIntegrations(t))
+	})
+	t.Run("write share when members are allowed to", func(t *testing.T) {
+		allowMemberIntegrations(t, 10, true)
 		result, err := ImportIntegrationIssues(context.Background(), &user.User{ID: 1}, account.ID, 10, garden)
 		require.NoError(t, err)
 		assert.Equal(t, 1, result.Imported)
@@ -491,6 +497,7 @@ func TestListIntegrationIssues(t *testing.T) {
 
 	t.Run("marks imported issues", func(t *testing.T) {
 		provider, account := setupIssueImportTest(t)
+		allowMemberIntegrations(t, 10, true)
 		importTestIssues(t, account.ID, testIssue("one/garden", 1), testIssue("one/garden", 2))
 		deleted := getTaskByTitle(t, "Cut the tree")
 		inTestSession(t, func(s *xorm.Session) {

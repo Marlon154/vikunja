@@ -56,6 +56,12 @@ func setupOAuthIntegrationTest(t *testing.T) *testOAuthProvider {
 			return code + " " + verifier, nil
 		},
 	}
+	// Integration 3 belongs to user 1, who can write to its project. The project belongs to user 6.
+	allowMemberIntegrations(t, 10, true)
+	inTestSession(t, func(s *xorm.Session) {
+		_, err := s.ID(3).Cols("owner_id").Update(&ProjectIntegration{OwnerID: 1})
+		require.NoError(t, err)
+	})
 	integrationProviders["test"] = provider
 	return provider
 }
@@ -71,6 +77,7 @@ func startTestConnect(t *testing.T, id int64, u *user.User) {
 
 func TestIntegrationConnect(t *testing.T) {
 	user1 := &user.User{ID: 1}
+	projectOwner := &user.User{ID: 6}
 
 	t.Run("normal", func(t *testing.T) {
 		provider := setupOAuthIntegrationTest(t)
@@ -78,19 +85,18 @@ func TestIntegrationConnect(t *testing.T) {
 			_, err := s.ID(3).Cols("last_error").Update(&ProjectIntegration{LastError: IntegrationErrorAuth})
 			require.NoError(t, err)
 		})
-		// Integration 3 belongs to user 6, user 1 can write to its project.
-		startTestConnect(t, 3, user1)
+		startTestConnect(t, 3, projectOwner)
 
-		connected, err := FinishIntegrationConnect(context.Background(), user1, "code", provider.state)
+		connected, err := FinishIntegrationConnect(context.Background(), projectOwner, "code", provider.state)
 
 		require.NoError(t, err)
 		assert.Equal(t, int64(10), connected.ProjectID)
 		assert.True(t, connected.HasCredential)
 		assert.Empty(t, connected.Credential)
-		assert.Equal(t, int64(1), connected.Owner.ID)
+		assert.Equal(t, projectOwner.ID, connected.Owner.ID)
 
 		stored := getTestIntegration(t, 3)
-		assert.Equal(t, int64(1), stored.OwnerID)
+		assert.Equal(t, projectOwner.ID, stored.OwnerID)
 		assert.Empty(t, stored.LastError)
 		assert.Empty(t, stored.SyncCursor)
 		assert.Equal(t, map[string]any{"source": "write"}, stored.Config)
@@ -113,7 +119,7 @@ func TestIntegrationConnect(t *testing.T) {
 		startTestConnect(t, 3, user1)
 
 		// User 6 owns the project, but didn't start this.
-		_, err := FinishIntegrationConnect(context.Background(), &user.User{ID: 6}, "code", provider.state)
+		_, err := FinishIntegrationConnect(context.Background(), projectOwner, "code", provider.state)
 
 		assert.True(t, IsErrInvalidIntegrationState(err))
 		assert.Empty(t, getTestIntegration(t, 3).EncryptedCredential)
@@ -142,9 +148,19 @@ func TestIntegrationConnect(t *testing.T) {
 		assert.True(t, IsErrGenericForbidden(err))
 		assert.Empty(t, getTestIntegration(t, 3).EncryptedCredential)
 	})
-	t.Run("settings changed during the sign-in", func(t *testing.T) {
+	t.Run("permission to add integrations taken back during the sign-in", func(t *testing.T) {
 		provider := setupOAuthIntegrationTest(t)
 		startTestConnect(t, 3, user1)
+		allowMemberIntegrations(t, 10, false)
+
+		_, err := FinishIntegrationConnect(context.Background(), user1, "code", provider.state)
+
+		assert.True(t, IsErrGenericForbidden(err))
+		assert.Empty(t, getTestIntegration(t, 3).EncryptedCredential)
+	})
+	t.Run("settings changed during the sign-in", func(t *testing.T) {
+		provider := setupOAuthIntegrationTest(t)
+		startTestConnect(t, 3, projectOwner)
 		provider.exchange = func(string, string) (string, error) {
 			inTestSession(t, func(s *xorm.Session) {
 				require.NoError(t, (&ProjectIntegration{
@@ -154,17 +170,35 @@ func TestIntegrationConnect(t *testing.T) {
 						"source":          "write",
 						"include_private": true,
 					},
-				}).Update(s, &user.User{ID: 6}))
+				}).Update(s, user1))
 			})
 			return "credential", nil
 		}
 
-		_, err := FinishIntegrationConnect(context.Background(), user1, "code", provider.state)
+		_, err := FinishIntegrationConnect(context.Background(), projectOwner, "code", provider.state)
 
 		assert.True(t, IsErrIntegrationChangedDuringSignIn(err))
 		stored := getTestIntegration(t, 3)
 		assert.Empty(t, stored.EncryptedCredential)
-		assert.Equal(t, int64(6), stored.OwnerID)
+		assert.Equal(t, user1.ID, stored.OwnerID)
+	})
+	t.Run("taken over by the project owner during the sign-in", func(t *testing.T) {
+		provider := setupOAuthIntegrationTest(t)
+		startTestConnect(t, 3, user1)
+		inTestSession(t, func(s *xorm.Session) {
+			require.NoError(t, (&ProjectIntegration{
+				ID:        3,
+				ProjectID: 10,
+				Config:    map[string]any{"source": "changed"},
+			}).Update(s, projectOwner))
+		})
+
+		_, err := FinishIntegrationConnect(context.Background(), user1, "code", provider.state)
+
+		assert.True(t, IsErrGenericForbidden(err))
+		stored := getTestIntegration(t, 3)
+		assert.Empty(t, stored.EncryptedCredential)
+		assert.Equal(t, projectOwner.ID, stored.OwnerID)
 	})
 	t.Run("interval changed during the sign-in", func(t *testing.T) {
 		provider := setupOAuthIntegrationTest(t)
@@ -175,7 +209,7 @@ func TestIntegrationConnect(t *testing.T) {
 				ProjectID:           10,
 				Config:              map[string]any{"source": "write"},
 				PollIntervalMinutes: 45,
-			}).Update(s, &user.User{ID: 6}))
+			}).Update(s, projectOwner))
 		})
 
 		_, err := FinishIntegrationConnect(context.Background(), user1, "code", provider.state)

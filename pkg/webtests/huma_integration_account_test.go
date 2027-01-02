@@ -291,7 +291,7 @@ func TestHumaIntegrationAccount(t *testing.T) {
 			}, false)
 
 			assert.Contains(t, importIssues(&testuser1, "1", "1").Body.String(), `"skipped":1`)
-			assert.Equal(t, http.StatusOK, importIssues(&testuser1, "10", "1").Code, "write share")
+			assert.Equal(t, http.StatusForbidden, importIssues(&testuser1, "10", "1").Code, "write share")
 			assert.Equal(t, http.StatusForbidden, importIssues(&testuser1, "9", "1").Code, "read share")
 			assert.Equal(t, http.StatusForbidden, importIssues(&testuser1, "2", "1").Code, "no access")
 			assert.Equal(t, http.StatusNotFound, importIssues(&testuser6, "10", "1").Code, "account of someone else")

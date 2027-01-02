@@ -91,6 +91,8 @@ func (pd *ProjectDuplicate) Create(s *xorm.Session, doer web.Auth) (err error) {
 	// Set the owner to the current user
 	pd.Project.OwnerID = doer.GetID()
 	pd.Project.Title += " - duplicate"
+	// The owner of the original decided this, not the one of the copy.
+	pd.Project.AllowMemberIntegrations = nil
 	sourceBackgroundFileID, sourceBlurHash := pd.Project.BackgroundFileID, pd.Project.BackgroundBlurHash
 	err = CreateProject(s, pd.Project, doer, false, false)
 	if err != nil {

@@ -2,6 +2,7 @@ import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest'
 import {defineComponent, h, reactive} from 'vue'
 import {flushPromises, mount, type VueWrapper} from '@vue/test-utils'
 import {QueryClient, VueQueryPlugin} from '@tanstack/vue-query'
+import {createPinia} from 'pinia'
 import {createI18n} from 'vue-i18n'
 import {createMemoryHistory, createRouter, RouterView} from 'vue-router'
 
@@ -79,6 +80,7 @@ async function mountPage() {
 					messages: {en},
 				}),
 				router,
+				createPinia(),
 				[VueQueryPlugin, {queryClient: new QueryClient({defaultOptions: {queries: {retry: false}}})}],
 			],
 			stubs: {

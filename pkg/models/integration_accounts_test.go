@@ -802,12 +802,13 @@ func TestProjectIntegration_UpdateServer(t *testing.T) {
 }
 
 func TestProjectIntegration_UpdateWithAccount(t *testing.T) {
-	const ownerID, memberID = 6, 1
+	// The integration belongs to user 1, who may add some to the project of user 6.
+	const ownerID, projectOwnerID = 1, 6
 
-	// An integration of user 6 in a project user 1 can write to.
 	setup := func(t *testing.T, onlySelected bool) *ProjectIntegration {
 		t.Helper()
 		setupIssueProviderTest(t)
+		allowMemberIntegrations(t, 10, true)
 		integration := &ProjectIntegration{
 			ProjectID:    10,
 			Provider:     "tracker",
@@ -840,7 +841,7 @@ func TestProjectIntegration_UpdateWithAccount(t *testing.T) {
 		} {
 			t.Run(name, func(t *testing.T) {
 				before := setup(t, false)
-				after, err := update(t, memberID, before.ID, &ProjectIntegration{
+				after, err := update(t, projectOwnerID, before.ID, &ProjectIntegration{
 					Config:              map[string]any{"repository": "one/garden"},
 					AccountID:           accountID(before),
 					PollIntervalMinutes: 30,
@@ -852,9 +853,9 @@ func TestProjectIntegration_UpdateWithAccount(t *testing.T) {
 			})
 		}
 	})
-	t.Run("member can't redirect the owner's account", func(t *testing.T) {
+	t.Run("project owner can't redirect the owner's account", func(t *testing.T) {
 		before := setup(t, false)
-		_, err := update(t, memberID, before.ID, &ProjectIntegration{
+		_, err := update(t, projectOwnerID, before.ID, &ProjectIntegration{
 			Config:    map[string]any{"repository": "one/other"},
 			AccountID: before.AccountID,
 		})
@@ -862,16 +863,16 @@ func TestProjectIntegration_UpdateWithAccount(t *testing.T) {
 		require.ErrorAs(t, err, &validationErr)
 		assert.Equal(t, []string{"credential"}, validationErr.InvalidFields)
 	})
-	t.Run("member uses their own account", func(t *testing.T) {
+	t.Run("project owner uses their own account", func(t *testing.T) {
 		before := setup(t, false)
-		account := createTestAccount(t, memberID, "one")
-		after, err := update(t, memberID, before.ID, &ProjectIntegration{
+		account := createTestAccount(t, projectOwnerID, "one")
+		after, err := update(t, projectOwnerID, before.ID, &ProjectIntegration{
 			Config:    map[string]any{"repository": "one/garden"},
 			AccountID: account.ID,
 		})
 		require.NoError(t, err)
 		assert.Equal(t, account.ID, after.AccountID)
-		assert.Equal(t, int64(memberID), after.OwnerID)
+		assert.Equal(t, int64(projectOwnerID), after.OwnerID)
 	})
 	t.Run("credential replaces the account", func(t *testing.T) {
 		before := setup(t, false)

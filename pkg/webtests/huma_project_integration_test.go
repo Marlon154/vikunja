@@ -151,6 +151,29 @@ func TestHumaProjectIntegration(t *testing.T) {
 		})
 		t.Run("Write share", func(t *testing.T) {
 			_, err := on("10").testCreateWithUser(nil, nil, validBody)
+			assert.Equal(t, http.StatusForbidden, getHTTPErrorCode(err))
+		})
+		t.Run("Write share when members are allowed to", func(t *testing.T) {
+			setting := func(u *user.User, allow string) int {
+				body := `{"allow_member_integrations":` + allow + `}`
+				return humaRequest(t, owned.e, http.MethodPatch, "/api/v2/projects/10", body, humaTokenFor(t, u), "application/merge-patch+json").Code
+			}
+			assert.Equal(t, http.StatusForbidden, setting(&testuser1, "true"), "not the owner")
+			require.Equal(t, http.StatusOK, setting(&testuser6, "true"))
+
+			rec, err := on("10").testCreateWithUser(nil, nil, validBody)
+			require.NoError(t, err)
+			created := &models.ProjectIntegration{}
+			require.NoError(t, json.Unmarshal(rec.Body.Bytes(), created))
+			own := map[string]string{"integration": strconv.FormatInt(created.ID, 10)}
+
+			require.Equal(t, http.StatusOK, setting(&testuser6, "false"))
+			_, err = on("10").testUpdateWithUser(nil, own, `{"provider":"github","config":{"repository":"owner/other"}}`)
+			assert.Equal(t, http.StatusForbidden, getHTTPErrorCode(err))
+			rec, err = on("10").testUpdateWithUser(nil, own, `{"provider":"github","config":{"repository":"owner/repo"},"disabled":true}`)
+			require.NoError(t, err)
+			assert.Contains(t, rec.Body.String(), `"disabled":true`)
+			_, err = on("10").testDeleteWithUser(nil, own)
 			require.NoError(t, err)
 		})
 		t.Run("Read share", func(t *testing.T) {
@@ -200,7 +223,7 @@ func TestHumaProjectIntegration(t *testing.T) {
 
 	t.Run("Sync", func(t *testing.T) {
 		assert.Equal(t, http.StatusAccepted, sync("1", "1"))
-		assert.Equal(t, http.StatusAccepted, sync("10", "3"))
+		assert.Equal(t, http.StatusForbidden, sync("10", "3"), "integration of someone else")
 		assert.Equal(t, http.StatusForbidden, sync("9", "2"))
 		assert.Equal(t, http.StatusForbidden, sync("1", "3"), "integration of another project")
 		assert.Equal(t, http.StatusForbidden, sync("1", "9999"))
@@ -209,7 +232,7 @@ func TestHumaProjectIntegration(t *testing.T) {
 		defer s.Close()
 		due, err := s.Where("next_sync_at <= ?", time.Now().UTC()).In("id", []int64{1, 2, 3}).Count(&models.ProjectIntegration{})
 		require.NoError(t, err)
-		assert.Equal(t, int64(2), due)
+		assert.Equal(t, int64(1), due)
 	})
 
 	t.Run("Connect", func(t *testing.T) {
@@ -245,6 +268,7 @@ func TestHumaProjectIntegration(t *testing.T) {
 		assert.Equal(t, http.StatusBadRequest, callback(&testuser6, state), "started by another user")
 
 		assert.Equal(t, http.StatusForbidden, connect("9", "2").Code, "read share")
+		assert.Equal(t, http.StatusForbidden, connect("10", "3").Code, "integration of someone else")
 		assert.Equal(t, http.StatusForbidden, connect("10", id).Code, "integration of another project")
 		_, err = owned.testCreateWithUser(nil, nil, `{"provider":"outlook","config":{},"credential":"token"}`)
 		assert.Equal(t, http.StatusUnprocessableEntity, getHTTPErrorCode(err))
@@ -254,10 +278,13 @@ func TestHumaProjectIntegration(t *testing.T) {
 		_, err := on("9").testDeleteWithUser(nil, map[string]string{"integration": "2"})
 		assert.Equal(t, http.StatusForbidden, getHTTPErrorCode(err))
 
-		rec, err := on("11").testDeleteWithUser(nil, map[string]string{"integration": "4"})
+		_, err = on("11").testDeleteWithUser(nil, map[string]string{"integration": "4"})
+		assert.Equal(t, http.StatusForbidden, getHTTPErrorCode(err), "integration of someone else")
+
+		rec, err := owned.testDeleteWithUser(nil, map[string]string{"integration": "1"})
 		require.NoError(t, err)
 		assert.Equal(t, http.StatusNoContent, rec.Code)
-		db.AssertMissing(t, "project_integrations", map[string]any{"id": 4})
+		db.AssertMissing(t, "project_integrations", map[string]any{"id": 1})
 	})
 }
 

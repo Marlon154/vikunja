@@ -2,6 +2,8 @@ import type {APIRequestContext} from '@playwright/test'
 import {test, expect} from '../../support/fixtures'
 import {ProjectFactory} from '../../factories/project'
 import {ProjectIntegrationFactory} from '../../factories/projectIntegration'
+import {UserFactory} from '../../factories/user'
+import {UserProjectFactory} from '../../factories/users_project'
 
 async function storedIntegrations(apiContext: APIRequestContext, userToken: string) {
 	const response = await apiContext.get('/api/v2/projects/1/integrations', {
@@ -290,6 +292,100 @@ test.describe('Project integrations', () => {
 
 		await expect(page.locator('table.table tbody tr'))
 			.toContainText('The server rejected the username or password')
+	})
+
+	test('lets only the project owner manage integrations unless they allow others to', async ({authenticatedPage: page, currentUser, apiContext, userToken}) => {
+		await UserFactory.create(1, {
+			id: 100,
+			username: 'anna',
+			name: '',
+		}, false)
+		// Anna's project, shared with the user.
+		await ProjectFactory.create(1, {
+			id: 2,
+			title: 'Garden of Anna',
+			owner_id: 100,
+		}, false)
+		await UserProjectFactory.create(1, {
+			project_id: 2,
+			user_id: currentUser.id,
+			permission: 2,
+		})
+		await ProjectIntegrationFactory.create(1, {
+			id: 1,
+			project_id: 2,
+			owner_id: 100,
+			config: JSON.stringify({repository: 'anna/garden'}),
+		})
+		await ProjectIntegrationFactory.create(1, {
+			id: 2,
+			project_id: 2,
+			owner_id: currentUser.id,
+			config: JSON.stringify({repository: 'me/garden'}),
+		}, false)
+
+		await page.goto('/projects/2/settings/integrations')
+		const ofAnna = page.locator('table.table tbody tr', {hasText: 'anna/garden'})
+		const own = page.locator('table.table tbody tr', {hasText: 'me/garden'})
+		await expect(page.getByText('Only anna can add integrations to this project.')).toBeVisible()
+		await expect(page.getByRole('button', {name: 'Add GitHub repository'})).toHaveCount(0)
+		await expect(page.getByText('Everyone with write access can add')).toHaveCount(0)
+		await expect(ofAnna).toBeVisible()
+		await expect(ofAnna.getByRole('button')).toHaveCount(0)
+
+		await own.getByRole('button', {name: 'Edit'}).click()
+		await expect(page.getByText('You can only turn off or delete this integration')).toBeVisible()
+		await expect(page.getByLabel('Repository')).toHaveCount(0)
+		await page.getByLabel('Sync automatically').uncheck()
+		await page.getByRole('button', {name: 'Save'}).click()
+		await expect(own).toContainText('Turned off')
+		await expect(own.getByRole('button', {name: 'Edit'})).toHaveCount(0)
+		await expect(own.getByRole('button', {name: 'Delete'})).toBeVisible()
+
+		const response = await apiContext.post('/api/v2/projects/2/integrations', {
+			headers: {Authorization: `Bearer ${userToken}`},
+			data: {
+				provider: 'github',
+				config: {repository: 'me/other'},
+				credential: 'token',
+			},
+		})
+		expect(response.status()).toBe(403)
+	})
+
+	test('lets the project owner allow others to add integrations', async ({authenticatedPage: page, apiContext, userToken}) => {
+		await UserFactory.create(1, {
+			id: 100,
+			username: 'anna',
+			name: '',
+		}, false)
+		await UserProjectFactory.create(1, {
+			project_id: 1,
+			user_id: 100,
+			permission: 1,
+		})
+		await ProjectIntegrationFactory.create(1, {
+			owner_id: 100,
+			disabled: true,
+		})
+		await page.goto('/projects/1/settings/integrations')
+		const allow = page.getByLabel('Everyone with write access can add their own integrations')
+		await expect(allow).not.toBeChecked()
+		await allow.check()
+		const isAllowed = async () => {
+			const response = await apiContext.get('/api/v2/projects/1', {
+				headers: {Authorization: `Bearer ${userToken}`},
+			})
+			return (await response.json()).allow_member_integrations
+		}
+		await expect.poll(isAllowed).toBe(true)
+		await page.reload()
+		await expect(allow).toBeChecked()
+
+		await page.locator('table.table tbody tr').getByRole('button', {name: 'Edit'}).click()
+		await page.getByLabel('Sync automatically').check()
+		await page.getByRole('button', {name: 'Save'}).click()
+		await expect(page.getByText('This integration uses the access of anna, so only they can turn it on again.')).toBeVisible()
 	})
 
 	test('is linked in the project menu', async ({authenticatedPage: page}) => {

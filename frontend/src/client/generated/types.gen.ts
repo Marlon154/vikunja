@@ -2177,6 +2177,10 @@ export type Project = {
      */
     readonly $schema?: string;
     /**
+     * Whether everyone with write access can add integrations of their own, instead of only the owner of the project. Only the owner can change this. Omit it on a write to leave it unchanged.
+     */
+    allow_member_integrations?: boolean | null;
+    /**
      * A small BlurHash preview of the project background, shown until the real background loads. See https://blurha.sh/.
      */
     readonly background_blur_hash?: string;
@@ -2320,7 +2324,7 @@ export type ProjectIntegration = {
      */
     readonly created?: string;
     /**
-     * Whether syncing is turned off.
+     * Whether syncing is turned off. Only the owner can turn it on again.
      */
     disabled?: boolean;
     /**
@@ -2402,6 +2406,10 @@ export type ProjectReadBody = {
      * A URL to the JSON Schema for this object.
      */
     readonly $schema?: string;
+    /**
+     * Whether everyone with write access can add integrations of their own, instead of only the owner of the project. Only the owner can change this. Omit it on a write to leave it unchanged.
+     */
+    allow_member_integrations?: boolean | null;
     /**
      * A small BlurHash preview of the project background, shown until the real background loads. See https://blurha.sh/.
      */
@@ -4142,6 +4150,10 @@ export type TrashCount = {
 };
 
 export type TrashedProject = {
+    /**
+     * Whether everyone with write access can add integrations of their own, instead of only the owner of the project. Only the owner can change this. Omit it on a write to leave it unchanged.
+     */
+    allow_member_integrations?: boolean | null;
     /**
      * A small BlurHash preview of the project background, shown until the real background loads. See https://blurha.sh/.
      */
@@ -6058,6 +6070,10 @@ export type PreviewResultWritable = {
 
 export type ProjectWritable = {
     /**
+     * Whether everyone with write access can add integrations of their own, instead of only the owner of the project. Only the owner can change this. Omit it on a write to leave it unchanged.
+     */
+    allow_member_integrations?: boolean | null;
+    /**
      * The description of the project.
      */
     description?: string;
@@ -6137,7 +6153,7 @@ export type ProjectIntegrationWritable = {
      */
     credential?: string;
     /**
-     * Whether syncing is turned off.
+     * Whether syncing is turned off. Only the owner can turn it on again.
      */
     disabled?: boolean;
     /**
@@ -6151,6 +6167,10 @@ export type ProjectIntegrationWritable = {
 };
 
 export type ProjectReadBodyWritable = {
+    /**
+     * Whether everyone with write access can add integrations of their own, instead of only the owner of the project. Only the owner can change this. Omit it on a write to leave it unchanged.
+     */
+    allow_member_integrations?: boolean | null;
     /**
      * Only read when the update moves the project. If any user would lose access to a project holding webhooks they own or link shares they created, fail with 409 and code 3022 without changing anything. i18n_params carries the webhooks and link_shares counts.
      */
@@ -6801,6 +6821,10 @@ export type TotpEnrollBodyBodyWritable = {
 };
 
 export type TrashedProjectWritable = {
+    /**
+     * Whether everyone with write access can add integrations of their own, instead of only the owner of the project. Only the owner can change this. Omit it on a write to leave it unchanged.
+     */
+    allow_member_integrations?: boolean | null;
     /**
      * The description of the project.
      */
