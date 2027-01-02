@@ -5,9 +5,9 @@
 - **Branch:** `feature/caldav-accounts`
 - **Upstream:** Upstream candidate, not offered. Builds on [0021](0021-integration-accounts.md) and
   [0028](0028-caldav-calendar-import.md).
-- **Commits:** merge `b69bb9466`; `046692fbe` (accounts, migration, search for calendars), `79ee21979` (settings pages,
-  English and German). Two fixes for all integrations came with it: `df8af3381` ([0017](0017-outlook-calendar-import.md))
-  and `2d3df7a2e` ([0018](0018-gitea-issue-import.md), [0028](0028-caldav-calendar-import.md))
+- **Commits:** merge `b69bb946e`; `046692fba` (accounts, migration, search for calendars), `79ee21973` (settings pages,
+  English and German). Two fixes for all integrations came with it: `df8af3384` ([0017](0017-outlook-calendar-import.md))
+  and `2d3df7a2c` ([0018](0018-gitea-issue-import.md), [0028](0028-caldav-calendar-import.md))
 - **Touches:** **Migration** `20270101175043` (new columns `username` and `calendar_servers` in `integration_accounts`). New
   route `GET /api/v2/user/integration-accounts/{account}/calendars`, new account field `username`. New error code 20007. New
   frontend route `user.settings.integrations.calendars`. No new config key.

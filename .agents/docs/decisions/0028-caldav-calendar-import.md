@@ -6,7 +6,7 @@
 - **Upstream:** Upstream candidate, not offered. Builds on the integrations of [0015](0015-github-issue-import.md).
 - **Commits:** merge `da6fc1ca7`; `366e33728` (sync: changed settings), `ea9946c77` (the same for Outlook), `3c90173d9`
   (CalDAV), `1a115d2f4` (settings page); review fixes `a0c2e4d80`, `ac096287d`, `f50663f11`,
-  `f61f97b6a`, `315bd2349`, `897d6e6ee`, `4edcb1f1e` and `3d9ec7a74`; with [0029](0029-caldav-accounts.md): `2d3df7a2e`
+  `f61f97b6a`, `315bd2349`, `897d6e6ee`, `4edcb1f1e` and `3d9ec7a74`; with [0029](0029-caldav-accounts.md): `2d3df7a2c`
 - **Touches:** No migration and no new route. `caldav` in `integration_providers` and as a provider of
   `/projects/{project}/integrations`. New package `pkg/modules/integrations/caldav`. Only the comment of
   `outgoingrequests.allownonroutableips` changed in the config.

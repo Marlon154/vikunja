@@ -5,7 +5,7 @@
 - **Branch:** `feature/gitea-issue-import` (Marlon154/vikunja#4)
 - **Upstream:** Upstream candidate, not offered. Builds on the integrations of [0015](0015-github-issue-import.md).
 - **Commits:** merge `a095539`; `946d055` (code shared with GitHub), `2011683` (Gitea), `fed7d06` (settings page, English
-  and German); with [0029](0029-caldav-accounts.md): `2d3df7a2e` (ask for the token again)
+  and German); with [0029](0029-caldav-accounts.md): `2d3df7a2c` (ask for the token again)
 - **Touches:** No migration, no new config key. New sync error `host_not_allowed`. The code both issue trackers share moved
   from `pkg/modules/integrations/github` to `pkg/modules/integrations/issues`.
 

@@ -6,7 +6,7 @@
 - **Upstream:** Upstream candidate, not offered. Builds on the integrations of [0015](0015-github-issue-import.md).
 - **Commits:** merge `8985434`; `26a0842` (sync: dates, full listings, renewed credentials), `ac59eef` (sign-in),
   `3ee7416` (Outlook), `dc03666` (API), `8924adf` (settings page), `c5d1a84` (e2e config); with [0028](0028-caldav-calendar-import.md):
-  `ea9946c77`, `ac096287d`, `f50663f11`, `f61f97b6a`, `315bd2349`, `4edcb1f1e` and `3d9ec7a74`; with [0029](0029-caldav-accounts.md): `df8af3381`
+  `ea9946c77`, `ac096287d`, `f50663f11`, `f61f97b6a`, `315bd2349`, `4edcb1f1e` and `3d9ec7a74`; with [0029](0029-caldav-accounts.md): `df8af3384`
 - **Touches:** No migration. New config keys `integrations.outlook.tenantid`, `.clientid` and `.clientsecret`. New routes
   `POST /api/v2/projects/{project}/integrations/{integration}/connect` and `POST /api/v2/integrations/callback`,
   `integration_providers` in `/info`. New error codes 20002, 20003 and 20004. New frontend route
