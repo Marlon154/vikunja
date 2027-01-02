@@ -4,7 +4,8 @@
 - **Date:** 2026-12-31, merged on 2027-01-02
 - **Branch:** `claude/vigilant-johnson-lgqmv6`
 - **Upstream:** Fork only
-- **Commits:** merge `0d4940c10`; `f7d0a69c0`
+- **Commits:** merge `0d4940c10`; `f7d0a69c0`. Follow-up: merge `7457e774b`; `9b6621786` (default in the frontend's
+  config, the type check failed without it)
 - **Touches:** New field `fork_features` in `/api/v1/info` and `/api/v2/info`, left out of the v1 docs.
   `pkg/routes/api/shared/info.go`, the generated client. No migration, no config key.
 

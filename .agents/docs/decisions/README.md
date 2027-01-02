@@ -57,7 +57,7 @@ of [0016](0016-quick-add-languages.md), the six commits of [0017](0017-outlook-c
 the 71 commits of 2027-01-01 ([0023](0023-quick-timers.md) to [0028](0028-caldav-calendar-import.md), with additions to
 [0001](0001-planner-view.md), [0013](0013-dashboard-focus-day-plan.md), [0017](0017-outlook-calendar-import.md) and
 [0020](0020-collapse-subtasks.md)), `f7d0a69` ([0022](0022-fork-features-in-info.md)), the four of
-[0029](0029-caldav-accounts.md), and this log's commits (not
+[0029](0029-caldav-accounts.md), `e9b3919` ([0015](0015-github-issue-import.md)), `9b66217` ([0022](0022-fork-features-in-info.md)), and this log's commits (not
 re-counted: the clone used for the 2026-12-21 sync was shallow).
 All fork features are listed in the records below.
 
