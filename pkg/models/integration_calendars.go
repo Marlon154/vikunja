@@ -20,6 +20,7 @@ import (
 	"context"
 	"net/url"
 	"slices"
+	"strings"
 
 	"code.vikunja.io/api/pkg/db"
 	"code.vikunja.io/api/pkg/web"
@@ -72,7 +73,11 @@ func saveCalendarServers(accountID int64, known []string, calendars []*Integrati
 	return s.Commit()
 }
 
-// IntegrationServerOf returns the address without the path, to compare where two addresses are.
+// IntegrationServerOf returns the address without the path and the default port, to compare where two addresses are.
 func IntegrationServerOf(address *url.URL) string {
-	return address.Scheme + "://" + address.Host
+	defaultPort := ":443"
+	if address.Scheme == "http" {
+		defaultPort = ":80"
+	}
+	return address.Scheme + "://" + strings.TrimSuffix(address.Host, defaultPort)
 }

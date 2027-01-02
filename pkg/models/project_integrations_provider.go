@@ -57,13 +57,13 @@ type IntegrationAccountProvider interface {
 	IntegrationProvider
 	// NormalizeServer checks where an account belongs to and brings it into the form it is stored in.
 	NormalizeServer(server string) (string, error)
+	// ServerOf returns the server which gets the credential of an integration with this config.
+	ServerOf(config map[string]any) (string, error)
 }
 
 // IntegrationIssueProvider is a provider with accounts to choose from the issues of all repositories they have access to.
 type IntegrationIssueProvider interface {
 	IntegrationAccountProvider
-	// ServerOf returns the server which gets the credential of an integration with this config, in the same form.
-	ServerOf(config map[string]any) (string, error)
 	// ListRepositories returns the repositories to choose from, in the form the config takes. It returns nothing if
 	// the credential is only good for issues.
 	ListRepositories(ctx context.Context, access *IntegrationAccess) ([]string, error)

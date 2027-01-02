@@ -120,6 +120,9 @@ const calendarUsername = computed(() => accountId.value === 0
 	: accounts.value?.find(({id}) => id === accountId.value)?.username ?? draft.value.username)
 const hasSavedToken = computed(() => Boolean(props.integration?.has_credential) && savedAccountId === 0)
 
+// Without changes by someone else, the saved one is only refused for another server.
+const needsCredentialAgain = computed(() => hasSavedToken.value && !isOwnedBySomeoneElse.value)
+
 const needsSignIn = computed(() => props.provider === 'outlook' && (
 	!props.integration?.has_credential ||
 	['auth_failed', 'credential_unreadable'].includes(props.integration.last_error ?? '')
@@ -153,8 +156,12 @@ const fieldErrors = computed<Record<string, string>>(() => ({
 		? 'project.integrations.caldav.accountInvalid'
 		: 'project.integrations.accountInvalid',
 	credential: props.provider === 'caldav'
-		? 'project.integrations.caldav.passwordRequired'
-		: 'project.integrations.tokenRequired',
+		? needsCredentialAgain.value
+			? 'project.integrations.caldav.passwordAgain'
+			: 'project.integrations.caldav.passwordRequired'
+		: needsCredentialAgain.value
+			? 'project.integrations.tokenAgain'
+			: 'project.integrations.tokenRequired',
 	poll_interval_minutes: 'project.integrations.pollIntervalInvalid',
 }))
 const errors = ref<Record<string, string>>({})

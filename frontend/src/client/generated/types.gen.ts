@@ -6129,7 +6129,7 @@ export type ProjectIntegrationWritable = {
         [key: string]: unknown;
     };
     /**
-     * The token or password for the external service. Write-only: never returned in responses. Leave it empty on update to keep the saved one, and always for providers which need a sign-in. Whoever sets it becomes the owner.
+     * The token or password for the external service. Write-only: never returned in responses. Leave it empty on update to keep the saved one, which only works while the server stays the same, and always for providers which need a sign-in. Whoever sets it becomes the owner.
      */
     credential?: string;
     /**

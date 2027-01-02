@@ -242,6 +242,26 @@ func TestHumaIntegrationAccount(t *testing.T) {
 		})
 	})
 
+	t.Run("API token can't send a saved password to another server", func(t *testing.T) {
+		const own = "https://cloud.example.com/alice/own/"
+		body := func(url string, credential string) string {
+			return `{"provider":"fakecalendars","config":{"url":"` + url + `","username":"alice","import_events":true}` + credential + `}`
+		}
+		rec := humaRequest(t, accounts.e, http.MethodPost, "/api/v2/projects/1/integrations", body(own, `,"credential":"secret-password"`), humaTokenFor(t, &testuser1), "")
+		require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
+		integration := &models.ProjectIntegration{}
+		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), integration))
+		token := createPlacesToken(t, accounts.e, models.APIPermissions{"projects_integrations": {"update", "read_all"}})
+		update := func(url string) int {
+			path := "/api/v2/projects/1/integrations/" + strconv.FormatInt(integration.ID, 10)
+			return humaRequest(t, accounts.e, http.MethodPut, path, body(url, ""), token, "").Code
+		}
+
+		assert.Equal(t, http.StatusUnprocessableEntity, update("https://attacker.test/"))
+		assert.Equal(t, http.StatusUnprocessableEntity, update("https://cloud.example.com:8443/alice/own/"))
+		assert.Equal(t, http.StatusOK, update("https://cloud.example.com/alice/other/"))
+	})
+
 	t.Run("Issues", func(t *testing.T) {
 		rec := request(&testuser1, http.MethodPost, "", `{"provider":"faketracker","server":"tracker.example.com","credential":"token"}`)
 		require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())

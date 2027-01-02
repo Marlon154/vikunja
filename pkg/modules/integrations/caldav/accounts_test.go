@@ -492,3 +492,20 @@ func TestProvider_BelongsToAccount(t *testing.T) {
 		})
 	}
 }
+
+func TestProvider_ServerOf(t *testing.T) {
+	for calendar, server := range map[string]string{
+		"https://Cloud.example.com:443/alice/work": "https://cloud.example.com",
+		"https://cloud.example.com:8443/alice/":    "https://cloud.example.com:8443",
+	} {
+		result, err := NewProvider().ServerOf(map[string]any{
+			"url":          calendar,
+			"username":     "alice",
+			"import_tasks": true,
+		})
+		require.NoError(t, err)
+		assert.Equal(t, server, result)
+	}
+	_, err := NewProvider().ServerOf(map[string]any{"url": "http://cloud.example.com/alice/"})
+	require.Error(t, err)
+}

@@ -28,6 +28,7 @@ import (
 	"code.vikunja.io/api/pkg/config"
 	"code.vikunja.io/api/pkg/db"
 	"code.vikunja.io/api/pkg/user"
+	"code.vikunja.io/api/pkg/utils"
 	"code.vikunja.io/api/pkg/web"
 
 	"github.com/stretchr/testify/assert"
@@ -124,6 +125,11 @@ func (*testCalendarProvider) ValidateConfig(_ map[string]any, hasCredential bool
 
 func (*testCalendarProvider) NormalizeServer(server string) (string, error) {
 	return strings.ToLower(server), nil
+}
+
+func (*testCalendarProvider) ServerOf(config map[string]any) (string, error) {
+	server, _, _ := strings.Cut(config["url"].(string), "/")
+	return server, nil
 }
 
 func (*testCalendarProvider) ValidateUsername(username string) error {
@@ -733,6 +739,65 @@ func TestProjectIntegration_CreateWithAccount(t *testing.T) {
 				assert.Equal(t, []string{"account_id"}, validationErr.InvalidFields)
 			})
 		}
+	})
+}
+
+func TestProjectIntegration_UpdateServer(t *testing.T) {
+	u := &user.User{ID: 1}
+	setup := func(t *testing.T) *ProjectIntegration {
+		t.Helper()
+		setupIssueProviderTest(t)
+		integration := &ProjectIntegration{
+			ProjectID:  1,
+			Provider:   "tracker",
+			Config:     map[string]any{"repository": "one/garden"},
+			Credential: "token",
+		}
+		inTestSession(t, func(s *xorm.Session) {
+			require.NoError(t, integration.Create(s, u))
+		})
+		return getTestIntegration(t, integration.ID)
+	}
+	update := func(t *testing.T, id int64, repository string, credential string) error {
+		t.Helper()
+		s := db.NewSession()
+		defer s.Close()
+		if err := (&ProjectIntegration{
+			ID:         id,
+			ProjectID:  1,
+			Config:     map[string]any{"repository": repository},
+			Credential: credential,
+		}).Update(s, u); err != nil {
+			return err
+		}
+		return s.Commit()
+	}
+
+	t.Run("same server", func(t *testing.T) {
+		before := setup(t)
+		require.NoError(t, update(t, before.ID, "one/house", ""))
+		after := getTestIntegration(t, before.ID)
+		assert.Equal(t, "one/house", after.Config["repository"])
+		assert.Equal(t, before.EncryptedCredential, after.EncryptedCredential)
+	})
+	t.Run("owner can't send the saved credential to another server", func(t *testing.T) {
+		before := setup(t)
+		err := update(t, before.ID, "evil/garden", "")
+		var validationErr ValidationHTTPError
+		require.ErrorAs(t, err, &validationErr)
+		assert.Equal(t, []string{"credential"}, validationErr.InvalidFields)
+		after := getTestIntegration(t, before.ID)
+		assert.Equal(t, before.Config, after.Config)
+		assert.Equal(t, before.EncryptedCredential, after.EncryptedCredential)
+	})
+	t.Run("another server with a new credential", func(t *testing.T) {
+		before := setup(t)
+		require.NoError(t, update(t, before.ID, "two/garden", "other token"))
+		after := getTestIntegration(t, before.ID)
+		assert.Equal(t, "two/garden", after.Config["repository"])
+		credential, err := utils.DecryptFromStorage(integrationCredentialPurpose, after.EncryptedCredential)
+		require.NoError(t, err)
+		assert.Equal(t, "other token", credential)
 	})
 }
 

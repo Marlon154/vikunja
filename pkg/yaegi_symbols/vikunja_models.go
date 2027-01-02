@@ -935,6 +935,7 @@ type _code_vikunja_io_api_pkg_models_IntegrationAccountProvider struct {
 	WFetch           func(ctx context.Context, req *models.IntegrationFetchRequest) (*models.IntegrationFetchResult, error)
 	WName            func() string
 	WNormalizeServer func(server string) (string, error)
+	WServerOf        func(config map[string]any) (string, error)
 	WValidateConfig  func(config map[string]any, hasCredential bool) error
 }
 
@@ -944,6 +945,9 @@ func (W _code_vikunja_io_api_pkg_models_IntegrationAccountProvider) Fetch(ctx co
 func (W _code_vikunja_io_api_pkg_models_IntegrationAccountProvider) Name() string { return W.WName() }
 func (W _code_vikunja_io_api_pkg_models_IntegrationAccountProvider) NormalizeServer(server string) (string, error) {
 	return W.WNormalizeServer(server)
+}
+func (W _code_vikunja_io_api_pkg_models_IntegrationAccountProvider) ServerOf(config map[string]any) (string, error) {
+	return W.WServerOf(config)
 }
 func (W _code_vikunja_io_api_pkg_models_IntegrationAccountProvider) ValidateConfig(config map[string]any, hasCredential bool) error {
 	return W.WValidateConfig(config, hasCredential)
@@ -957,6 +961,7 @@ type _code_vikunja_io_api_pkg_models_IntegrationCalendarProvider struct {
 	WListCalendars    func(ctx context.Context, access *models.IntegrationAccess) ([]*models.IntegrationCalendar, error)
 	WName             func() string
 	WNormalizeServer  func(server string) (string, error)
+	WServerOf         func(config map[string]any) (string, error)
 	WValidateConfig   func(config map[string]any, hasCredential bool) error
 	WValidateUsername func(username string) error
 }
@@ -973,6 +978,9 @@ func (W _code_vikunja_io_api_pkg_models_IntegrationCalendarProvider) ListCalenda
 func (W _code_vikunja_io_api_pkg_models_IntegrationCalendarProvider) Name() string { return W.WName() }
 func (W _code_vikunja_io_api_pkg_models_IntegrationCalendarProvider) NormalizeServer(server string) (string, error) {
 	return W.WNormalizeServer(server)
+}
+func (W _code_vikunja_io_api_pkg_models_IntegrationCalendarProvider) ServerOf(config map[string]any) (string, error) {
+	return W.WServerOf(config)
 }
 func (W _code_vikunja_io_api_pkg_models_IntegrationCalendarProvider) ValidateConfig(config map[string]any, hasCredential bool) error {
 	return W.WValidateConfig(config, hasCredential)

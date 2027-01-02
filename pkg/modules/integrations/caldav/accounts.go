@@ -73,6 +73,19 @@ func (*Provider) NormalizeServer(server string) (string, error) {
 	return address, nil
 }
 
+// ServerOf returns the server of the calendar without the path
+func (*Provider) ServerOf(config map[string]any) (string, error) {
+	parsed, err := parseSettings(config)
+	if err != nil {
+		return "", err
+	}
+	address, err := url.Parse(parsed.URL)
+	if err != nil {
+		return "", err
+	}
+	return models.IntegrationServerOf(address), nil
+}
+
 // ValidateUsername checks the username of an account
 func (*Provider) ValidateUsername(username string) error {
 	if !isValidUsername(username) {

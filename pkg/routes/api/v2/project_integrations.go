@@ -66,7 +66,7 @@ func RegisterProjectIntegrationRoutes(api huma.API) {
 	Register(api, huma.Operation{
 		OperationID: "project-integrations-update",
 		Summary:     "Update an integration",
-		Description: "Replaces the settings and syncs again within a minute. The provider can't be changed. Without a credential and account_id the saved access is kept, except when someone other than the owner changes the config: they become the owner and have to send their own credential or account_id. The config of an integration with only_selected can't be changed.",
+		Description: "Replaces the settings and syncs again within a minute. The provider can't be changed. Without a credential and account_id the saved access is kept, with two exceptions. A saved credential has to be sent again when the config points to another server. And when someone other than the owner changes the config, they become the owner and have to send their own credential or account_id. The config of an integration with only_selected can't be changed.",
 		Method:      http.MethodPut,
 		Path:        "/projects/{project}/integrations/{integration}",
 		Tags:        tags,

@@ -2022,7 +2022,7 @@ export const projectIntegrationsDelete = <ThrowOnError extends boolean = true>(o
 /**
  * Update an integration
  *
- * Replaces the settings and syncs again within a minute. The provider can't be changed. Without a credential and account_id the saved access is kept, except when someone other than the owner changes the config: they become the owner and have to send their own credential or account_id. The config of an integration with only_selected can't be changed.
+ * Replaces the settings and syncs again within a minute. The provider can't be changed. Without a credential and account_id the saved access is kept, with two exceptions. A saved credential has to be sent again when the config points to another server. And when someone other than the owner changes the config, they become the owner and have to send their own credential or account_id. The config of an integration with only_selected can't be changed.
  */
 export const projectIntegrationsUpdate = <ThrowOnError extends boolean = true>(options: Options<ProjectIntegrationsUpdateData, ThrowOnError>): RequestResult<ProjectIntegrationsUpdateResponses, ProjectIntegrationsUpdateErrors, ThrowOnError> => (options.client ?? client).put<ProjectIntegrationsUpdateResponses, ProjectIntegrationsUpdateErrors, ThrowOnError>({
     security: [{

@@ -50,7 +50,7 @@ type ProjectIntegration struct {
 	// The settings of the provider.
 	Config map[string]any `xorm:"JSON not null" json:"config" doc:"The settings of the provider, like the repository to import from. If someone other than the owner changes them, they become the owner and the saved credential is dropped."`
 	// The token or password for the external service.
-	Credential string `xorm:"-" json:"credential,omitempty" writeOnly:"true" doc:"The token or password for the external service. Write-only: never returned in responses. Leave it empty on update to keep the saved one, and always for providers which need a sign-in. Whoever sets it becomes the owner."`
+	Credential string `xorm:"-" json:"credential,omitempty" writeOnly:"true" doc:"The token or password for the external service. Write-only: never returned in responses. Leave it empty on update to keep the saved one, which only works while the server stays the same, and always for providers which need a sign-in. Whoever sets it becomes the owner."`
 	// Whether a credential is saved.
 	HasCredential       bool   `xorm:"-" json:"has_credential" readOnly:"true" doc:"Whether this integration has an account or a saved credential."`
 	EncryptedCredential string `xorm:"text null" json:"-"`
@@ -233,6 +233,16 @@ func (p *ProjectIntegration) Update(s *xorm.Session, a web.Auth) (err error) {
 			p.EncryptedCredential = ""
 		}
 	}
+	if configChanged && !accessChanged {
+		isSameServer, err := p.hasServerOf(existing)
+		if err != nil {
+			return err
+		}
+		if !isSameServer {
+			// Nobody can read a saved credential, and sending it to a server of their choice would be a way around that.
+			p.EncryptedCredential = ""
+		}
+	}
 	if err := p.validate(s); err != nil {
 		return err
 	}
@@ -378,6 +388,22 @@ func (p *ProjectIntegration) validateAccount(s *xorm.Session) error {
 		return InvalidFieldErrorWithMessage([]string{"account_id"}, "This account is for another server or user than these settings.")
 	}
 	return nil
+}
+
+// hasServerOf tells whether both integrations send their credential to the same server.
+func (p *ProjectIntegration) hasServerOf(other *ProjectIntegration) (bool, error) {
+	provider, is := integrationProviders[p.Provider].(IntegrationAccountProvider)
+	if !is {
+		// It only knows a single one.
+		return true, nil
+	}
+	server, err := provider.ServerOf(p.Config)
+	if err != nil {
+		return false, err
+	}
+	// The old settings can be invalid by now, for example when an admin doesn't allow their server anymore.
+	otherServer, err := provider.ServerOf(other.Config)
+	return err == nil && server == otherServer, nil
 }
 
 // checkAPITokenAccess keeps api tokens from choosing what is read with a calendar account. It opens all calendars of the
