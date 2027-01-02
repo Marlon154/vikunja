@@ -303,7 +303,13 @@ func projectAccessBeforeMove(s *xorm.Session, projectID int64) (*projectMoveAcce
 		return nil, err
 	}
 
-	userIDs := slices.Concat(webhookOwnerIDs, linkShareCreatorIDs, subscriberIDs, assigneeIDs)
+	integrationOwnerIDs := []int64{}
+	err = s.Table("project_integrations").Cols("owner_id").Where(inSubtree).Find(&integrationOwnerIDs)
+	if err != nil {
+		return nil, err
+	}
+
+	userIDs := slices.Concat(webhookOwnerIDs, linkShareCreatorIDs, subscriberIDs, assigneeIDs, integrationOwnerIDs)
 	slices.Sort(userIDs)
 	userIDs = slices.Compact(userIDs)
 

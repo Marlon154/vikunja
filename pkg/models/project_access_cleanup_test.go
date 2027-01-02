@@ -527,6 +527,53 @@ func TestProjectMoveAccessLossCleanup(t *testing.T) {
 			"user_id":     f.member.ID,
 		}, false)
 	})
+	t.Run("deletes the integrations of users with nothing else in the project", func(t *testing.T) {
+		f := setupAccessLoss(t)
+		childID := f.child.ID
+		grandchild := &Project{
+			Title:           "access loss grandchild",
+			ParentProjectID: &childID,
+		}
+		require.NoError(t, grandchild.Create(f.s, f.owner))
+		losing := &user.User{
+			ID:       3,
+			Username: "user3",
+		}
+		staying := &user.User{
+			ID:       4,
+			Username: "user4",
+		}
+		for u, projectID := range map[*user.User]int64{losing: f.parent.ID, staying: f.child.ID} {
+			require.NoError(t, (&ProjectUser{
+				ProjectID:  projectID,
+				Username:   u.Username,
+				Permission: PermissionWrite,
+			}).Create(f.s, f.owner))
+		}
+		insertIntegration := func(projectID int64, ownerID int64) int64 {
+			integration := &ProjectIntegration{
+				ProjectID:           projectID,
+				OwnerID:             ownerID,
+				Provider:            "test",
+				Config:              map[string]any{},
+				EncryptedCredential: "encrypted",
+			}
+			_, err := f.s.Insert(integration)
+			require.NoError(t, err)
+			return integration.ID
+		}
+		inParent := insertIntegration(f.parent.ID, losing.ID)
+		inChild := insertIntegration(f.child.ID, losing.ID)
+		inGrandchild := insertIntegration(grandchild.ID, losing.ID)
+		ofStaying := insertIntegration(f.child.ID, staying.ID)
+
+		require.NoError(t, f.moveChildToTopLevel(t, AccessLossCleanup{}, false))
+		require.NoError(t, f.s.Commit())
+		db.AssertMissing(t, "project_integrations", map[string]interface{}{"id": inChild})
+		db.AssertMissing(t, "project_integrations", map[string]interface{}{"id": inGrandchild})
+		db.AssertExists(t, "project_integrations", map[string]interface{}{"id": inParent}, false)
+		db.AssertExists(t, "project_integrations", map[string]interface{}{"id": ofStaying}, false)
+	})
 	t.Run("moving the project out of your inherited access cannot keep your webhooks", func(t *testing.T) {
 		f := setupAccessLoss(t)
 		f.shareDirectly(t, PermissionAdmin)
